@@ -9,7 +9,7 @@ const PACKAGE = "node_modules/@siteed/sherpa-onnx.rn";
 
 function fail(reason) {
   throw new Error(
-    `Native dependency verification failed: ${reason}. Restore the mobile installation with npm ci --ignore-scripts; do not run the vendor installer.`,
+    `Native dependency verification failed: ${reason}. Restore reviewed project files; for dependencies, reinstall with npm ci --ignore-scripts. Do not run the vendor installer.`,
   );
 }
 
@@ -177,8 +177,55 @@ function verifyNativeDependencies({
   }
   walk("android/src/main/jniLibs");
   walk("prebuilt/include");
+
+  const notices = lock.android_notices;
+  if (
+    !notices ||
+    notices.onnx_runtime_version !== lock.onnx_runtime_version ||
+    !/^[a-f0-9]{40}$/.test(notices.source_commit) ||
+    !Array.isArray(notices.files) ||
+    !notices.files.length ||
+    notices.files.length > 32
+  )
+    fail("invalid native notices lock");
+  const noticePaths = new Set();
+  for (const entry of notices.files) {
+    if (
+      !entry ||
+      typeof entry.path !== "string" ||
+      !entry.path.startsWith(
+        "modules/assistant-wake/licenses/assistant-wake-notices/",
+      ) ||
+      !/^[a-f0-9]{64}$/.test(entry.sha256_lf) ||
+      noticePaths.has(entry.path)
+    )
+      fail("invalid native notice entry");
+    noticePaths.add(entry.path);
+    const file = checkedPath(mobileRoot, entry.path);
+    const size = fs.statSync(file).size;
+    if (!size || size > 2 * 1024 * 1024) fail("invalid native notice size");
+    // Git checkouts on Windows may use CRLF. Preserve every other source byte.
+    const bytes = fs.readFileSync(file).toString("utf8").replace(/\r\n/g, "\n");
+    if (
+      crypto.createHash("sha256").update(bytes).digest("hex") !==
+      entry.sha256_lf
+    )
+      fail("changed native notice");
+  }
+  for (const name of [
+    "ONNXRUNTIME-MIT.txt",
+    "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
+  ]) {
+    if (
+      !noticePaths.has(
+        `modules/assistant-wake/licenses/assistant-wake-notices/${name}`,
+      )
+    )
+      fail("missing required native notice");
+  }
   return {
     verified_files: entries.length,
+    verified_notices: notices.files.length,
     sherpa_version: lock.sherpa_version,
     onnx_runtime_version: lock.onnx_runtime_version,
   };
@@ -197,7 +244,7 @@ if (require.main === module) {
       if (process.argv.length !== 2) fail("unexpected arguments");
       const result = verifyNativeDependencies();
       console.log(
-        `Verified ${result.verified_files} pinned Android native inputs; no downloads or install hooks used.`,
+        `Verified ${result.verified_files} pinned Android native inputs and ${result.verified_notices} notice files; no downloads or install hooks used.`,
       );
     }
   } catch (error) {

@@ -12,12 +12,18 @@ by Contexify. See APACHE-2.0.txt and MIT.txt in this directory.
 
 The bundled ONNX Runtime 1.28.2 library is MIT-licensed. Its shipped C API header
 states: Copyright (c) Microsoft Corporation. All rights reserved.
-ONNXRUNTIME-MIT.txt supplies standard MIT terms with that attribution.
+ONNXRUNTIME-MIT.txt supplies the source revision's unmodified MIT license.
 Upstream project: https://github.com/microsoft/onnxruntime
 Android binary source: https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2
-The MIT text covers ONNX Runtime itself; it is not a complete set of its
-third-party notices. See the open distribution finding M8-S1-05 in
-docs/assistant/m8-security-review.md before public distribution.
+All three bundled architectures report git-commit-id=33ca962. The publisher's
+source fork resolves it to 33ca9628233dc8f002435e868d4c2e9f82766ca1 (ORT 1.28.2).
+Source license and aggregate third-party notices are copied without filtering:
+https://github.com/csukuangfj/onnxruntime/blob/33ca9628233dc8f002435e868d4c2e9f82766ca1/LICENSE
+https://github.com/csukuangfj/onnxruntime/blob/33ca9628233dc8f002435e868d4c2e9f82766ca1/ThirdPartyNotices.txt
+See ONNXRUNTIME-THIRD-PARTY-NOTICES.txt. Its component list is upstream's
+aggregate notice set, not a claim that every component is linked here.
+Build-specific inventory, applicable source obligations and other native
+component notices remain part of M8-S1-05 before public distribution.
 
 Sources, model hashes and the local trial are documented in
 docs/assistant/wake-library-comparison.md and docs/assistant/m8-wake.md.

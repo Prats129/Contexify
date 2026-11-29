@@ -7,6 +7,22 @@
   },
   "sherpa_version": "2.0.1",
   "onnx_runtime_version": "1.28.2",
+  "android_notices": {
+    "onnx_runtime_version": "1.28.2",
+    "source_commit": "33ca9628233dc8f002435e868d4c2e9f82766ca1",
+    "files": [
+      {
+        "path": "modules/assistant-wake/licenses/assistant-wake-notices/ONNXRUNTIME-MIT.txt",
+        "source": "https://raw.githubusercontent.com/csukuangfj/onnxruntime/33ca9628233dc8f002435e868d4c2e9f82766ca1/LICENSE",
+        "sha256_lf": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c"
+      },
+      {
+        "path": "modules/assistant-wake/licenses/assistant-wake-notices/ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
+        "source": "https://raw.githubusercontent.com/csukuangfj/onnxruntime/33ca9628233dc8f002435e868d4c2e9f82766ca1/ThirdPartyNotices.txt",
+        "sha256_lf": "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"
+      }
+    ]
+  },
   "archive": {
     "url": "https://github.com/deeeed/audiolab/releases/download/sherpa-onnx-prebuilt-v2.0.1/sherpa-onnx-binaries-2.0.1.zip",
     "size": 79982064,

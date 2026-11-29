@@ -60,7 +60,24 @@ function fixture(t) {
     sherpa_version: version,
     onnx_runtime_version: "1.28.2",
     android_files: [],
+    android_notices: {
+      onnx_runtime_version: "1.28.2",
+      source_commit: "1".repeat(40),
+      files: [],
+    },
   };
+  for (const name of [
+    "ONNXRUNTIME-MIT.txt",
+    "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
+  ]) {
+    const relative = `modules/assistant-wake/licenses/assistant-wake-notices/${name}`;
+    const text = `License fixture for ${name}\n`;
+    write(relative, text);
+    lock.android_notices.files.push({
+      path: relative,
+      sha256_lf: crypto.createHash("sha256").update(text).digest("hex"),
+    });
+  }
   for (const [target, payload] of Object.entries(files)) {
     write(`node_modules/@siteed/sherpa-onnx.rn/${target}`, payload);
     lock.android_files.push({
@@ -83,9 +100,43 @@ test("verified native inputs pass without a network or installer dependency", (t
   const f = fixture(t);
   assert.deepEqual(f.check(), {
     verified_files: 3,
+    verified_notices: 2,
     sherpa_version: "2.0.1",
     onnx_runtime_version: "1.28.2",
   });
+});
+
+test("missing or changed bundled notices fail, including a removed lock entry", (t) => {
+  const f = fixture(t);
+  const file = path.join(f.root, f.lock.android_notices.files[0].path);
+  const original = fs.readFileSync(file);
+  fs.writeFileSync(file, "Replaced terms\n");
+  assert.throws(f.check, /changed native notice/);
+  fs.unlinkSync(file);
+  assert.throws(f.check, /missing input/);
+  fs.writeFileSync(file, original);
+  f.lock.android_notices.files.shift();
+  assert.throws(f.check, /missing required native notice/);
+});
+
+test("native notices accept Windows checkout line endings without accepting text changes", (t) => {
+  const f = fixture(t);
+  const file = path.join(f.root, f.lock.android_notices.files[1].path);
+  const text = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, text.replace(/\n/g, "\r\n"));
+  f.check();
+  fs.appendFileSync(file, "extra\r\n");
+  assert.throws(f.check, /changed native notice/);
+});
+
+test("notice version drift and paths outside the asset boundary fail closed", (t) => {
+  const f = fixture(t);
+  f.lock.android_notices.onnx_runtime_version = "1.28.1";
+  assert.throws(f.check, /invalid native notices lock/);
+  f.lock.android_notices.onnx_runtime_version = "1.28.2";
+  f.lock.android_notices.files[0].path =
+    "modules/assistant-wake/licenses/assistant-wake-notices/../outside.txt";
+  assert.throws(f.check, /invalid path/);
 });
 
 test("EAS bootstrap creates only public install policy and refuses overrides", (t) => {
