@@ -5,11 +5,13 @@ uvicorn[standard]==0.52.4
 pydantic==2.13.5
 pydantic-settings==2.15.0
 python-multipart==0.0.32
-pypdf==6.21.2
-Pillow==12.3.0
+pypdf==6.21.4
+Pillow==13.0.0
 chromadb==1.5.9
 google-genai==2.22.0
 requests==2.34.2
+# Security pin for the CA bundle shared by HTTP clients.
+certifi==2026.10.18
 aiofiles==25.1.0
 numpy==2.4.6
 beautifulsoup4==4.15.0

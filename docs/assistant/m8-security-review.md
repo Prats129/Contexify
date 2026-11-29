@@ -1,0 +1,120 @@
+# M8 step 1: security and supply-chain review
+
+Reviewed 2026-11-29 at `11681b9dd53c4768cde43390cadacfa8c420abb2`. **Review completed with open findings; release remains on hold.** No application code, dependencies, environment values, firewall rules or gate statuses changed. No APK build, live Gemini request, EAS credit, production connection or phone access was used.
+
+## Scope and results
+
+Reviewed current locks, installed Python metadata, local Git history, assistant configuration/native boundaries and the existing code-15 Android APK. OSV received only public package names/versions: no private package, source, command, recording, credential or production address. These results describe this baseline/date, not future dependency safety.
+
+Local evidence: `backend/.pytest_cache/assistant-m8-review/20261129/` (ignored, disposable, not uploaded). The tables preserve the important results if the cache is removed. Portable scanner binaries and the original redacted secret report were removed after metadata-only triage; no audit dependency was added.
+
+| Check | Result / limit |
+| --- | --- |
+| Advisory scan | 673 unique package/version pairs queried: 566 npm and 107 PyPI. **17 locked package versions have advisory matches.** 181 advisory records retrieved; overlapping aliases mean this is not a distinct vulnerability count. |
+| npm inventory | Offline lock-only CycloneDX SBOMs generated with npm 11.15.0: root/web/mobile component counts 20/96/487. Graph deduplication differs from raw lock-entry counts. |
+| Integrity | Registry npm entries have integrity. Local `assistant-core` and nested `inBundle` entries are expected exceptions; bundles are covered by their containing tarball. Python requirements contain 107 pins and 2,448 SHA-256 hashes. |
+| Python environment | No installed/locked version mismatch; `pip check` passed. 23 installed extras are separate from the deployment lock. Missing `uvloop` is expected under its non-Windows marker. This does not prove a clean deployment environment. |
+| Git secrets | Gitleaks 8.30.1, official release checksum verified; all local refs, 208 reachable commits, complete redaction. Exit 1: six candidates, all reviewed false positives. **No confirmed credential finding in this scope.** Ignored files and unfetched/unreachable history excluded. |
+| Backend fixtures | Auth 435, assistant security 17, core 31, planning 51: **534 passed**. Fixture isolation was inspected first; disposable databases and provider stubs avoid configured services. |
+| Client boundaries | Security clients, build isolation, wake, adapter and UI: **46 passed**. Source checks do not establish phone or independent-assessment acceptance. |
+| Android artifact | Code 15, 96,929,831 bytes, SHA-256 `8e5d1f3631cf6a778f25bd7278806a6b2ba0df4b0099a55f4bccc0c63e3d47ab`. Compiled manifest/backup rules inspected. Current source differs from its saved build proof. |
+
+This is targeted first-party review plus dependency/secret scanning, not completed repository-wide SAST, native vulnerability inventory, penetration testing, deployed-web verification, Apple compilation or legal assessment.
+
+## M8-S1-01: dependency advisories
+
+**Priority: resolve relevant dependency risks before release.** Lock matches are not proof that every reported exploit is reachable. Preserve runtime/build context during remediation.
+
+| Package | Locked | Context | Newer fixed version(s) reported by retrieved advisories |
+| --- | --- | --- | --- |
+| aiohttp | 3.14.3 | Backend SDK/client dependency | 3.14.4 |
+| certifi | 2026.7.22 | Backend TLS trust store | 2026.10.18 |
+| chromadb | 1.5.9 | Backend embedded `PersistentClient` | No fix returned; assess server-specific conditions |
+| filelock | 3.32.2 | Backend dependency | 4.0.9 / 4.2.1 |
+| multidict | 6.7.1 | Backend dependency | 6.9.1 |
+| oauthlib | 3.3.1 | Backend dependency | 4.0.0 / 4.0.1 |
+| opentelemetry-api | 1.44.0 | Backend dependency | 1.45.1 / 1.45.2 |
+| pillow | 12.3.0 | Backend user-image decoding | 13.0.0 |
+| pyasn1 | 0.6.4 | Backend dependency | 0.6.5 |
+| pypdf | 6.21.2 | Backend user-PDF parsing | 6.21.3 / 6.21.4 |
+| soupsieve | 2.9.1 | Backend dependency | 2.10.0 / 3.0.2 / 4.0.0 |
+| urllib3 | 2.7.0 | Backend HTTP dependency | 2.8.0 |
+| adm-zip | 0.5.18 | Sherpa wrapper Node installer | 0.6.0 / 0.6.1 |
+| glob | 13.0.6 | Expo/Metro build tooling | 14.0.2 |
+| minimatch | 10.2.6 | Expo/glob build tooling | 11.0.1 |
+| node-forge | 1.4.0 | Expo CLI/code-signing tooling | 1.4.1 / 1.4.3 |
+| zod | 3.25.76 | Expo CLI dependency | 4.6.6 |
+
+The final column combines different advisory ranges; it is **not an approved upgrade set**. Resolve all applicable advisories while satisfying parent constraints; review major upgrades for compatibility. No forced npm fix, unverified override, downgrade or replacement was applied. Root/web locks had no returned matches; this does not establish absence of vulnerabilities.
+
+Start with the following backend paths:
+
+- **Pillow:** [GHSA-8g5g-8vmr-9782](https://github.com/advisories/GHSA-8g5g-8vmr-9782) concerns JPEG decoding. `image_validation.py` allows JPEG and decodes uploads in-process. Size/pixel/frame/concurrency bounds help resource control but do not establish memory safety. Review other format-specific advisories individually.
+- **certifi:** [GHSA-6q48-6c7w-9gw2](https://github.com/advisories/GHSA-6q48-6c7w-9gw2) concerns bundled CA trust. Patch the dependency; no production TLS connection or exploitation was investigated.
+- **pypdf:** [GHSA-5849-834g-hvw5](https://github.com/advisories/GHSA-5849-834g-hvw5) concerns malformed-PDF parsing. Retain `pdf_worker.py` process/resource/time isolation while patching and verifying compatibility.
+
+Reachability distinctions:
+
+- aiohttp's [multipart server advisory](https://github.com/advisories/GHSA-24c4-3p7v-29cm) is not automatically exposed by this FastAPI/Starlette server. Client advisories still need review.
+- Chroma server/code-execution/tenant advisories must be compared with embedded `PersistentClient`. No Chroma server exposure was established or probed.
+- The five npm matches enter through Node install/build tooling, not automatically phone runtime code. [adm-zip](https://github.com/advisories/GHSA-7q85-xj36-vmfc) is used by the Sherpa installer; node-forge by Expo tooling. Neither establishes a flaw in native action signing.
+
+Completion evidence: reviewed lock changes, applicable mitigation/reachability notes, compatible clean installs, relevant image/PDF/HTTP/native checks and a refreshed scan. Production versions still require deployment evidence.
+
+## M8-S1-02: native download provenance
+
+**Priority: before distributable native builds.** The pinned Sherpa wrapper's `postinstall` downloads/extracts a release archive if prebuilts are missing. No archive hash/signature verification was found in that path. npm integrity covers its tarball, not a later external download. Existing local preparation uses `npm ci --ignore-scripts`; this does not prove every future install/EAS path follows that policy.
+
+Installed metadata identifies Sherpa 2.0.1 / ONNX Runtime 1.28.2, which is version evidence rather than signed provenance or a complete native/Maven SBOM. No malicious binary was found or claimed. Control hooks, record approved archive/library hashes and provenance, and review the actual native graph before release. No replacement dependency is needed just for this review.
+
+## M8-S1-03: release permission minimization
+
+**Priority: before public distribution.** The APK is intentionally a separate debug/custom-CA test app. `SYSTEM_ALERT_WINDOW` is inherited through Expo/debug dependencies; bounded foreground wake does not require it. Review/remove unnecessary declarations in the production build, then inspect that artifact. No special overlay grant was observed or requested here.
+
+Legacy storage permissions are capped at SDK 32; declaration does not establish an active grant on S25/Android 17. No direct-call, direct-SMS, contacts, package-wide query or accessibility-control permission was found. Reminder receivers are not exported. Other exported components are the launcher and two dependency components protected by their declared permissions.
+
+`allowBackup=true` alone is not a confirmed secret-backup flaw: compiled backup/device-transfer XML excludes SecureStore, while reminder vault/installation markers use `noBackupFilesDir`. Other preference/restore semantics retain the existing operations-drill requirement. Debuggability, test CA and execution/wake flags are expected in this isolated variant and cannot qualify it for public release.
+
+## M8-S1-04: current source and artifact proof differ
+
+**Priority: before delivery claiming current-source equivalence.** Code-15 APK bytes are unchanged. Saved source SHA-256: `d7f6cb6fbef713678d5c4d84349c336344fae3d699561748120705ca4c5cb405`. Current source SHA-256: `dbadcdbd58481240ddd92495045fea8c777754788cd22439a7c71ef4b2e53077` (219 files each). Later changes, including formatting, invalidate exact-byte proof even if behavior may be unchanged.
+
+Preserve historical proof and artifact-specific phone reports. Rebuild/inspect through the existing launcher when a new APK is actually needed; do not rewrite old proof or repeat all unchanged phone tests. This review did not rebuild/redeliver it.
+
+## M8-S1-05: distribution license inventory
+
+**Priority: before distribution.** The [Sherpa engine](https://github.com/k2-fsa/sherpa-onnx/blob/master/LICENSE) is Apache-2.0, the [wrapper](https://github.com/deeeed/audiolab/tree/main/packages/sherpa-onnx.rn) MIT, and ONNX Runtime MIT with notices. The pinned GigaSpeech model README declares Apache-2.0, supported by [model-specific maintainer clarification](https://github.com/k2-fsa/sherpa-onnx/issues/3802). This does not replace artifact/notice review. No evidence supports adding an espeak-ng/GPL linkage finding for this version.
+
+npm metadata includes MPL-2.0 Lightning CSS and CC-BY-4.0 caniuse-lite. Identify redistributed files/data and satisfy notice/source/attribution obligations; neither license alone proves incompatibility. Installed-extra docutils has [mixed per-file terms](https://docutils.sourceforge.io/COPYING.html), is outside the deployment lock, and must not become a whole-project GPL finding from a classifier.
+
+Complete native/Maven/Apple, model/asset and shipped-license inventories/notices separately. npm SBOMs and Python inventory do not close that gap or grant legal/store approval.
+
+## Secret triage and retained boundaries
+
+Six Gitleaks candidates were inspected without exposing values: three historical recovery-table prose matches, one synthetic idempotency identifier and two variable-reference expressions in owned-storage download code. No broad suppression or credential-liveness probe was added. Retained metadata records file/commit/rule/reason; this does not claim secrets can never exist.
+
+Current checks retain resumed/unlocked native execution, account/device binding, transaction approval, one-use authority and public-only planning consent. Wake grants no identity/action authority. Android wake remains bounded/foreground-only and stops on leaving. No background service, cloud speech fallback, audio persistence or runtime model download was introduced. Apple Sherpa autolinking remains disabled pending separate review.
+
+## Next work and gates
+
+1. Remediate relevant backend dependencies first; then compatible Expo/Sherpa tooling and remaining advisory-specific exposure.
+2. Complete native provenance, license inventory and production-artifact permission review before distribution.
+3. Continue independent assessment and environment-specific restore/delete/revocation/incident drills. Quality/resource/platform evidence keeps its pending/deferred status.
+
+All A-F entries in `release-evidence.json` remain unchanged. No pilot, production wake, private Gemini scope, Apple acceptance or reviewer approval is inferred. No additional phone test is required for this read-only review.
+
+Methods: [OSV API](https://google.github.io/osv.dev/api/), [npm SBOM](https://docs.npmjs.com/cli/v11/commands/npm-sbom/), [Gitleaks](https://github.com/gitleaks/gitleaks). Refresh upstream advisories during remediation.
+
+## Follow-up: first dependency remediation batch (2026-11-29)
+
+The initial review above remains a record of its original baseline. This follow-up changes only three locked versions: **certifi 2026.10.18**, **Pillow 13.0.0** and **pypdf 6.21.4**. The other 104 pins are unchanged. certifi is now explicitly pinned in `requirements.in` so HTTP clients retain the reviewed CA bundle; the hash lock was regenerated with the existing uv 0.13.5 workflow.
+
+Pillow 13 requires Python 3.11 or newer, matching the recorded backend runtime and Docker base. Its [removed APIs](https://pillow.readthedocs.io/en/stable/releasenotes/13.0.0.html#backwards-incompatible-changes) are not used by the application image paths. Preserve existing image size/frame/concurrency checks and PDF subprocess/resource/time limits; no application workaround or new package was introduced. pypdf stays on its patched 6.x line rather than introducing an unrelated major upgrade.
+
+Validation uses a new disposable environment, leaving `backend/venv`, the running local backend and production untouched. All 106 applicable Windows packages installed from hash-verified wheels; dependency consistency passed. Linux x86-64/Python 3.11 installation planning resolved successfully with binary wheels, but no Linux runtime/container test was performed. The updated CA bundle loads into an SSL context and HTTPX client without network access, and excludes the affected emSign ECC Root CA - G3.
+
+A fresh OSV query for all 107 backend pins returned **zero matches for these three updated versions**. Nine other backend package versions still match advisories; the five unchanged mobile/tooling matches from the first review also remain open. This batch does not close M8-S1-01, the other findings or any A-F release gate. No phone test or new APK is needed for these backend-only changes.
+
+Regression verification passed: **435 auth/upload/image/PDF checks and 51 assistant-planning checks (486 total)** in the clean environment. Coverage includes allowed raster formats, animation/resource limits, JPEG orientation/resizing/metadata removal, PDF extraction/encryption/timeout/concurrency and planning failure handling. No live provider call was used. Dependency consistency, lock-entry/hash scope and `git diff --check` passed. The updated packages retain MPL-2.0 (certifi), MIT-CMU (Pillow) and BSD-3-Clause (pypdf) metadata; distribution notice review remains open.
+
+The disposable environment was removed after verification; small inventories, scan results and fixture logs remain under `backend/.pytest_cache/assistant-m8-remediation/`. Previously staged review documents remain staged; these dependency changes and this follow-up are unstaged. Nothing was committed or pushed.

@@ -40,6 +40,8 @@ Exit 1 is the expected present result. Do not change pending statuses merely to 
 
 ## Remaining M8 gates
 
+The [2026-11-29 security and supply-chain review](m8-security-review.md) completed with open findings: 17 locked package versions have advisory matches, native-download provenance and distribution inventories remain incomplete, and the existing APK's build proof no longer matches the current checkout. Secret candidates were reviewed as false positives; 534 backend fixture checks and 46 client boundary checks passed. This closes no release gate. Targeted dependency remediation is next; no application/dependency changes, new APK or phone test were made for this review.
+
 | Area | Current status / next evidence |
 | --- | --- |
 | D7 wake | Sherpa selected; isolated S25 trial and the three focused code-8 [main-flow checks](m8-wake.md) user-reported passed on 2026-11-26: wake-to-volume, microphone cleanup on Close and AI-consent-off transcription without an action. Quality/resource measurements and remaining release gates stay open. Production/background/Apple wake are not enabled. |
