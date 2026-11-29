@@ -46,6 +46,8 @@ $env:PATH = (Join-Path $jdk.FullName 'bin') + ';' + $env:PATH
 
 Push-Location $projectRoot
 try {
+    & node (Join-Path $mobileRoot 'scripts\check-native-dependencies.cjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned Sherpa native input verification failed.' }
     & $python -B scripts/assistant_wake_model.py --check
     if ($LASTEXITCODE -ne 0) { throw 'Prepare the pinned public wake model before building. See docs/assistant/m8-wake.md.' }
     & $python -B scripts/assistant_local_backend.py --prepare-only --lan-host $LanHost

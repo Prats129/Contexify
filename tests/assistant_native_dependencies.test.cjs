@@ -1,0 +1,222 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const vm = require("node:vm");
+const {
+  installPolicy,
+  verifyNativeDependencies,
+} = require("../mobile/scripts/check-native-dependencies.cjs");
+
+function fixture(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "contexify-native-test-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const pkg = path.join(root, "node_modules/@siteed/sherpa-onnx.rn");
+  function write(relative, value) {
+    const file = path.join(root, relative);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, value);
+  }
+  const integrity = `sha512-${Buffer.alloc(64, 1).toString("base64")}`;
+  const version = "2.0.1";
+  write(".npmrc", fs.readFileSync("mobile/.npmrc"));
+  write(
+    "package.json",
+    JSON.stringify({ dependencies: { "@siteed/sherpa-onnx.rn": version } }),
+  );
+  write(
+    "package-lock.json",
+    JSON.stringify({
+      packages: {
+        "node_modules/@siteed/sherpa-onnx.rn": { version, integrity },
+      },
+    }),
+  );
+  write(
+    "node_modules/@siteed/sherpa-onnx.rn/package.json",
+    JSON.stringify({
+      name: "@siteed/sherpa-onnx.rn",
+      version,
+      sherpaOnnxVersion: version,
+    }),
+  );
+  const files = {
+    "android/src/main/jniLibs/arm64-v8a/fixture.so": "native fixture",
+    "prebuilt/include/fixture.h": "header fixture",
+    "prebuilt/android/build-metadata.json": JSON.stringify({
+      sherpaOnnxVersion: version,
+      onnxRuntimeVersion: "1.28.2",
+    }),
+  };
+  const lock = {
+    schema_version: 1,
+    wrapper: {
+      name: "@siteed/sherpa-onnx.rn",
+      version,
+      npm_integrity: integrity,
+    },
+    sherpa_version: version,
+    onnx_runtime_version: "1.28.2",
+    android_files: [],
+  };
+  for (const [target, payload] of Object.entries(files)) {
+    write(`node_modules/@siteed/sherpa-onnx.rn/${target}`, payload);
+    lock.android_files.push({
+      source: `prebuilt/android/${path.basename(target)}`,
+      target,
+      size: Buffer.byteLength(payload),
+      sha256: crypto.createHash("sha256").update(payload).digest("hex"),
+    });
+  }
+  return {
+    root,
+    pkg,
+    lock,
+    write,
+    check: () => verifyNativeDependencies({ mobileRoot: root, lock }),
+  };
+}
+
+test("verified native inputs pass without a network or installer dependency", (t) => {
+  const f = fixture(t);
+  assert.deepEqual(f.check(), {
+    verified_files: 3,
+    sherpa_version: "2.0.1",
+    onnx_runtime_version: "1.28.2",
+  });
+});
+
+test("EAS bootstrap creates only public install policy and refuses overrides", (t) => {
+  const f = fixture(t);
+  const file = path.join(f.root, ".npmrc");
+  fs.unlinkSync(file);
+  installPolicy({ mobileRoot: f.root });
+  assert.match(
+    fs.readFileSync(file, "utf8"),
+    /^engine-strict=true\nignore-scripts=true\n$/,
+  );
+  f.check();
+  fs.writeFileSync(
+    file,
+    "registry=https://fixture.invalid\nignore-scripts=false\n",
+  );
+  const before = fs.readFileSync(file);
+  assert.throws(
+    () => installPolicy({ mobileRoot: f.root }),
+    /unexpected npm policy/,
+  );
+  assert.deepEqual(fs.readFileSync(file), before);
+  assert.throws(f.check, /unexpected npm policy/);
+});
+
+test("missing and same-size tampered libraries fail without repairing files", (t) => {
+  const f = fixture(t);
+  const file = path.join(f.pkg, f.lock.android_files[0].target);
+  fs.writeFileSync(file, "native fixturE");
+  assert.throws(f.check, /changed native input/);
+  assert.equal(fs.readFileSync(file, "utf8"), "native fixturE");
+  fs.unlinkSync(file);
+  assert.throws(f.check, /missing input/);
+  assert.equal(fs.existsSync(file), false);
+});
+
+test("wrapper version or npm integrity substitutions fail", (t) => {
+  const f = fixture(t);
+  f.write(
+    "package-lock.json",
+    JSON.stringify({
+      packages: {
+        "node_modules/@siteed/sherpa-onnx.rn": {
+          version: "2.0.1",
+          integrity: "sha512-other",
+        },
+      },
+    }),
+  );
+  assert.throws(f.check, /wrapper or npm lock mismatch/);
+  f.write(
+    "package.json",
+    JSON.stringify({ dependencies: { "@siteed/sherpa-onnx.rn": "2.0.2" } }),
+  );
+  assert.throws(f.check, /wrapper or npm lock mismatch/);
+});
+
+test("extra JNI libraries and shadow headers are rejected", (t) => {
+  const f = fixture(t);
+  for (const relative of [
+    "android/src/main/jniLibs/arm64-v8a/extra.so",
+    "prebuilt/include/shadow.h",
+  ]) {
+    const file = path.join(f.pkg, relative);
+    fs.writeFileSync(file, "unapproved");
+    assert.throws(f.check, /unapproved native input/);
+    fs.unlinkSync(file);
+  }
+});
+
+test("a linked include directory cannot substitute for approved inputs", (t) => {
+  const f = fixture(t);
+  const include = path.join(f.pkg, "prebuilt/include");
+  const target = path.join(f.root, "linked-headers");
+  fs.renameSync(include, target);
+  fs.symlinkSync(
+    target,
+    include,
+    process.platform === "win32" ? "junction" : "dir",
+  );
+  assert.throws(f.check, /linked input/);
+});
+
+test("traversal, duplicate targets and malformed native lock records fail", (t) => {
+  const f = fixture(t);
+  const original = f.lock.android_files[0].target;
+  f.lock.android_files[0].target = "../outside.so";
+  assert.throws(f.check, /invalid path/);
+  f.lock.android_files[0].target = original;
+  f.lock.android_files.push({ ...f.lock.android_files[0] });
+  assert.throws(f.check, /invalid native lock entry/);
+  f.lock.android_files.pop();
+  f.lock.android_files[0].size = Number.MAX_SAFE_INTEGER;
+  assert.throws(f.check, /invalid native lock entry/);
+});
+
+test("Expo prebuild verifies Android inputs even when wake activation is off", () => {
+  let action;
+  let verified;
+  const module = { exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync("mobile/plugins/with-assistant-wake.js", "utf8"),
+    {
+      module,
+      require(name) {
+        if (name === "../scripts/check-native-dependencies.cjs")
+          return {
+            verifyNativeDependencies(options) {
+              verified = options.mobileRoot;
+            },
+          };
+        assert.equal(name, "expo/config-plugins");
+        return {
+          withDangerousMod(config, [platform, callback]) {
+            assert.equal(platform, "android");
+            action = callback;
+            return config;
+          },
+          withAndroidManifest(config) {
+            return config;
+          },
+          withProjectBuildGradle(config) {
+            return config;
+          },
+        };
+      },
+    },
+  );
+  const config = {};
+  assert.equal(module.exports(config, { enabled: false }), config);
+  const mod = { modRequest: { projectRoot: "fixture-mobile" } };
+  assert.equal(action(mod), mod);
+  assert.equal(verified, "fixture-mobile");
+});

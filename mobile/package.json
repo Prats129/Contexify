@@ -28,6 +28,8 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
+    "native:check": "node scripts/check-native-dependencies.cjs",
+    "eas-build-pre-install": "node scripts/check-native-dependencies.cjs --install-policy",
     "start": "expo start --go",
     "android": "expo start --android",
     "ios": "expo start --ios",

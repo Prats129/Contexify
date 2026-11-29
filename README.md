@@ -152,6 +152,8 @@ Copy-Item mobile/.env.example mobile/.env
 
 Copy templates only when creating a new setup; keep existing `.env` files when updating. Configure the copied files as described below before starting services. `npm run setup` installs the web dependencies and creates/installs the backend virtual environment; mobile setup is separate.
 
+Mobile setup disables dependency install hooks and verifies the pinned Sherpa Android libraries/headers already shipped in its integrity-locked npm package. `npm run setup:mobile` performs both steps; `npm --prefix mobile run native:check` repeats the read-only verification. Missing, changed, linked or unexpected native inputs stop Android prebuild/compilation. Restore from the mobile directory with `npm ci --ignore-scripts`; do not run Sherpa's separate downloader/rebuild installer. Keep private npm authentication in user-level configuration, not `mobile/.npmrc`: that file contains only the reviewed public install policy. EAS continues to exclude npm configuration from uploads and recreates this public policy before installing dependencies. Sherpa iOS autolinking remains disabled pending separate Apple review.
+
 ### macOS / Linux
 
 The root backend/setup scripts use Windows virtual-environment paths. Use these explicit commands instead:

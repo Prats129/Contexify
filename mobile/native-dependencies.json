@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "wrapper": {
+    "name": "@siteed/sherpa-onnx.rn",
+    "version": "2.0.1",
+    "npm_integrity": "sha512-afCUVgnbBL880h9qc0tH39eaMuSJpfkdR3d0lO2BX7zK94yAt7OGqLT6p54nPxP1U5LcUri57vR5cA2UKIpAmg=="
+  },
+  "sherpa_version": "2.0.1",
+  "onnx_runtime_version": "1.28.2",
+  "archive": {
+    "url": "https://github.com/deeeed/audiolab/releases/download/sherpa-onnx-prebuilt-v2.0.1/sherpa-onnx-binaries-2.0.1.zip",
+    "size": 79982064,
+    "sha256": "6d9a0355d529104895ee9d0ae67d1f466392a3994178b71a7ccc5c9636cf5dc1",
+    "digest_source": "https://api.github.com/repos/deeeed/audiolab/releases/tags/sherpa-onnx-prebuilt-v2.0.1"
+  },
+  "android_files": [
+    {
+      "source": "prebuilt/include/c-api.h",
+      "target": "prebuilt/include/c-api.h",
+      "size": 174196,
+      "sha256": "5698f38ba09ad2bdf085c56a6cbbd7741acf15e25f4ce5c7097b9702cadf437f"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_experimental_c_api.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_experimental_c_api.h",
+      "size": 7680,
+      "sha256": "8eba5f79972508e19ed9c2c0f5b78491ac4a34bf00c023f6b2adf5505bab3bfa"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_experimental_cxx_api.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_experimental_cxx_api.h",
+      "size": 8043,
+      "sha256": "f7a36d1547d85def0761c94fccb0f7d1afce7ad719c81df4c89a954f890ef3d4"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_env_config_keys.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_env_config_keys.h",
+      "size": 1315,
+      "sha256": "2d531fef7dd4ffd22f35d219e1a795dbaa1c94a4a7fd29397c0982232e4ca332"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_session_options_config_keys.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_session_options_config_keys.h",
+      "size": 41738,
+      "sha256": "f3a80fcec7fa9e38de3191fc48714231892bc9c5dc8a06adecebf946a1937a29"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/nnapi_provider_factory.h",
+      "target": "prebuilt/include/onnxruntime/nnapi_provider_factory.h",
+      "size": 2646,
+      "sha256": "49f7e0952e57b7e2942f69d8df61a9d99836f05b49a89700e1f5a16278c945e2"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/coreml_provider_factory.h",
+      "target": "prebuilt/include/onnxruntime/coreml_provider_factory.h",
+      "size": 5247,
+      "sha256": "d6430c47d2b076d4a40ba6523e78d75cc4c4b0e5604fb280168891331b057ade"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/cpu_provider_factory.h",
+      "target": "prebuilt/include/onnxruntime/cpu_provider_factory.h",
+      "size": 397,
+      "sha256": "0de52d129c718c07ee71a16b4953d8d483df019746a11caad77a0650a2f4ed47"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_lite_custom_op.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_lite_custom_op.h",
+      "size": 62296,
+      "sha256": "5ac84897a95ee5fa5b5bbbeb84dd51f0768e83b293716b147f114e63b28fdf85"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_error_code.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_error_code.h",
+      "size": 2775,
+      "sha256": "5ce3b054e798eced8d14f5b86e98692fd33470463f96194ce0700a2d53dd8721"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_run_options_config_keys.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_run_options_config_keys.h",
+      "size": 2952,
+      "sha256": "973037c14b0f1af0854ae25cd676776f79dbcfd2a6791f6ee17a5374c2a62550"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/webgpu_provider_factory.h",
+      "target": "prebuilt/include/onnxruntime/webgpu_provider_factory.h",
+      "size": 627,
+      "sha256": "0f67cfbac0cdcc3221d6a0ef4c7c1df48bd0cdea6853e046e9389096e7cf0897"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_float16.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_float16.h",
+      "size": 17991,
+      "sha256": "88b242845d25981633a0bbd1c148e273cf8bfb016ea3f57c4af41a06530f72b0"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_ep_device_ep_metadata_keys.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_ep_device_ep_metadata_keys.h",
+      "size": 1875,
+      "sha256": "855ce482f28f6e10d6c364b7e7c39bc79ded58d2d12a6fe04d0a63fee5249a20"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_cxx_inline.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_cxx_inline.h",
+      "size": 157610,
+      "sha256": "97f960b1bc4a372918893ef4c77102dee725ccfce0d76607f4570b03e7e28325"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_cxx_api.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_cxx_api.h",
+      "size": 168928,
+      "sha256": "c6bf005e4063b7db911d0a6b030452bcb9d4fc5e87530a39d94c4a5fcd311b61"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_ep_c_api.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_ep_c_api.h",
+      "size": 152985,
+      "sha256": "db86df0f846b8d3bdbf429a5c76c5805293196575ca3c475878612591cd18e51"
+    },
+    {
+      "source": "prebuilt/include/onnxruntime/onnxruntime_c_api.h",
+      "target": "prebuilt/include/onnxruntime/onnxruntime_c_api.h",
+      "size": 394991,
+      "sha256": "b69a133143c0da61782b2b02cc8a620d21ac139231fd211719776d10385135c1"
+    },
+    {
+      "source": "prebuilt/include/sherpa-onnx/c-api/c-api.h",
+      "target": "prebuilt/include/sherpa-onnx/c-api/c-api.h",
+      "size": 174196,
+      "sha256": "5698f38ba09ad2bdf085c56a6cbbd7741acf15e25f4ce5c7097b9702cadf437f"
+    },
+    {
+      "source": "prebuilt/include/sherpa-onnx/c-api/cxx-api.h",
+      "target": "prebuilt/include/sherpa-onnx/c-api/cxx-api.h",
+      "size": 70262,
+      "sha256": "144b4b33c468078748449b3a8f6ebfb0d92d5c398b2d39067c9fbc008c091c9f"
+    },
+    {
+      "source": "prebuilt/include/cxx-api.h",
+      "target": "prebuilt/include/cxx-api.h",
+      "size": 70262,
+      "sha256": "144b4b33c468078748449b3a8f6ebfb0d92d5c398b2d39067c9fbc008c091c9f"
+    },
+    {
+      "source": "prebuilt/include/module.modulemap",
+      "target": "prebuilt/include/module.modulemap",
+      "size": 167,
+      "sha256": "8718b40a3382211d8a24eaddcdeeaede84b6f2a5ded325122a7dddf1912c12f9"
+    },
+    {
+      "source": "prebuilt/android/armeabi-v7a/libsherpa-onnx-jni.so",
+      "target": "android/src/main/jniLibs/armeabi-v7a/libsherpa-onnx-jni.so",
+      "size": 3407716,
+      "sha256": "dc37ace0b7a694e879b527f9398bea623841cdea9bd2010e6c5021174ff109dc"
+    },
+    {
+      "source": "prebuilt/android/armeabi-v7a/libonnxruntime.so",
+      "target": "android/src/main/jniLibs/armeabi-v7a/libonnxruntime.so",
+      "size": 15359592,
+      "sha256": "7a8f17a707e52e0ac3a026be319272876d9eae61f4bb19585292772d785f7744"
+    },
+    {
+      "source": "prebuilt/android/arm64-v8a/libsherpa-onnx-jni.so",
+      "target": "android/src/main/jniLibs/arm64-v8a/libsherpa-onnx-jni.so",
+      "size": 4726480,
+      "sha256": "a00bbe84d64a569e986cbb182f887957f54c283e72eb6536e24cc41916f44988"
+    },
+    {
+      "source": "prebuilt/android/arm64-v8a/libonnxruntime.so",
+      "target": "android/src/main/jniLibs/arm64-v8a/libonnxruntime.so",
+      "size": 22249560,
+      "sha256": "33847ad43bffe204699fd4a27f7f3603452a8cdaf2f9a44983a0bc31ffcf2da1"
+    },
+    {
+      "source": "prebuilt/android/build-metadata.json",
+      "target": "prebuilt/android/build-metadata.json",
+      "size": 458,
+      "sha256": "4d5a8ad6af487251d0ea12aadeabc4b01b37df4be91c8c062626dc52e5df677b"
+    },
+    {
+      "source": "prebuilt/android/x86_64/libsherpa-onnx-jni.so",
+      "target": "android/src/main/jniLibs/x86_64/libsherpa-onnx-jni.so",
+      "size": 5182344,
+      "sha256": "887ca1b5bc01edc8a0efd7ec1c6b6bc500822045fcf35b5a24de174263b94170"
+    },
+    {
+      "source": "prebuilt/android/x86_64/libonnxruntime.so",
+      "target": "android/src/main/jniLibs/x86_64/libonnxruntime.so",
+      "size": 25581120,
+      "sha256": "087e84297cad64acb823c3d901d6e0cc934e91add7cdb20da802cd1c0bea5c3e"
+    }
+  ]
+}

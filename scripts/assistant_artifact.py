@@ -18,6 +18,8 @@ SOURCE_DIRS = (
     "mobile/assets",
     "packages/assistant-core/src",
     "mobile/android/app/src",
+    "mobile/node_modules/@siteed/sherpa-onnx.rn/android/src/main/jniLibs",
+    "mobile/node_modules/@siteed/sherpa-onnx.rn/prebuilt/include",
 )
 SOURCE_FILES = (
     "scripts/assistant_artifact.py",
@@ -31,6 +33,10 @@ SOURCE_FILES = (
     "mobile/app.json",
     "mobile/package.json",
     "mobile/package-lock.json",
+    "mobile/.npmrc",
+    "mobile/native-dependencies.json",
+    "mobile/scripts/check-native-dependencies.cjs",
+    "mobile/node_modules/@siteed/sherpa-onnx.rn/prebuilt/android/build-metadata.json",
     "mobile/metro.config.js",
     "mobile/react-native.config.js",
     "packages/assistant-core/package.json",

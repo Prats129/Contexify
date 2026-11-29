@@ -158,13 +158,13 @@ Compatibility sources: [aiohttp](https://docs.aiohttp.org/en/stable/changes.html
 
 Baseline `206d968`. All five mobile/tooling findings from the initial review are addressed in this lockfile:
 
-| Package | Previous | Updated / removal |
-| --- | --- | --- |
-| adm-zip | 0.5.18 | 0.6.1, scoped to Sherpa 2.0.1's installer |
-| glob | 13.0.6 | 14.0.6 |
-| minimatch | 10.2.6 | 11.0.9 |
-| node-forge | 1.4.0 | 1.4.4 |
-| zod | 3.25.76 | Removed by updating Expo CLI 58.1.15 to 58.1.18 |
+| Package    | Previous | Updated / removal                               |
+| ---------- | -------- | ----------------------------------------------- |
+| adm-zip    | 0.5.18   | 0.6.1, scoped to Sherpa 2.0.1's installer       |
+| glob       | 13.0.6   | 14.0.6                                          |
+| minimatch  | 10.2.6   | 11.0.9                                          |
+| node-forge | 1.4.0    | 1.4.4                                           |
+| zod        | 3.25.76  | Removed by updating Expo CLI 58.1.15 to 58.1.18 |
 
 The CLI update stays within Expo 58.0.19's existing dependency range and removes its Zod dependency, avoiding a forced Zod 4 substitution. Exact npm overrides select the reviewed versions; the ZIP override is limited to the pinned Sherpa wrapper. Glob/minimatch cross their parents' original version ranges, so their CommonJS APIs and actual Expo consumers were checked before application. Review/remove these overrides when upgrading Expo/Sherpa or when upstream parents adopt compatible fixes; they are not permission to apply arbitrary future majors. Related CLI/config, matching and schema-tool dependencies update as required by npm's resolution. No new direct runtime feature dependency was added.
 
@@ -183,3 +183,28 @@ No live model/provider request, production connection, cloud credit, phone acces
 This closes the five listed mobile dependency matches at this scope. Chroma's unresolved upstream finding, native download provenance, distribution licenses/notices, final artifact/source proof and all other A-F/platform/wake/operations acceptance remain open. In particular, Node dependency scanning does not inventory native Maven/Apple/model binaries or close Apple compilation and testing.
 
 Sources: [npm overrides](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#overrides), [Expo CLI changelog](https://github.com/expo/expo/blob/main/packages/@expo/cli/CHANGELOG.md), [adm-zip releases](https://github.com/cthackers/adm-zip/releases), [glob security release](https://github.com/isaacs/node-glob/releases/tag/v14.0.2), [minimatch security release](https://github.com/isaacs/minimatch/releases/tag/v11.0.1), [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Exact public npm metadata and tested dependency paths are retained in local evidence.
+
+## Follow-up: Android native installation verification (2026-11-29)
+
+Baseline `5418b38`. The configured Android workflow now uses the native files already shipped in the pinned npm package, with dependency lifecycle hooks disabled. No new downloader, dependency, engine/model upgrade, runtime permission or provider scope was added. The upstream fallback installer is not invoked by setup or prebuild.
+
+Trust records:
+
+- `mobile/native-dependencies.json` pins the wrapper's npm SHA-512 integrity, Sherpa 2.0.1 / ONNX Runtime 1.28.2, and 29 SHA-256/size records: six Android libraries, 22 include files and Android build metadata.
+- The upstream release API reports a 79,982,064-byte archive with SHA-256 `6d9a0355d529104895ee9d0ae67d1f466392a3994178b71a7ccc5c9636cf5dc1`. The archive was downloaded once for review and verified against that digest. All 29 selected entries match both the existing installation and the exact published npm tarball authenticated by the project's pinned SHA-512 integrity. Fresh Android setup therefore needs no external prebuilt download or vendor hook.
+- GitHub reports the release as mutable. The reviewed digests are committed pins, not fetched/accepted dynamically at build time. This establishes byte provenance to the reviewed npm/GitHub publications; it is not an independent publisher identity audit, signed build attestation, native/Maven SBOM or reproducibility proof.
+
+Enforcement:
+
+1. `mobile/.npmrc` disables dependency install scripts; root `setup:mobile` explicitly installs with hooks disabled and runs `native:check`. The verifier checks installed wrapper/native versions, npm-lock integrity, exact file sizes/hashes, regular-file paths and an allowlist of JNI/header inputs. Missing/changed files, symlinks/junctions, extra libraries/headers and wrapper/lock substitutions fail closed. Verification is read-only and never downloads or repairs files.
+2. `.easignore` continues to exclude `.npmrc` and credentials. The standard first-party `eas-build-pre-install` hook recreates only `engine-strict=true` / `ignore-scripts=true` before npm installation. It refuses an existing custom/unsafe policy rather than overwriting it. Private npm auth remains outside the project file. Explicit trusted npm scripts still run; dependency pre/post-install hooks do not.
+3. The existing Expo plugin verifies Android inputs during prebuild even when foreground wake is off, since Sherpa is still linked as an Android dependency. Direct Gradle builds attach the same read-only verification task to both Sherpa and wake-module `preBuild`; the local launcher checks before preparation/build as well.
+4. The existing artifact source boundary now includes these native inputs and the verifier/policy/lock. Concurrent or later native input changes invalidate snapshot equivalence. Existing APK proofs are not rewritten and no old binary gains retroactive acceptance.
+
+The CLI is `npm --prefix mobile run native:check`. Restoring a damaged installation uses `npm ci --ignore-scripts` from the mobile directory, followed by verification; no unverified fallback or manual native rebuild is accepted by the pins. Updating the wrapper/native release requires reviewing and replacing the lock records and rerunning checks. A developer who changes trusted source or deliberately overrides npm policy remains outside this local control's trust boundary.
+
+**Verification:** 102 client/native-verifier tests, 16 artifact tests and two model tests passed (**120 total**). These include corrupted/missing/extra native inputs, shadow headers, junctions, wrapper/integrity changes, malformed paths, EAS bootstrap refusal of custom policy, prebuild verification with wake off, and native file changes invalidating source proof. The real read-only verifier passes all 29 installed inputs. Offline npm fixtures passed both default hook blocking and EAS-style policy generation before install, without executing their synthetic vendor hooks. Python parsing, PowerShell syntax and diff checks passed. The **live Gradle wiring/task check remains pending for insufficient free RAM**; its memory precheck prevented starting Gradle. Do not report the native-build verification complete until that check passes. No new APK or native compilation was attempted.
+
+Evidence is under `backend/.pytest_cache/assistant-native-provenance/`; small metadata, hash records, test logs and the pending Gradle assertion are retained. The review-only archive and synthetic install fixtures were removed after their checks. No cloud build, production connection, phone access or live provider request was used. Sherpa Apple autolinking remains disabled; Apple binaries/compilation and all independent/license/platform/operations release gates retain their existing pending/deferred status. This addresses the Android unverified-install path without claiming complete native supply-chain/release acceptance.
+
+Sources: [public release metadata](https://api.github.com/repos/deeeed/audiolab/releases/tags/sherpa-onnx-prebuilt-v2.0.1), [npm package metadata](https://registry.npmjs.org/@siteed%2fsherpa-onnx.rn/2.0.1), [npm ignore-scripts behavior](https://docs.npmjs.com/cli/v11/using-npm/config#ignore-scripts), [EAS pre-install timing](https://docs.expo.dev/build-reference/npm-hooks/), [Expo native mods](https://docs.expo.dev/config-plugins/mods/). The first-party checks run independently of dependency lifecycle hooks; custom external build workflows must preserve these steps and gates.

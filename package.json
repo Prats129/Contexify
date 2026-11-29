@@ -13,7 +13,7 @@
     "build:frontend": "npm run build --prefix frontend",
     "db:reset": "cd backend && .\\venv\\Scripts\\python.exe reset_db.py",
     "setup:backend": "cd backend && python -m venv venv && .\\venv\\Scripts\\pip install --require-hashes -r requirements.txt",
-    "setup:mobile": "npm ci --prefix mobile",
+    "setup:mobile": "npm ci --prefix mobile --ignore-scripts && npm --prefix mobile run native:check",
     "setup": "npm ci --prefix frontend && npm run setup:backend",
     "deploy:mobile": "node scripts/deploy-mobile.js",
     "deploy:mobile:bundle": "node scripts/deploy-mobile.js --bundle",

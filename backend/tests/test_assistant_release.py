@@ -44,6 +44,20 @@ class ArtifactFixture(unittest.TestCase):
 
 
 class ArtifactTests(ArtifactFixture):
+    def test_source_proof_detects_changed_sherpa_binary_and_header_inputs(self):
+        for relative in (
+            "mobile/node_modules/@siteed/sherpa-onnx.rn/android/src/main/jniLibs/arm64-v8a/fixture.so",
+            "mobile/node_modules/@siteed/sherpa-onnx.rn/prebuilt/include/fixture.h",
+        ):
+            with self.subTest(relative=relative):
+                target = self.root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(b"approved fixture")
+                before = self.capture()
+                target.write_bytes(b"changed fixture")
+                with self.assertRaises(ValueError):
+                    artifacts.verify_snapshot(before, self.root)
+
     def test_source_proof_is_stable_but_detects_native_edits_and_new_inputs(self):
         before = self.capture()
         self.assertEqual(
