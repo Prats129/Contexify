@@ -1,20 +1,56 @@
 {
   "schema_version": 1,
   "artifacts": {
-    "android": "dce351993d586e9fce9a53c3decc721618225fec26fb8c48787e56dc90e159ae",
+    "android": "8e5d1f3631cf6a778f25bd7278806a6b2ba0df4b0099a55f4bccc0c63e3d47ab",
     "ios": null,
     "web": null
   },
   "gates": {
-    "A": {"status": "pending", "owner": "unassigned", "reference": "docs/assistant/merged-implementation-plan.md"},
-    "B": {"status": "pending", "owner": "unassigned", "reference": "docs/assistant/testing-strategy.md"},
-    "C.android": {"status": "pending", "owner": "unassigned", "reference": "docs/assistant/m7-communications.md"},
-    "C.ios": {"status": "deferred", "owner": "unassigned", "reference": "docs/assistant/m6-platform-extensions.md"},
-    "C.web": {"status": "pending", "owner": "unassigned", "reference": "docs/assistant/m6-platform-extensions.md"},
-    "D": {"status": "pending", "owner": "unassigned", "reference": "docs/assistant/permissions.md"},
-    "E": {"status": "pending", "owner": "unassigned", "reference": "docs/assistant/security-threat-model.md"},
-    "F": {"status": "pending", "owner": "unassigned", "reference": "docs/assistant/m8-operations.md"}
+    "A": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/merged-implementation-plan.md"
+    },
+    "B": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/testing-strategy.md"
+    },
+    "C.android": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m7-communications.md"
+    },
+    "C.ios": {
+      "status": "deferred",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m6-platform-extensions.md"
+    },
+    "C.web": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m6-platform-extensions.md"
+    },
+    "D": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/permissions.md"
+    },
+    "E": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/security-threat-model.md"
+    },
+    "F": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m8-operations.md"
+    }
   },
-  "smoke": {"android_m7": "user_reported_pass", "ios_m6_m7": "deferred", "web_m6": "pending"},
-  "wake": {"enabled": false, "decision": "pending"}
+  "smoke": {
+    "android_m7": "user_reported_pass",
+    "ios_m6_m7": "deferred",
+    "web_m6": "pending"
+  },
+  "wake": { "enabled": false, "decision": "pending" }
 }

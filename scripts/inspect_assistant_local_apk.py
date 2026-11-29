@@ -168,7 +168,11 @@ def inspect(
                 ).digest()
                 == hashlib.sha256((WAKE_ASSETS / wake_file).read_bytes()).digest()
             ), "Bundled wake model differs from reviewed inputs."
-        assert b"HELLO_WORLD" not in archive.read("assets/assistant-wake/keywords.txt")
+        assert archive.read(
+            "assets/assistant-wake/keywords.txt"
+        ).decode().splitlines() == ["▁HE LL O ▁WORLD @HELLO_WORLD"], (
+            "Expected only the reviewed official-example wake phrase."
+        )
         assert "lib/arm64-v8a/libsherpa-onnx-jni.so" in archive.namelist()
         assert "lib/arm64-v8a/libonnxruntime.so" in archive.namelist()
         for notice in (
@@ -184,6 +188,16 @@ def inspect(
         assert archive.read("res/raw/assistant_local_test_ca.pem") == ca
         assert host.encode() in archive.read("assets/index.android.bundle")
         bundle = archive.read("assets/index.android.bundle")
+        assert b"Hello world" in bundle and b"HELLO_WORLD" in bundle, (
+            "Embedded JavaScript does not contain the reviewed wake phrase."
+        )
+        assert not any(
+            marker in bundle for marker in (b"HEY_ASSISTANT", b"HEY_CONTEXIFY")
+        ), "Embedded JavaScript still contains a former wake identifier."
+        assert (
+            b"Wake audio check:" not in bundle
+            and b"Local wake audio check" not in bundle
+        ), "Temporary wake diagnostics remain in the embedded JavaScript."
         assert b"Review clarified command" in bundle and b"Send command" in bundle
         for marker in (
             b"Check previous actions",
@@ -377,7 +391,12 @@ def inspect(
         "reminder_client_integration": True,
         "native_m7_code": True,
         "foreground_wake_bundled": True,
-        "wake_keyword": "HEY_CONTEXIFY",
+        "wake_keyword": (
+            (WAKE_ASSETS / "keywords.txt")
+            .read_text(encoding="utf-8")
+            .rsplit("@", 1)[1]
+            .strip()
+        ),
         "m7_ai_client_integration": True,
         "reminder_receivers_not_exported": True,
         "exact_alarm_permissions_absent": True,

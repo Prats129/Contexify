@@ -83,6 +83,17 @@ def prepare(host: str):
             '    defaultConfig {\n        externalNativeBuild { cmake { arguments "-DCMAKE_OBJECT_PATH_MAX=240" } }',
             1,
         )
+    # React Native's default bundle inputs omit our package outside mobile/.
+    # Track its source explicitly so incremental APKs cannot reuse stale core JS.
+    core_inputs = """
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    inputs.dir(file("../../../packages/assistant-core/src"))
+        .withPropertyName("assistantCoreSource")
+        .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+}
+"""
+    if core_inputs not in content:
+        content += core_inputs
     gradle.write_text(content, encoding="utf-8")
     application = (
         project

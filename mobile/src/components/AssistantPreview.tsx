@@ -17,13 +17,17 @@ import {
   createCommandSession,
   createPublicAssistantPlanner,
   createWakeSession,
+  DEFAULT_WAKE_PHRASE,
   type WakeState,
   type CommandSessionState,
   describeOperationResult,
   supportedOperationPlan,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
-import { createMobileWakeAdapter, mobileWakeAvailable } from "../services/assistant_wake";
+import {
+  createMobileWakeAdapter,
+  mobileWakeAvailable,
+} from "../services/assistant_wake";
 import {
   readDeviceControlReadiness,
   describeDeviceControlReadiness,
@@ -83,7 +87,10 @@ export function AssistantPreview({
   );
   const [state, setState] = useState<CommandSessionState | null>(null);
   const wakeRef = useRef<ReturnType<typeof createWakeSession> | null>(null);
-  const [wakeState, setWakeState] = useState<WakeState>({ phase: "idle", message: "" });
+  const [wakeState, setWakeState] = useState<WakeState>({
+    phase: "idle",
+    message: "",
+  });
   const readinessRequest = useRef<AbortController | null>(null);
   const [checkingDevice, setCheckingDevice] = useState(false);
   const [deviceMessage, setDeviceMessage] = useState("");
@@ -352,20 +359,30 @@ export function AssistantPreview({
     sessionRef.current = session;
     const wake = createWakeSession(
       createMobileWakeAdapter(),
-      () => sessionRef.current === session &&
-        AppState.currentState === "active" && !controlRunning.current &&
-        session.getSnapshot().phase === "idle" && session.getSnapshot().consent,
-      async () => { await session.listen(); },
+      () =>
+        sessionRef.current === session &&
+        AppState.currentState === "active" &&
+        !controlRunning.current &&
+        session.getSnapshot().phase === "idle" &&
+        session.getSnapshot().consent,
+      async () => {
+        await session.listen();
+      },
     );
     wakeRef.current = wake;
     setWakeState(wake.getSnapshot());
-    const unsubscribeWake = wake.subscribe(() => setWakeState(wake.getSnapshot()));
+    const unsubscribeWake = wake.subscribe(() =>
+      setWakeState(wake.getSnapshot()),
+    );
     setState(session.getSnapshot());
     const unsubscribe = session.subscribe(() =>
       setState(session.getSnapshot()),
     );
     const lifecycle = AppState.addEventListener("change", (next) => {
-      if (next !== "active") { wake.cancel(); session.clear(); }
+      if (next !== "active") {
+        wake.cancel();
+        session.clear();
+      }
     });
     void session.refreshAvailability();
     return () => {
@@ -379,7 +396,9 @@ export function AssistantPreview({
     };
   }, [voiceAllowed, volumeUserId, volumeControls, planningAllowed]);
   const capturing = state?.phase === "starting" || state?.phase === "listening";
-  const androidMicrophone = Platform.OS === "android" && voiceAllowed &&
+  const androidMicrophone =
+    Platform.OS === "android" &&
+    voiceAllowed &&
     state?.availability.recognition === true;
   useEffect(() => {
     let active = true;
@@ -393,13 +412,21 @@ export function AssistantPreview({
       if (!androidMicrophone || AppState.currentState !== "active") return;
       setMicrophonePermission("checking");
       try {
-        const granted = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-        if (active && epoch === permissionEpoch.current && AppState.currentState === "active")
+        const granted = await PermissionsAndroid.check(
+          PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+        );
+        if (
+          active &&
+          epoch === permissionEpoch.current &&
+          AppState.currentState === "active"
+        )
           setMicrophonePermission(granted ? "granted" : "needed");
       } catch {
         if (active && epoch === permissionEpoch.current) {
           setMicrophonePermission("unknown");
-          setPermissionMessage("Microphone access could not be checked. You can still type.");
+          setPermissionMessage(
+            "Microphone access could not be checked. You can still type.",
+          );
         }
       }
     }
@@ -418,47 +445,82 @@ export function AssistantPreview({
   }, [androidMicrophone, volumeUserId]);
   async function grantMicrophoneAccess() {
     const scope = permissionScope.current;
-    if (!androidMicrophone || !scope || permissionPending.current || AppState.currentState !== "active") return;
+    if (
+      !androidMicrophone ||
+      !scope ||
+      permissionPending.current ||
+      AppState.currentState !== "active"
+    )
+      return;
     permissionEpoch.current++;
     permissionPending.current = true;
     setPermissionBusy(true);
     setPermissionMessage("");
     try {
       // OS permission is setup only: it never grants session consent or starts capture.
-      const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-      if (scope !== permissionScope.current || AppState.currentState !== "active") return;
+      const result = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+      );
+      if (
+        scope !== permissionScope.current ||
+        AppState.currentState !== "active"
+      )
+        return;
       permissionEpoch.current++;
       const granted = result === PermissionsAndroid.RESULTS.GRANTED;
-      setMicrophonePermission(granted ? "granted" :
-        result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN ? "blocked" : "needed");
-      setPermissionMessage(granted
-        ? 'Microphone access granted. Select "Allow the microphone" when you want to speak.'
-        : result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
-          ? "Allow microphone access in Android Settings → Apps → this app → Permissions, or type your command."
-          : "Microphone access was not granted. You can still type.");
+      setMicrophonePermission(
+        granted
+          ? "granted"
+          : result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
+            ? "blocked"
+            : "needed",
+      );
+      setPermissionMessage(
+        granted
+          ? 'Microphone access granted. Select "Allow the microphone" when you want to speak.'
+          : result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN
+            ? "Allow microphone access in Android Settings → Apps → this app → Permissions, or type your command."
+            : "Microphone access was not granted. You can still type.",
+      );
     } catch {
-      if (scope === permissionScope.current && AppState.currentState === "active")
-        setPermissionMessage("Microphone access is unavailable. You can still type.");
+      if (
+        scope === permissionScope.current &&
+        AppState.currentState === "active"
+      )
+        setPermissionMessage(
+          "Microphone access is unavailable. You can still type.",
+        );
     } finally {
       permissionPending.current = false;
       if (scope === permissionScope.current) setPermissionBusy(false);
     }
   }
-  const microphoneReady = !androidMicrophone || microphonePermission === "granted";
+  const microphoneReady =
+    !androidMicrophone || microphonePermission === "granted";
   const wakeBusy = wakeState.phase !== "idle";
   const wakeAllowed = mobileWakeAvailable(
     voiceAllowed && process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true",
   );
-  const busy = state?.phase !== "idle" || controlBusy || wakeBusy || permissionBusy;
-  const statusHeading = state?.phase === "listening" ? "Speak your command now"
-    : state?.phase === "starting" ? "Starting command microphone…"
-      : state?.phase === "processing" ? "Processing your command…"
-        : state?.phase === "speaking" ? "Reading the plan aloud…"
-          : wakeState.phase === "listening" ? "Waiting for the wake phrase"
-            : wakeState.phase === "starting" ? "Preparing wake listening…"
-              : wakeState.phase === "stopping" ? "Stopping wake listening…"
-                : controlBusy ? "Device request in progress…"
-                  : "Ready";
+  const busy =
+    state?.phase !== "idle" || controlBusy || wakeBusy || permissionBusy;
+  const statusHeading =
+    state?.phase === "listening"
+      ? "Speak your command now"
+      : state?.phase === "starting"
+        ? "Starting command microphone…"
+        : state?.phase === "processing"
+          ? "Processing your command…"
+          : state?.phase === "speaking"
+            ? "Reading the plan aloud…"
+            : wakeState.phase === "listening"
+              ? "Waiting for the wake phrase"
+              : wakeState.phase === "starting"
+                ? "Preparing wake listening…"
+                : wakeState.phase === "stopping"
+                  ? "Stopping wake listening…"
+                  : controlBusy
+                    ? "Device request in progress…"
+                    : "Ready";
   function button(label: string, action: () => void, disabled = false) {
     return (
       <TouchableOpacity
@@ -601,57 +663,92 @@ export function AssistantPreview({
                     ? "Typed commands are previews here. Use Reminders and settings or iPhone alarms and timers to review private schedules."
                     : "Type or dictate a command, then review the steps. Device actions are unavailable here."}
             </Text>
-            {volumeAllowed && (<View style={{ gap: 8 }}>
-              <Text style={{ color: theme.textMuted }}>
-                First time on this phone? Enable device controls once.
-                If already enabled, skip this setup. Every action still needs approval.
-              </Text>
-              {button(
-                "Enable device controls on this device",
-                () => {
-                  void runControl(true);
-                },
-                controlBusy || busy,
-              )}
-            </View>)}
+            {volumeAllowed && (
+              <View style={{ gap: 8 }}>
+                <Text style={{ color: theme.textMuted }}>
+                  First time on this phone? Enable device controls once. If
+                  already enabled, skip this setup. Every action still needs
+                  approval.
+                </Text>
+                {button(
+                  "Enable device controls on this device",
+                  () => {
+                    void runControl(true);
+                  },
+                  controlBusy || busy,
+                )}
+              </View>
+            )}
             {state?.availability.recognition && (
               <View style={{ gap: 8 }}>
-                <Text style={{ color: theme.textMain, fontWeight: "600" }}>Voice setup</Text>
+                <Text style={{ color: theme.textMain, fontWeight: "600" }}>
+                  Voice setup
+                </Text>
                 {androidMicrophone && microphonePermission !== "granted" && (
                   <>
                     <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                      Allow Android microphone access first. This does not start recording.
+                      Allow Android microphone access first. This does not start
+                      recording.
                     </Text>
                     {microphonePermission === "blocked" ? (
                       <Text style={{ color: theme.textMuted }}>
-                        Allow microphone access in Android Settings → Apps → this app → Permissions.
+                        Allow microphone access in Android Settings → Apps →
+                        this app → Permissions.
                       </Text>
-                    ) : button(permissionBusy ? "Requesting microphone access…"
-                      : microphonePermission === "checking" ? "Checking microphone access…"
-                        : "Grant microphone access",
-                      () => { void grantMicrophoneAccess(); }, busy || microphonePermission === "checking")}
+                    ) : (
+                      button(
+                        permissionBusy
+                          ? "Requesting microphone access…"
+                          : microphonePermission === "checking"
+                            ? "Checking microphone access…"
+                            : "Grant microphone access",
+                        () => {
+                          void grantMicrophoneAccess();
+                        },
+                        busy || microphonePermission === "checking",
+                      )
+                    )}
                   </>
                 )}
-                {Boolean(permissionMessage) && <Text accessibilityLiveRegion="polite" style={{ color: theme.textMain }}>{permissionMessage}</Text>}
-                <TouchableOpacity
-                    accessibilityRole="checkbox"
-                    disabled={!state.consent && (permissionBusy || !microphoneReady)}
-                    accessibilityState={{ checked: state.consent, disabled: !state.consent && (permissionBusy || !microphoneReady) }}
-                    onPress={() => {
-                      if (!state.consent && !microphoneReady) return;
-                      setPermissionMessage("");
-                      wakeRef.current?.cancel();
-                      sessionRef.current?.setConsent(!state.consent);
-                    }}
-                    style={{ minHeight: 44, justifyContent: "center", opacity: !state.consent && !microphoneReady ? 0.45 : 1 }}
+                {Boolean(permissionMessage) && (
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={{ color: theme.textMain }}
                   >
-                    <Text style={{ color: theme.textMain }}>
-                      {state.consent ? "☑" : "☐"} Allow the microphone in this session.
-                    </Text>
+                    {permissionMessage}
+                  </Text>
+                )}
+                <TouchableOpacity
+                  accessibilityRole="checkbox"
+                  disabled={
+                    !state.consent && (permissionBusy || !microphoneReady)
+                  }
+                  accessibilityState={{
+                    checked: state.consent,
+                    disabled:
+                      !state.consent && (permissionBusy || !microphoneReady),
+                  }}
+                  onPress={() => {
+                    if (!state.consent && !microphoneReady) return;
+                    setPermissionMessage("");
+                    wakeRef.current?.cancel();
+                    sessionRef.current?.setConsent(!state.consent);
+                  }}
+                  style={{
+                    minHeight: 44,
+                    justifyContent: "center",
+                    opacity: !state.consent && !microphoneReady ? 0.45 : 1,
+                  }}
+                >
+                  <Text style={{ color: theme.textMain }}>
+                    {state.consent ? "☑" : "☐"} Allow the microphone in this
+                    session.
+                  </Text>
                 </TouchableOpacity>
                 <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                  English speech stays on this phone unless you also allow AI planning.
-                  Closing Assistant or leaving the app clears session consent.
+                  English speech stays on this phone unless you also allow AI
+                  planning. Closing Assistant or leaving the app clears session
+                  consent.
                 </Text>
               </View>
             )}
@@ -679,18 +776,20 @@ export function AssistantPreview({
                     this session.
                   </Text>
                   <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                    Public test commands only; do not enter personal information.
-                    When on, finished voice transcripts are sent for AI planning.
-                    Each supported action still needs its own approval.
-                    When off, speech stays as editable text for local review.
+                    Public test commands only; do not enter personal
+                    information. When on, finished voice transcripts are sent
+                    for AI planning. Each supported action still needs its own
+                    approval. When off, speech stays as editable text for local
+                    review.
                   </Text>
                 </TouchableOpacity>
               )}
             {wakeAllowed && (
               <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                Tap Listen for Hey Contexify, say “Hey Contexify”, then pause.
-                Speak your command when “Speak your command now” appears.
-                Wake listening stops after one command, 30 seconds, or when you leave.
+                Tap Listen for {DEFAULT_WAKE_PHRASE}, say “{DEFAULT_WAKE_PHRASE}
+                ”, then pause. Speak your command when “Speak your command now”
+                appears. Wake listening stops after one command, 30 seconds, or
+                when you leave.
               </Text>
             )}
             <Text style={{ color: theme.textMain, fontWeight: "600" }}>
@@ -762,15 +861,16 @@ export function AssistantPreview({
                 }}
               />
             )}
-            {!voiceAllowed && state?.phase === "idle" &&
+            {!voiceAllowed &&
+              state?.phase === "idle" &&
               state.preview === null &&
               Boolean(state.message) && (
                 <Text style={{ color: theme.textMain }}>{state.message}</Text>
               )}
             <Text style={{ color: theme.textMuted, fontSize: 12 }}>
               Examples: “open clock”, “brightness to 40 percent”, “set volume to
-              50%”. Supported ranges: media volume 0–70%, app brightness 10–100%.
-              Nothing is saved to chat history.
+              50%”. Supported ranges: media volume 0–70%, app brightness
+              10–100%. Nothing is saved to chat history.
             </Text>
             {state?.preview?.map((step, index) => (
               <View
@@ -792,155 +892,166 @@ export function AssistantPreview({
                 )}
               </View>
             ))}
-            {volumeAllowed && !state?.planningConsent && reviewedVolumePercent(state?.reviewed ?? null) !== null && (
-              <View style={{ gap: 8 }}>
-                {button(
-                  controlBusy
-                    ? "Waiting for volume result..."
-                    : "Confirm volume change",
-                  () => {
-                    void runControl(false);
-                  },
-                  busy || !state?.preview,
-                )}
-              </View>
-            )}
-            {brightnessAllowed && reviewedBrightnessPercent(state?.reviewed ?? null) !== null && (
-              <View style={{ gap: 8 }}>
-                <Text style={{ color: theme.textMuted }}>
-                  Contexify app-window brightness only, 10-100%. System
-                  brightness and other apps are unaffected. The previous
-                  app-window setting returns when Contexify goes into the
-                  background.
-                </Text>
-                {button(
-                  controlBusy
-                    ? "Waiting for control result..."
-                    : "Confirm app brightness change",
-                  () => {
-                    void runControl(false, "brightness");
-                  },
-                  controlBusy ||
-                  busy ||
-                  !state?.preview ||
-                  reviewedBrightnessPercent(state.reviewed) === null,
-                )}
-              </View>
-            )}
-            {button(toolsOpen ? "Hide tools and support" : "Tools and support",
-              () => setToolsOpen((open) => !open), busy)}
-            {toolsOpen && (<View style={{ gap: 12 }}>
-              {state?.availability.synthesis &&
-                button(
-                  "Read preview aloud",
-                  () => {
-                    setControlMessage("");
-                    void sessionRef.current?.readPreview();
-                  },
-                  busy || !state.preview,
-                )}
-              {Platform.OS === "ios" &&
-                button(
-                  appleToolsOpen
-                    ? "Hide iPhone tools"
-                    : "iPhone tools and support",
-                  () => {
-                    clearCommand();
-                    setAppleToolsOpen((open) => !open);
-                  },
-                  Boolean(busy),
-                )}
-              {Platform.OS === "ios" && appleToolsOpen && state && (
-                <AppleAssistantTools
-                  theme={theme}
-                  voice={state.availability}
-                  signedIn={Boolean(volumeUserId)}
-                  beforeOpen={clearCommand}
-                  scheduling={{
-                    reminders: remindersAllowed,
-                    alarms: volumeControls?.appleAlarmSupported?.() === true,
-                    timers: volumeControls?.appleTimerSupported?.() === true,
-                  }}
-                />
-              )}
-              {Platform.OS === "ios" &&
-                volumeUserId &&
-                volumeControls?.appleAlarmSupported?.() &&
-                button(
-                  "iPhone alarms and timers",
-                  () => {
-                    clearCommand();
-                    setAppleAlarmsOpen(true);
-                  },
-                  Boolean(busy),
-                )}
-              {volumeAllowed &&
-                button(
-                  "Alarms in Clock",
-                  () => {
-                    clearCommand();
-                    setAlarmsOpen(true);
-                  },
-                  Boolean(busy),
-                )}
-              {(volumeAllowed || remindersAllowed) &&
-                button(
-                  "Reminders and settings",
-                  () => {
-                    clearCommand();
-                    setRemindersOpen(true);
-                  },
-                  Boolean(busy),
-                )}
-              {volumeUserId &&
-                process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
-                process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" &&
-                button(
-                  "Calls and messages",
-                  () => {
-                    clearCommand();
-                    setInitialCommunicationRequest(null);
-                    setCommunicationsOpen(true);
-                  },
-                  busy,
-                )}
-              {Platform.OS === "android" && deviceChecksAllowed && (
+            {volumeAllowed &&
+              !state?.planningConsent &&
+              reviewedVolumePercent(state?.reviewed ?? null) !== null && (
                 <View style={{ gap: 8 }}>
-                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                    Check media-volume support, the app window, Spotify and
-                    reviewed Clock apps locally. Results stay in this screen. This
-                    does not enable device actions.
-                  </Text>
                   {button(
-                    checkingDevice
-                      ? "Checking Android support..."
-                      : "Check Android support",
+                    controlBusy
+                      ? "Waiting for volume result..."
+                      : "Confirm volume change",
                     () => {
-                      void checkDevice();
+                      void runControl(false);
                     },
-                    checkingDevice || busy,
-                  )}
-                  {Boolean(deviceMessage) && (
-                    <Text
-                      accessibilityLiveRegion="polite"
-                      style={{ color: theme.textMuted, fontSize: 12 }}
-                    >
-                      {deviceMessage}
-                    </Text>
+                    busy || !state?.preview,
                   )}
                 </View>
               )}
-              {volumeAllowed && (<View style={{ gap: 8 }}>
-                {volumeControls?.reconcilePlans &&
-                  button(
-                    "Check previous actions",
+            {brightnessAllowed &&
+              reviewedBrightnessPercent(state?.reviewed ?? null) !== null && (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ color: theme.textMuted }}>
+                    Contexify app-window brightness only, 10-100%. System
+                    brightness and other apps are unaffected. The previous
+                    app-window setting returns when Contexify goes into the
+                    background.
+                  </Text>
+                  {button(
+                    controlBusy
+                      ? "Waiting for control result..."
+                      : "Confirm app brightness change",
                     () => {
-                      void runPlan(true);
+                      void runControl(false, "brightness");
+                    },
+                    controlBusy ||
+                      busy ||
+                      !state?.preview ||
+                      reviewedBrightnessPercent(state.reviewed) === null,
+                  )}
+                </View>
+              )}
+            {button(
+              toolsOpen ? "Hide tools and support" : "Tools and support",
+              () => setToolsOpen((open) => !open),
+              busy,
+            )}
+            {toolsOpen && (
+              <View style={{ gap: 12 }}>
+                {state?.availability.synthesis &&
+                  button(
+                    "Read preview aloud",
+                    () => {
+                      setControlMessage("");
+                      void sessionRef.current?.readPreview();
+                    },
+                    busy || !state.preview,
+                  )}
+                {Platform.OS === "ios" &&
+                  button(
+                    appleToolsOpen
+                      ? "Hide iPhone tools"
+                      : "iPhone tools and support",
+                    () => {
+                      clearCommand();
+                      setAppleToolsOpen((open) => !open);
+                    },
+                    Boolean(busy),
+                  )}
+                {Platform.OS === "ios" && appleToolsOpen && state && (
+                  <AppleAssistantTools
+                    theme={theme}
+                    voice={state.availability}
+                    signedIn={Boolean(volumeUserId)}
+                    beforeOpen={clearCommand}
+                    scheduling={{
+                      reminders: remindersAllowed,
+                      alarms: volumeControls?.appleAlarmSupported?.() === true,
+                      timers: volumeControls?.appleTimerSupported?.() === true,
+                    }}
+                  />
+                )}
+                {Platform.OS === "ios" &&
+                  volumeUserId &&
+                  volumeControls?.appleAlarmSupported?.() &&
+                  button(
+                    "iPhone alarms and timers",
+                    () => {
+                      clearCommand();
+                      setAppleAlarmsOpen(true);
+                    },
+                    Boolean(busy),
+                  )}
+                {volumeAllowed &&
+                  button(
+                    "Alarms in Clock",
+                    () => {
+                      clearCommand();
+                      setAlarmsOpen(true);
+                    },
+                    Boolean(busy),
+                  )}
+                {(volumeAllowed || remindersAllowed) &&
+                  button(
+                    "Reminders and settings",
+                    () => {
+                      clearCommand();
+                      setRemindersOpen(true);
+                    },
+                    Boolean(busy),
+                  )}
+                {volumeUserId &&
+                  process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED ===
+                    "true" &&
+                  process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" &&
+                  button(
+                    "Calls and messages",
+                    () => {
+                      clearCommand();
+                      setInitialCommunicationRequest(null);
+                      setCommunicationsOpen(true);
                     },
                     busy,
                   )}
-              </View>)}
-            </View>)}
+                {Platform.OS === "android" && deviceChecksAllowed && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                      Check media-volume support, the app window, Spotify and
+                      reviewed Clock apps locally. Results stay in this screen.
+                      This does not enable device actions.
+                    </Text>
+                    {button(
+                      checkingDevice
+                        ? "Checking Android support..."
+                        : "Check Android support",
+                      () => {
+                        void checkDevice();
+                      },
+                      checkingDevice || busy,
+                    )}
+                    {Boolean(deviceMessage) && (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={{ color: theme.textMuted, fontSize: 12 }}
+                      >
+                        {deviceMessage}
+                      </Text>
+                    )}
+                  </View>
+                )}
+                {volumeAllowed && (
+                  <View style={{ gap: 8 }}>
+                    {volumeControls?.reconcilePlans &&
+                      button(
+                        "Check previous actions",
+                        () => {
+                          void runPlan(true);
+                        },
+                        busy,
+                      )}
+                  </View>
+                )}
+              </View>
+            )}
           </ScrollView>
           <View
             style={{
@@ -950,38 +1061,58 @@ export function AssistantPreview({
               borderColor: theme.borderSubtle,
             }}
           >
-            <Text accessibilityLabel="Assistant listening status" accessibilityRole="header" accessibilityLiveRegion="polite" style={{ color: theme.textMain, fontWeight: "700" }}>{statusHeading}</Text>
+            <Text
+              accessibilityLabel="Assistant listening status"
+              accessibilityRole="header"
+              accessibilityLiveRegion="polite"
+              style={{ color: theme.textMain, fontWeight: "700" }}
+            >
+              {statusHeading}
+            </Text>
             <Text
               accessibilityLiveRegion="polite"
               style={{ color: theme.textMain }}
             >
               {!voiceAllowed
                 ? "Sign in to use assistant voice and device controls. You can still review typed commands."
-                : (wakeBusy && wakeState.phase !== "handoff" && wakeState.message) || controlMessage ||
-                state?.message || wakeState.message ||
-                state?.availability.message}
+                : (wakeBusy &&
+                    wakeState.phase !== "handoff" &&
+                    wakeState.message) ||
+                  controlMessage ||
+                  state?.message ||
+                  wakeState.message ||
+                  state?.availability.message}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {wakeAllowed && state?.availability.recognition && button(
-                wakeBusy ? "Stop wake listening" : "Listen for Hey Contexify",
-                () => {
-                  if (wakeBusy) { wakeRef.current?.cancel(); sessionRef.current?.clear(); }
-                  else {
-                    if (!microphoneReady) return;
-                    setControlMessage("");
-                    sessionRef.current?.setTranscript("");
-                    void wakeRef.current?.start();
-                  }
-                },
-                wakeBusy ? wakeState.phase === "stopping" : busy || !state.consent || !microphoneReady,
-              )}
+              {wakeAllowed &&
+                state?.availability.recognition &&
+                button(
+                  wakeBusy
+                    ? "Stop wake listening"
+                    : `Listen for ${DEFAULT_WAKE_PHRASE}`,
+                  () => {
+                    if (wakeBusy) {
+                      wakeRef.current?.cancel();
+                      sessionRef.current?.clear();
+                    } else {
+                      if (!microphoneReady) return;
+                      setControlMessage("");
+                      sessionRef.current?.setTranscript("");
+                      void wakeRef.current?.start();
+                    }
+                  },
+                  wakeBusy
+                    ? wakeState.phase === "stopping"
+                    : busy || !state.consent || !microphoneReady,
+                )}
               {state?.availability.recognition &&
                 button(
                   capturing ? "Stop microphone" : "Use microphone",
                   () => {
                     setControlMessage("");
                     if (capturing) sessionRef.current?.stop();
-                    else if (microphoneReady && state?.consent) void sessionRef.current?.listen();
+                    else if (microphoneReady && state?.consent)
+                      void sessionRef.current?.listen();
                   },
                   !capturing && (busy || !state.consent || !microphoneReady),
                 )}

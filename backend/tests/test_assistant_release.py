@@ -162,9 +162,15 @@ class ArtifactTests(ArtifactFixture):
         )
         with patch.object(android, "ROOT", self.root), redirect_stdout(io.StringIO()):
             android.prepare("192.168.137.1")
+            android.prepare("192.168.137.1")
         content = (project / "build.gradle").read_text()
         self.assertIn(f'versionName "{artifacts.VERSION_NAME}"', content)
         self.assertIn(f"versionCode {artifacts.VERSION_CODE}", content)
+        self.assertEqual(content.count('withPropertyName("assistantCoreSource")'), 1)
+        self.assertIn(
+            'inputs.dir(file("../../../packages/assistant-core/src"))', content
+        )
+        self.assertIn("PathSensitivity.RELATIVE", content)
         self.assertEqual(inspector.APK_FILENAME, artifacts.APK_FILENAME)
         result = subprocess.run(
             [

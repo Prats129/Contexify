@@ -4,14 +4,14 @@ Updated 2026-11-26 after the user selected Sherpa, completed the focused Android
 
 ## Selected integration
 
-| Component | Verified selection |
-| --- | --- |
-| Library / native engine | `@siteed/sherpa-onnx.rn` **2.0.1** / sherpa-onnx **2.0.1** |
-| App baseline | Expo **58.0.19**, React Native **0.88.0**, React **19.3.0**, New Architecture and Hermes |
-| Android toolchain | Existing AGP **9.2.1**, Gradle **9.4.1**, Kotlin plugin **2.2.10**, JDK **21**; no framework downgrade |
-| Model | Standard English GigaSpeech KWS **3.3M, 2024-01-01** archive; int8 encoder/joiner, fp32 decoder |
+| Component               | Verified selection                                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Library / native engine | `@siteed/sherpa-onnx.rn` **2.0.1** / sherpa-onnx **2.0.1**                                                                                   |
+| App baseline            | Expo **58.0.19**, React Native **0.88.0**, React **19.3.0**, New Architecture and Hermes                                                     |
+| Android toolchain       | Existing AGP **9.2.1**, Gradle **9.4.1**, Kotlin plugin **2.2.10**, JDK **21**; no framework downgrade                                       |
+| Model                   | Standard English GigaSpeech KWS **3.3M, 2024-01-01** archive; int8 encoder/joiner, fp32 decoder                                              |
 | Integrity / attribution | Archive and component hashes pinned by `scripts/assistant_wake_model.py`; keywords, licenses and model contents checked by the APK inspector |
-| Scope | Explicit, bounded, foreground Android listening; local audio; existing speech/planning/confirmation flow |
+| Scope                   | Explicit, bounded, foreground Android listening; local audio; existing speech/planning/confirmation flow                                     |
 
 The app plugin exposes its already-loaded AGP version through `rootProject.ext.agpVersion`; otherwise this wrapper falls back to AGP 7.2.1. No library patch or framework downgrade is used. Existing dependency versions/integrity entries were preserved, lifecycle scripts were disabled, and the published package supplies Android native libraries. Apple linking is excluded pending its own verification.
 
@@ -19,16 +19,16 @@ The selection review on 2026-11-20 favored Sherpa's local custom-keyword path fo
 
 ## Completed compatibility evidence
 
-| Focused check | Result and limits |
-| --- | --- |
-| Android integration | TypeScript, configuration, code generation, Kotlin, Metro/Hermes, ARM64 linking and signed APK assembly passed on the app's exact versions. Apple/web runtime compatibility is not established. |
-| Model inference | Real Windows CPU component inference and keyword decoding passed. Bundled ARM64 ONNX/JNI load segments support 16 KB alignment. Host inference is separate from phone evidence. |
-| Standalone S25 trial, 2026-11-25 | User confirmed control-phrase detection, subsequent existing speech capture, stopping microphone capture on Home and final `Hey Contexify` detection across the recorded trial builds. This was not an accuracy study. |
+| Focused check                            | Result and limits                                                                                                                                                                                                                               |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Android integration                      | TypeScript, configuration, code generation, Kotlin, Metro/Hermes, ARM64 linking and signed APK assembly passed on the app's exact versions. Apple/web runtime compatibility is not established.                                                 |
+| Model inference                          | Real Windows CPU component inference and keyword decoding passed. Bundled ARM64 ONNX/JNI load segments support 16 KB alignment. Host inference is separate from phone evidence.                                                                 |
+| Standalone S25 trial, 2026-11-25         | User confirmed control-phrase detection, subsequent existing speech capture, stopping microphone capture on Home and final `Hey Contexify` detection across the recorded trial builds. This was not an accuracy study.                          |
 | Integrated code-8 S25 checks, 2026-11-26 | User reported wake-to-command volume control, microphone cleanup on Close and AI-consent-off transcription without an action. Details and the current APK identity/hash are in [M8 wake](m8-wake.md). Do not repeat this completed smoke batch. |
 
 The first trial's mobile encoder had a reproducible host ONNX reshape failure, and the user reported an Android crash. That binary was withdrawn. The standard model archive resolves the reproduced inference fault and is the pinned model used by the real integration. The original phone stack trace was not collected.
 
-Three full brand tokenizations, generated with the model's BPE vocabulary, address the locally reproduced pronunciation gap and return the same `HEY_CONTEXIFY` keyword. Score **1.5**, threshold **0.25**, four paths and two trailing blanks are unchanged. The compatibility-only `Hello world` control is excluded from the real assistant. The selected assistant configuration passed **37** local synthetic/public-audio checks; these do not establish long-duration accuracy, battery or latency figures. An initial wake miss during integrated testing remains part of the open quality work.
+The original brand trial used three tokenizations generated with the model's BPE vocabulary and returned `HEY_CONTEXIFY`. Its **37** local synthetic/public-audio checks are historical evidence, not long-duration accuracy, battery or latency acceptance. After unresolved phone misses, the user authorized **Hey Assistant** as the default for code 11; it uses one BPE sequence and the new `HEY_ASSISTANT` identifier. Score **1.5**, threshold **0.25**, four paths and two trailing blanks are unchanged. The compatibility-only `Hello world` control was excluded through code 13; code 14 selects it alone for the authorized [official-example comparison](m8-wake-verification.md#official-example-comparison---2026-11-28). No alternative engine has been integrated. [Current phrase evidence](m8-wake-verification.md) records the code-14 positive and targeted-negative user-reported phone passes, alongside remaining synthetic close-phrase activations and open broader/release gates. Code 15 removes temporary instrumentation; its source/build verification is separate from code-14 phone acceptance. User-customizable phrases are deferred.
 
 ## Disposable-trial cleanup
 
@@ -36,7 +36,7 @@ The separate **Contexify Wake Check** project, temporary PCM probe, duplicated a
 
 Small public verification records remain in the ignored `backend/.pytest_cache/assistant-wake-integration/compatibility-evidence/` directory. The verified standard model archive remains under `backend/.pytest_cache/assistant-local-android/wake-model/` for offline preparation. Current build/inspection records and the code-8 APK are retained. Code 5 is retained solely as the existing inspector's signing-continuity reference, not as an installation recommendation.
 
-The working wake module, model preparation/integrity checks, notices, regression tests, shared SDK/build cache and isolated backend/account/key state remain. The offline verification host supports deferred platform checks. Cleanup does not change runtime/build source inputs or require another APK.
+The 2026-11-29 pre-commit cleanup also removed the later disposable diagnostic host environment, generated speech, unused model candidates, scratch scripts, recording-derived reports and obsolete code-8 through code-13 APKs. Small public result/inspection records, the accepted code-14 APK, and the code-5 signing reference remain. The working wake module, model preparation/integrity checks, notices, regression tests, shared SDK/build cache and isolated backend/account/key state remain. The offline verification host supports deferred platform checks. Cleanup does not change runtime/build source inputs or require another APK.
 
 ## Remaining boundaries
 
