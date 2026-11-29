@@ -132,7 +132,7 @@ The architecture and audit documents under [docs](docs/architecture.md) record a
 
 ### Requirements
 
-- Python **3.11**, the runtime verified for the backend lockfile and Docker image.
+- Python **3.11.5 or newer in the 3.11 series**, required by the patched backend dependencies.
 - A Node.js version accepted by the `engines` fields in the package manifests. Node **22.13.0** was used for local checks; Docker uses a pinned Node 22 image. npm enforces the declared engine requirements through each package's `.npmrc`.
 - Provider credentials for the features you want to use. Local SQLite/ChromaDB/file storage does **not** make AI generation, embeddings, email, or web search offline.
 - For mobile testing, a compatible Expo Go installation or a development/native build and a reachable backend address.

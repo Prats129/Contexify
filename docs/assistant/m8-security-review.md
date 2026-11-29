@@ -8,16 +8,16 @@ Reviewed current locks, installed Python metadata, local Git history, assistant 
 
 Local evidence: `backend/.pytest_cache/assistant-m8-review/20261129/` (ignored, disposable, not uploaded). The tables preserve the important results if the cache is removed. Portable scanner binaries and the original redacted secret report were removed after metadata-only triage; no audit dependency was added.
 
-| Check | Result / limit |
-| --- | --- |
-| Advisory scan | 673 unique package/version pairs queried: 566 npm and 107 PyPI. **17 locked package versions have advisory matches.** 181 advisory records retrieved; overlapping aliases mean this is not a distinct vulnerability count. |
-| npm inventory | Offline lock-only CycloneDX SBOMs generated with npm 11.15.0: root/web/mobile component counts 20/96/487. Graph deduplication differs from raw lock-entry counts. |
-| Integrity | Registry npm entries have integrity. Local `assistant-core` and nested `inBundle` entries are expected exceptions; bundles are covered by their containing tarball. Python requirements contain 107 pins and 2,448 SHA-256 hashes. |
-| Python environment | No installed/locked version mismatch; `pip check` passed. 23 installed extras are separate from the deployment lock. Missing `uvloop` is expected under its non-Windows marker. This does not prove a clean deployment environment. |
-| Git secrets | Gitleaks 8.30.1, official release checksum verified; all local refs, 208 reachable commits, complete redaction. Exit 1: six candidates, all reviewed false positives. **No confirmed credential finding in this scope.** Ignored files and unfetched/unreachable history excluded. |
-| Backend fixtures | Auth 435, assistant security 17, core 31, planning 51: **534 passed**. Fixture isolation was inspected first; disposable databases and provider stubs avoid configured services. |
-| Client boundaries | Security clients, build isolation, wake, adapter and UI: **46 passed**. Source checks do not establish phone or independent-assessment acceptance. |
-| Android artifact | Code 15, 96,929,831 bytes, SHA-256 `8e5d1f3631cf6a778f25bd7278806a6b2ba0df4b0099a55f4bccc0c63e3d47ab`. Compiled manifest/backup rules inspected. Current source differs from its saved build proof. |
+| Check              | Result / limit                                                                                                                                                                                                                                                                     |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Advisory scan      | 673 unique package/version pairs queried: 566 npm and 107 PyPI. **17 locked package versions have advisory matches.** 181 advisory records retrieved; overlapping aliases mean this is not a distinct vulnerability count.                                                         |
+| npm inventory      | Offline lock-only CycloneDX SBOMs generated with npm 11.15.0: root/web/mobile component counts 20/96/487. Graph deduplication differs from raw lock-entry counts.                                                                                                                  |
+| Integrity          | Registry npm entries have integrity. Local `assistant-core` and nested `inBundle` entries are expected exceptions; bundles are covered by their containing tarball. Python requirements contain 107 pins and 2,448 SHA-256 hashes.                                                 |
+| Python environment | No installed/locked version mismatch; `pip check` passed. 23 installed extras are separate from the deployment lock. Missing `uvloop` is expected under its non-Windows marker. This does not prove a clean deployment environment.                                                |
+| Git secrets        | Gitleaks 8.30.1, official release checksum verified; all local refs, 208 reachable commits, complete redaction. Exit 1: six candidates, all reviewed false positives. **No confirmed credential finding in this scope.** Ignored files and unfetched/unreachable history excluded. |
+| Backend fixtures   | Auth 435, assistant security 17, core 31, planning 51: **534 passed**. Fixture isolation was inspected first; disposable databases and provider stubs avoid configured services.                                                                                                   |
+| Client boundaries  | Security clients, build isolation, wake, adapter and UI: **46 passed**. Source checks do not establish phone or independent-assessment acceptance.                                                                                                                                 |
+| Android artifact   | Code 15, 96,929,831 bytes, SHA-256 `8e5d1f3631cf6a778f25bd7278806a6b2ba0df4b0099a55f4bccc0c63e3d47ab`. Compiled manifest/backup rules inspected. Current source differs from its saved build proof.                                                                                |
 
 This is targeted first-party review plus dependency/secret scanning, not completed repository-wide SAST, native vulnerability inventory, penetration testing, deployed-web verification, Apple compilation or legal assessment.
 
@@ -25,25 +25,25 @@ This is targeted first-party review plus dependency/secret scanning, not complet
 
 **Priority: resolve relevant dependency risks before release.** Lock matches are not proof that every reported exploit is reachable. Preserve runtime/build context during remediation.
 
-| Package | Locked | Context | Newer fixed version(s) reported by retrieved advisories |
-| --- | --- | --- | --- |
-| aiohttp | 3.14.3 | Backend SDK/client dependency | 3.14.4 |
-| certifi | 2026.7.22 | Backend TLS trust store | 2026.10.18 |
-| chromadb | 1.5.9 | Backend embedded `PersistentClient` | No fix returned; assess server-specific conditions |
-| filelock | 3.32.2 | Backend dependency | 4.0.9 / 4.2.1 |
-| multidict | 6.7.1 | Backend dependency | 6.9.1 |
-| oauthlib | 3.3.1 | Backend dependency | 4.0.0 / 4.0.1 |
-| opentelemetry-api | 1.44.0 | Backend dependency | 1.45.1 / 1.45.2 |
-| pillow | 12.3.0 | Backend user-image decoding | 13.0.0 |
-| pyasn1 | 0.6.4 | Backend dependency | 0.6.5 |
-| pypdf | 6.21.2 | Backend user-PDF parsing | 6.21.3 / 6.21.4 |
-| soupsieve | 2.9.1 | Backend dependency | 2.10.0 / 3.0.2 / 4.0.0 |
-| urllib3 | 2.7.0 | Backend HTTP dependency | 2.8.0 |
-| adm-zip | 0.5.18 | Sherpa wrapper Node installer | 0.6.0 / 0.6.1 |
-| glob | 13.0.6 | Expo/Metro build tooling | 14.0.2 |
-| minimatch | 10.2.6 | Expo/glob build tooling | 11.0.1 |
-| node-forge | 1.4.0 | Expo CLI/code-signing tooling | 1.4.1 / 1.4.3 |
-| zod | 3.25.76 | Expo CLI dependency | 4.6.6 |
+| Package           | Locked    | Context                             | Newer fixed version(s) reported by retrieved advisories |
+| ----------------- | --------- | ----------------------------------- | ------------------------------------------------------- |
+| aiohttp           | 3.14.3    | Backend SDK/client dependency       | 3.14.4                                                  |
+| certifi           | 2026.7.22 | Backend TLS trust store             | 2026.10.18                                              |
+| chromadb          | 1.5.9     | Backend embedded `PersistentClient` | No fix returned; assess server-specific conditions      |
+| filelock          | 3.32.2    | Backend dependency                  | 4.0.9 / 4.2.1                                           |
+| multidict         | 6.7.1     | Backend dependency                  | 6.9.1                                                   |
+| oauthlib          | 3.3.1     | Backend dependency                  | 4.0.0 / 4.0.1                                           |
+| opentelemetry-api | 1.44.0    | Backend dependency                  | 1.45.1 / 1.45.2                                         |
+| pillow            | 12.3.0    | Backend user-image decoding         | 13.0.0                                                  |
+| pyasn1            | 0.6.4     | Backend dependency                  | 0.6.5                                                   |
+| pypdf             | 6.21.2    | Backend user-PDF parsing            | 6.21.3 / 6.21.4                                         |
+| soupsieve         | 2.9.1     | Backend dependency                  | 2.10.0 / 3.0.2 / 4.0.0                                  |
+| urllib3           | 2.7.0     | Backend HTTP dependency             | 2.8.0                                                   |
+| adm-zip           | 0.5.18    | Sherpa wrapper Node installer       | 0.6.0 / 0.6.1                                           |
+| glob              | 13.0.6    | Expo/Metro build tooling            | 14.0.2                                                  |
+| minimatch         | 10.2.6    | Expo/glob build tooling             | 11.0.1                                                  |
+| node-forge        | 1.4.0     | Expo CLI/code-signing tooling       | 1.4.1 / 1.4.3                                           |
+| zod               | 3.25.76   | Expo CLI dependency                 | 4.6.6                                                   |
 
 The final column combines different advisory ranges; it is **not an approved upgrade set**. Resolve all applicable advisories while satisfying parent constraints; review major upgrades for compatibility. No forced npm fix, unverified override, downgrade or replacement was applied. Root/web locks had no returned matches; this does not establish absence of vulnerabilities.
 
@@ -118,3 +118,38 @@ A fresh OSV query for all 107 backend pins returned **zero matches for these thr
 Regression verification passed: **435 auth/upload/image/PDF checks and 51 assistant-planning checks (486 total)** in the clean environment. Coverage includes allowed raster formats, animation/resource limits, JPEG orientation/resizing/metadata removal, PDF extraction/encryption/timeout/concurrency and planning failure handling. No live provider call was used. Dependency consistency, lock-entry/hash scope and `git diff --check` passed. The updated packages retain MPL-2.0 (certifi), MIT-CMU (Pillow) and BSD-3-Clause (pypdf) metadata; distribution notice review remains open.
 
 The disposable environment was removed after verification; small inventories, scan results and fixture logs remain under `backend/.pytest_cache/assistant-m8-remediation/`. Previously staged review documents remain staged; these dependency changes and this follow-up are unstaged. Nothing was committed or pushed.
+
+## Follow-up: remaining patched backend dependencies (2026-11-29)
+
+Baseline `21c74dc`. This batch pins the eight remaining backend packages with published fixes and regenerates their hash lock:
+
+| Package           | Previous | Updated |
+| ----------------- | -------- | ------- |
+| aiohttp           | 3.14.3   | 3.14.4  |
+| filelock          | 3.32.2   | 4.2.1   |
+| multidict         | 6.7.1    | 6.9.1   |
+| oauthlib          | 3.3.1    | 4.0.1   |
+| opentelemetry-api | 1.44.0   | 1.45.2  |
+| pyasn1            | 0.6.4    | 0.6.5   |
+| soupsieve         | 2.9.1    | 4.0.1   |
+| urllib3           | 2.7.0    | 2.8.0   |
+
+Required supporting changes: yarl 1.25.1 satisfies aiohttp's new minimum; the OpenTelemetry SDK/protocol/exporter/semantic-convention family moves together to 1.45.2/0.66b2, including its newly required `opentelemetry-exporter-otlp-common` package. These are dependency requirements, not added assistant features or enabled telemetry. There are 14 changed existing pins and one new transitive package; the other 93 entries, including their hashes, are preserved. The three packages fixed in the first batch remain unchanged.
+
+**Runtime minimum:** patched Soup Sieve requires Python 3.11.5. The universal lock now targets that minimum and README states it. Local verification uses Python 3.11.9. A read-only inspection of the already-pinned Docker base's Linux/amd64 manifest/config identifies Python 3.11.17, so no Docker image change or layer download was needed. Older 3.11 patch versions must be updated before installing this lock. Linux binary-wheel resolution passed at the new minimum; this is not a Linux runtime/container test.
+
+Compatibility review: Soup Sieve 4 changes selector behavior inside templates/iframes; the application search adapters use Beautiful Soup's normal find/get-text paths. OAuthLib's device-grant validator hook changes do not affect this app's existing Google credential verification or requests-oauthlib client use. Filelock 4 changes the SoftReadWriteLock disk protocol, which the application's Hugging Face integration does not use; its actual WeakFileLock/FileLock path is exercised locally. No running backend, configured database, provider, production environment, mobile dependency or APK was changed.
+
+The clean disposable Windows environment installed all 107 applicable packages from hash-verified wheels and passed dependency consistency. Seven focused library checks passed: local-only requests/urllib3 and aiohttp/multidict/yarl transport, OAuth client authorization parsing, RSA DER identity parsing, HTML selection, Hugging Face lock exclusion, OpenTelemetry invalid-header handling/in-memory spans, and real embedded Chroma add/query/delete with supplied embeddings. Outbound network was blocked, Chroma telemetry disabled, and no embedding/model download or application configuration import was used. The initial local HTTP fixture omitted its JSON Content-Type; correcting only that fixture and rerunning only the affected check passed. This was a test-fixture error, with no application workaround.
+
+A fresh scan of all **108 locked backend package versions** returns advisory matches only for **Chroma 1.5.9**. No matches were returned for the eight updates or their supporting packages. Five unchanged mobile/tooling package findings from the initial review remain open; this batch does not refresh or clear those locks.
+
+### Chroma remains open
+
+Public PyPI metadata still identifies 1.5.9 as the latest release; the retrieved advisories provide no patched version. Their reported code-execution paths require Chroma's HTTP collection endpoints with attacker-controlled model configuration, while the authorization findings concern Chroma's server tenant/RBAC providers. This repository creates a fixed embedded `PersistentClient` collection and supplies embeddings; it does not start/expose those Chroma HTTP endpoints or pass request-supplied embedding functions/model configuration. The authenticated Contexify API enforces its own document ownership/filtering. This is source-based reachability evidence, not a deployment inspection, suppression, accepted-risk approval or proof that the vulnerable package is safe.
+
+Keep the Chroma finding open. Do not expose a separate Chroma server or enable untrusted remote-model code. Before release, require a reviewed patched upstream artifact or an explicitly approved mitigation/replacement decision with migration and deployment evidence; do not downgrade, remove local storage or silently switch providers. See the [pre-authentication code-execution advisory](https://github.com/advisories/GHSA-f4j7-r4q5-qw2c) and [tenant authorization advisory](https://github.com/advisories/GHSA-2wm9-hf6c-p5cr).
+
+Regression verification passed: **534 fixture tests** (435 auth/application, 51 planning, 17 device security and 31 core), plus **seven focused integration checks**. No configured database or live provider was used. Dependency consistency, unchanged-lock-entry/hash scope and `git diff --check` passed. The disposable environment was removed after verification; small inventories, fixture logs, public runtime metadata and scan records remain under `backend/.pytest_cache/assistant-m8-remediation-2/`. Only requirements, the documented Python minimum and these review notes changed; nothing was staged, committed or pushed. All M8 release gates and earlier platform/operations deferrals remain unchanged.
+
+Compatibility sources: [aiohttp](https://docs.aiohttp.org/en/stable/changes.html), [filelock](https://py-filelock.readthedocs.io/en/latest/changelog.html), [OAuthLib 4.0.1](https://github.com/oauthlib/oauthlib/releases/tag/v4.0.1), [Soup Sieve](https://facelessuser.github.io/soupsieve/about/changelog/), [OpenTelemetry 1.45.2](https://github.com/open-telemetry/opentelemetry-python/releases/tag/v1.45.2), [urllib3](https://urllib3.readthedocs.io/en/stable/changelog.html). Installed wheel metadata, exact lock changes and public OCI runtime metadata are retained with local evidence. License/notice and native-provenance review remain separate release requirements.
