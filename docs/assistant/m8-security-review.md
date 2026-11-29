@@ -153,3 +153,33 @@ Keep the Chroma finding open. Do not expose a separate Chroma server or enable u
 Regression verification passed: **534 fixture tests** (435 auth/application, 51 planning, 17 device security and 31 core), plus **seven focused integration checks**. No configured database or live provider was used. Dependency consistency, unchanged-lock-entry/hash scope and `git diff --check` passed. The disposable environment was removed after verification; small inventories, fixture logs, public runtime metadata and scan records remain under `backend/.pytest_cache/assistant-m8-remediation-2/`. Only requirements, the documented Python minimum and these review notes changed; nothing was staged, committed or pushed. All M8 release gates and earlier platform/operations deferrals remain unchanged.
 
 Compatibility sources: [aiohttp](https://docs.aiohttp.org/en/stable/changes.html), [filelock](https://py-filelock.readthedocs.io/en/latest/changelog.html), [OAuthLib 4.0.1](https://github.com/oauthlib/oauthlib/releases/tag/v4.0.1), [Soup Sieve](https://facelessuser.github.io/soupsieve/about/changelog/), [OpenTelemetry 1.45.2](https://github.com/open-telemetry/opentelemetry-python/releases/tag/v1.45.2), [urllib3](https://urllib3.readthedocs.io/en/stable/changelog.html). Installed wheel metadata, exact lock changes and public OCI runtime metadata are retained with local evidence. License/notice and native-provenance review remain separate release requirements.
+
+## Follow-up: mobile/build-tool dependency findings (2026-11-29)
+
+Baseline `206d968`. All five mobile/tooling findings from the initial review are addressed in this lockfile:
+
+| Package | Previous | Updated / removal |
+| --- | --- | --- |
+| adm-zip | 0.5.18 | 0.6.1, scoped to Sherpa 2.0.1's installer |
+| glob | 13.0.6 | 14.0.6 |
+| minimatch | 10.2.6 | 11.0.9 |
+| node-forge | 1.4.0 | 1.4.4 |
+| zod | 3.25.76 | Removed by updating Expo CLI 58.1.15 to 58.1.18 |
+
+The CLI update stays within Expo 58.0.19's existing dependency range and removes its Zod dependency, avoiding a forced Zod 4 substitution. Exact npm overrides select the reviewed versions; the ZIP override is limited to the pinned Sherpa wrapper. Glob/minimatch cross their parents' original version ranges, so their CommonJS APIs and actual Expo consumers were checked before application. Review/remove these overrides when upgrading Expo/Sherpa or when upstream parents adopt compatible fixes; they are not permission to apply arbitrary future majors. Related CLI/config, matching and schema-tool dependencies update as required by npm's resolution. No new direct runtime feature dependency was added.
+
+Expo 58.0.19, React 19.3.0, React Native 0.88.0, Sherpa wrapper 2.0.1 and the selected native Android module/version set are unchanged. Seven existing Sherpa native inputs, including its six Android shared libraries, retain their SHA-256 hashes. Native preservation is not a new provenance attestation or compilation/phone pass. Application commands, wake phrase/model, consent, confirmations, permissions, endpoints and environment files are unchanged.
+
+Validation:
+
+- An isolated clean `npm ci --ignore-scripts` install passed before applying the manifest/lock. The actual mobile installation was then updated offline with scripts disabled, preserving the existing Sherpa binaries. Both npm dependency trees passed `npm ls --all`; the applied lock is byte-identical to the tested candidate. Public registry entries retain npm integrity verification.
+- A fresh OSV scan of **496 unique public npm package/version pairs** in the resulting mobile graph returned **no advisory matches**, including its newly resolved supporting packages. Local `assistant-core` was excluded from the public query. This is a dated scan, not a claim that vulnerabilities cannot exist. Root/web/backend locks were unchanged by this batch; Chroma remains open as documented above.
+- **Six focused integration checks passed:** synchronous/asynchronous glob parity; minimatch/Expo fingerprint ignore behavior; Android/iOS project-file discovery; Sherpa's ZIP extraction API; Expo certificate signing with tamper rejection; and Android native-module/version selection. Windows path separators were normalized in the discovery comparison, with resolved paths and file contents checked. Temporary signing keys stayed in memory.
+- **102 client tests passed**, covering build isolation, security clients, wake, voice, platform boundaries and operations. Mobile TypeScript and Expo's offline `install --check` passed. No backend or unchanged manual phone batch was rerun.
+- An offline Android **JavaScript export** completed with exit 0, using fixture settings, one worker and no minification/bytecode. This was not an APK/native build, EAS build, OTA update or deployment. Both baseline and candidate Expo CLIs stalled on exit inside the Windows sandbox; bounded host checks completed normally for both, and the final host export completed normally. No application workaround was introduced for that sandbox restriction. The Node test runner's sandbox spawn restriction was handled by running the same tests in one process.
+
+No live model/provider request, production connection, cloud credit, phone access or Mac/iPhone build was used. The disposable candidate project and export outputs were removed after verification; small scan, dependency, hash and check records remain under `backend/.pytest_cache/assistant-m8-mobile-remediation/`. Only `mobile/package.json`, its lockfile and this review changed; nothing was staged, committed or pushed.
+
+This closes the five listed mobile dependency matches at this scope. Chroma's unresolved upstream finding, native download provenance, distribution licenses/notices, final artifact/source proof and all other A-F/platform/wake/operations acceptance remain open. In particular, Node dependency scanning does not inventory native Maven/Apple/model binaries or close Apple compilation and testing.
+
+Sources: [npm overrides](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#overrides), [Expo CLI changelog](https://github.com/expo/expo/blob/main/packages/@expo/cli/CHANGELOG.md), [adm-zip releases](https://github.com/cthackers/adm-zip/releases), [glob security release](https://github.com/isaacs/node-glob/releases/tag/v14.0.2), [minimatch security release](https://github.com/isaacs/minimatch/releases/tag/v11.0.1), [Zod advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5). Exact public npm metadata and tested dependency paths are retained in local evidence.
