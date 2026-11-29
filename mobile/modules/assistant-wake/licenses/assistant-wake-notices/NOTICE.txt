@@ -1,18 +1,23 @@
 Android foreground wake uses @siteed/sherpa-onnx.rn 2.0.1 (MIT),
-https://github.com/deeeed/audiolab/tree/main/packages/sherpa-onnx.rn
+https://github.com/deeeed/audiolab/tree/sherpa-onnx-prebuilt-v2.0.1/packages/sherpa-onnx.rn
 Copyright (c) 2024 Arthur Breton.
+License: https://github.com/deeeed/audiolab/blob/sherpa-onnx-prebuilt-v2.0.1/LICENSE
 
-Sherpa-onnx 2.0.1 (Apache-2.0), https://github.com/k2-fsa/sherpa-onnx
+Sherpa-onnx 2.0.1 (Apache-2.0), https://github.com/k2-fsa/sherpa-onnx/tree/v2.0.1
 contains source copyright notices for Xiaomi Corporation and contributors.
 The accompanying English GigaSpeech KWS 3.3M 2024-01-01 model declares
 Apache License 2.0 in the packaged assistant-wake/MODEL-README.md.
 No upstream engine/model binary is modified; keyword configuration is supplied
 by Contexify. See APACHE-2.0.txt and MIT.txt in this directory.
 
-The bundled ONNX Runtime library is MIT-licensed. Its shipped C API header
+The bundled ONNX Runtime 1.28.2 library is MIT-licensed. Its shipped C API header
 states: Copyright (c) Microsoft Corporation. All rights reserved.
 ONNXRUNTIME-MIT.txt supplies standard MIT terms with that attribution.
 Upstream project: https://github.com/microsoft/onnxruntime
+Android binary source: https://github.com/csukuangfj/onnxruntime-libs/releases/tag/v1.28.2
+The MIT text covers ONNX Runtime itself; it is not a complete set of its
+third-party notices. See the open distribution finding M8-S1-05 in
+docs/assistant/m8-security-review.md before public distribution.
 
 Sources, model hashes and the local trial are documented in
 docs/assistant/wake-library-comparison.md and docs/assistant/m8-wake.md.

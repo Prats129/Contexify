@@ -21,6 +21,8 @@ These are local source-boundary checks, not a signed hermetic build attestation.
 
 Android test-package/custom-CA artifacts cannot qualify for public distribution. The current report must remain on hold. iPhone and deployed-web verification cannot be inferred from the Android inspector and remain explicit blockers for their respective targets. Optional wake being disabled does not block unrelated non-wake work; enabling it requires an approved D7 decision plus applicable gates.
 
+The [2026-11-29 permission and native-notice follow-up](m8-security-review.md#m8-s1-03--m8-s1-05-follow-up-permissions-and-native-notices--2026-11-29) blocks overlay/broad-storage permissions in Android source configuration. Compiled-release permission and packaged-asset inspection still need a new artifact when one is required. ONNX Runtime's matching third-party notices remain unavailable and must be resolved before public distribution; an upstream archive hash match does not close that license gap. The earlier live Gradle guard check also remains pending. No existing APK proof or gate status is changed by this follow-up.
+
 From the repository root:
 
 ```powershell

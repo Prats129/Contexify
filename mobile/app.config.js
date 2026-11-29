@@ -15,10 +15,19 @@ module.exports = () => {
         process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true",
     },
   ];
-  const plugins = [...base.plugins, platformPlugin, [
-    "./plugins/with-assistant-wake",
-    { enabled: volumeTest && execution && process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true" },
-  ]];
+  const plugins = [
+    ...base.plugins,
+    platformPlugin,
+    [
+      "./plugins/with-assistant-wake",
+      {
+        enabled:
+          volumeTest &&
+          execution &&
+          process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true",
+      },
+    ],
+  ];
   if (verification !== testEntry) {
     throw new Error(
       "Assistant verification requires both the isolated native variant and test entry point.",
@@ -57,7 +66,8 @@ module.exports = () => {
         bundleIdentifier: "ai.contexify.app.assistantvolumetest",
         infoPlist: {
           ...base.ios.infoPlist,
-          NSLocalNetworkUsageDescription: "Connect to your selected local test backend while testing Contexify Assistant.",
+          NSLocalNetworkUsageDescription:
+            "Connect to your selected local test backend while testing Contexify Assistant.",
         },
       },
       plugins: [
@@ -91,11 +101,9 @@ module.exports = () => {
       package: "ai.contexify.app.assistantverification",
       // This test app has no backend, auth flow, file picker or overlay feature.
       blockedPermissions: [
+        ...(base.android.blockedPermissions ?? []),
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
-        "android.permission.SYSTEM_ALERT_WINDOW",
-        "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.MODIFY_AUDIO_SETTINGS",
         "com.android.alarm.permission.SET_ALARM",
       ],

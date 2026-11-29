@@ -26,7 +26,11 @@ function withoutPlatformPlugin(value) {
     ...value,
     plugins: value.plugins.filter(
       (item) =>
-        !Array.isArray(item) || !["./plugins/with-assistant-platform", "./plugins/with-assistant-wake"].includes(item[0]),
+        !Array.isArray(item) ||
+        ![
+          "./plugins/with-assistant-platform",
+          "./plugins/with-assistant-wake",
+        ].includes(item[0]),
     ),
   };
 }
@@ -49,14 +53,97 @@ test("normal app identity, backend profiles and existing plugins are preserved",
   );
 });
 
+test("all Android variants block overlay and broad storage access while preserving assistant permissions", () => {
+  const variants = [
+    config(),
+    config(profiles.production.env),
+    config(profiles["assistant-verification"].env),
+    config({
+      ...profiles["assistant-volume-verification"].env,
+      ASSISTANT_VOLUME_TEST_API_ORIGIN: "https://volume.fixture.invalid",
+      EXPO_PUBLIC_API_URL: "https://volume.fixture.invalid",
+    }),
+  ];
+  const unnecessary = [
+    "android.permission.SYSTEM_ALERT_WINDOW",
+    "android.permission.READ_EXTERNAL_STORAGE",
+    "android.permission.WRITE_EXTERNAL_STORAGE",
+  ];
+  const {
+    addBlockedPermissions,
+  } = require("../mobile/node_modules/@expo/config-plugins/build/android/Permissions");
+  for (const variant of variants) {
+    const blocked = variant.android.blockedPermissions;
+    for (const permission of unnecessary)
+      assert.ok(blocked.includes(permission), variant.name);
+    assert.ok(!blocked.includes("android.permission.RECORD_AUDIO"));
+    if (variant.android.package !== "ai.contexify.app.assistantverification") {
+      for (const permission of [
+        "INTERNET",
+        "MODIFY_AUDIO_SETTINGS",
+        "POST_NOTIFICATIONS",
+        "RECEIVE_BOOT_COMPLETED",
+      ]) {
+        assert.ok(!blocked.includes(`android.permission.${permission}`));
+      }
+      assert.ok(!blocked.includes("com.android.alarm.permission.SET_ALARM"));
+    }
+    // Exercise Expo's installed manifest transform: dependency grants are replaced
+    // with merger removal directives, while legitimate microphone access survives.
+    const microphone = {
+      $: { "android:name": "android.permission.RECORD_AUDIO" },
+    };
+    const manifest = {
+      manifest: {
+        "uses-permission": [
+          ...unnecessary.map((permission) => ({
+            $: { "android:name": permission },
+          })),
+          microphone,
+        ],
+      },
+    };
+    const transformed = addBlockedPermissions(manifest, blocked);
+    const permissions = transformed.manifest["uses-permission"];
+    for (const permission of unnecessary) {
+      assert.deepEqual(
+        permissions.filter((entry) => entry.$["android:name"] === permission),
+        [{ $: { "android:name": permission, "tools:node": "remove" } }],
+      );
+    }
+    assert.ok(permissions.includes(microphone));
+    const snapshot = JSON.parse(JSON.stringify(transformed));
+    assert.deepEqual(addBlockedPermissions(transformed, blocked), snapshot);
+  }
+});
+
 test("wake native opt-in is restricted to the signed-in test build configuration", () => {
-  const wake = (value) => value.plugins.find((item) => Array.isArray(item) && item[0] === "./plugins/with-assistant-wake")[1];
+  const wake = (value) =>
+    value.plugins.find(
+      (item) =>
+        Array.isArray(item) && item[0] === "./plugins/with-assistant-wake",
+    )[1];
   assert.equal(wake(config()).enabled, false);
-  assert.equal(wake(config(profiles["assistant-verification"].env)).enabled, false);
-  assert.equal(wake(config({ ...profiles["assistant-volume-verification"].env,
-    ASSISTANT_VOLUME_TEST_API_ORIGIN: "https://volume.fixture.invalid",
-    EXPO_PUBLIC_API_URL: "https://volume.fixture.invalid" })).enabled, true);
-  assert.equal(require("../mobile/react-native.config.js").dependencies["@siteed/sherpa-onnx.rn"].platforms.ios, null);
+  assert.equal(
+    wake(config(profiles["assistant-verification"].env)).enabled,
+    false,
+  );
+  assert.equal(
+    wake(
+      config({
+        ...profiles["assistant-volume-verification"].env,
+        ASSISTANT_VOLUME_TEST_API_ORIGIN: "https://volume.fixture.invalid",
+        EXPO_PUBLIC_API_URL: "https://volume.fixture.invalid",
+      }),
+    ).enabled,
+    true,
+  );
+  assert.equal(
+    require("../mobile/react-native.config.js").dependencies[
+      "@siteed/sherpa-onnx.rn"
+    ].platforms.ios,
+    null,
+  );
 });
 
 test("Apple companion wiring is confined to isolated native test variants", () => {
