@@ -73,6 +73,9 @@ def inspect(
     ):
         assert "android.permission." + name in permissions
     for name in (
+        "SYSTEM_ALERT_WINDOW",
+        "READ_EXTERNAL_STORAGE",
+        "WRITE_EXTERNAL_STORAGE",
         "SEND_SMS",
         "CALL_PHONE",
         "READ_CONTACTS",

@@ -182,6 +182,7 @@ function verifyNativeDependencies({
   if (
     !notices ||
     notices.onnx_runtime_version !== lock.onnx_runtime_version ||
+    notices.sherpa_version !== lock.sherpa_version ||
     !/^[a-f0-9]{40}$/.test(notices.source_commit) ||
     !Array.isArray(notices.files) ||
     !notices.files.length ||
@@ -215,6 +216,7 @@ function verifyNativeDependencies({
   for (const name of [
     "ONNXRUNTIME-MIT.txt",
     "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
+    "SHERPA-THIRD-PARTY-NOTICES.txt",
   ]) {
     if (
       !noticePaths.has(

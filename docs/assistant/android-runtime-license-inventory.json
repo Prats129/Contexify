@@ -1,0 +1,2291 @@
+{
+  "schema_version": 1,
+  "review_date": "2026-11-29",
+  "source_revision": "8134042",
+  "configuration": "app releaseRuntimeClasspath in the isolated Android test project",
+  "scope_limits": [
+    "Component resolution is not proof that every component has bytes in the final APK.",
+    "POM license metadata is not distribution approval or a complete transitive native-source inventory.",
+    "Apple inventory remains deferred; final APK-specific inventory remains required."
+  ],
+  "summary": {
+    "pom_licenses": 139,
+    "inherited_pom_licenses": 3,
+    "same_version_source_header": 1,
+    "bundled_jar_license_and_notice": 3,
+    "versioned_supplier_license": 2,
+    "matching_npm_package_declaration": 11
+  },
+  "components": [
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-stdlib",
+      "version": "2.2.20",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains",
+      "name": "annotations",
+      "version": "23.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-stdlib-common",
+      "version": "2.2.20",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-stdlib-jdk7",
+      "version": "2.2.10",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-stdlib-jdk8",
+      "version": "2.2.10",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.react",
+      "name": "react-android",
+      "version": "0.88.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT License",
+          "url": "https://github.com/facebook/react-native/blob/HEAD/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "androidx.collection",
+      "name": "collection",
+      "version": "1.4.4",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.collection",
+      "name": "collection-jvm",
+      "version": "1.4.4",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.annotation",
+      "name": "annotation",
+      "version": "1.9.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.annotation",
+      "name": "annotation-jvm",
+      "version": "1.9.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.appcompat",
+      "name": "appcompat",
+      "version": "1.7.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.activity",
+      "name": "activity",
+      "version": "1.8.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.core",
+      "name": "core",
+      "version": "1.17.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.annotation",
+      "name": "annotation-experimental",
+      "version": "1.4.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.concurrent",
+      "name": "concurrent-futures",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.google.guava",
+      "name": "listenablefuture",
+      "version": "1.0",
+      "status": "inherited_pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "parent": {
+        "groupId": "com.google.guava",
+        "artifactId": "guava-parent",
+        "version": "26.0-android"
+      }
+    },
+    {
+      "group": "androidx.core",
+      "name": "core-viewtree",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.interpolator",
+      "name": "interpolator",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.lifecycle",
+      "name": "lifecycle-common",
+      "version": "2.6.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlinx",
+      "name": "kotlinx-coroutines-android",
+      "version": "1.10.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlinx",
+      "name": "kotlinx-coroutines-core",
+      "version": "1.10.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlinx",
+      "name": "kotlinx-coroutines-core-jvm",
+      "version": "1.10.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlinx",
+      "name": "kotlinx-coroutines-bom",
+      "version": "1.10.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.lifecycle",
+      "name": "lifecycle-livedata-core",
+      "version": "2.6.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.arch.core",
+      "name": "core-common",
+      "version": "2.2.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.arch.core",
+      "name": "core-runtime",
+      "version": "2.2.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.lifecycle",
+      "name": "lifecycle-process",
+      "version": "2.6.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.lifecycle",
+      "name": "lifecycle-runtime",
+      "version": "2.6.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.profileinstaller",
+      "name": "profileinstaller",
+      "version": "1.3.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.startup",
+      "name": "startup-runtime",
+      "version": "1.1.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.tracing",
+      "name": "tracing",
+      "version": "1.2.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.tracing",
+      "name": "tracing-ktx",
+      "version": "1.2.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.lifecycle",
+      "name": "lifecycle-viewmodel",
+      "version": "2.6.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.lifecycle",
+      "name": "lifecycle-viewmodel-savedstate",
+      "version": "2.6.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.core",
+      "name": "core-ktx",
+      "version": "1.17.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.savedstate",
+      "name": "savedstate",
+      "version": "1.2.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.versionedparcelable",
+      "name": "versionedparcelable",
+      "version": "1.1.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jspecify",
+      "name": "jspecify",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.appcompat",
+      "name": "appcompat-resources",
+      "version": "1.7.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.vectordrawable",
+      "name": "vectordrawable",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.vectordrawable",
+      "name": "vectordrawable-animated",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.cursoradapter",
+      "name": "cursoradapter",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.drawerlayout",
+      "name": "drawerlayout",
+      "version": "1.1.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.customview",
+      "name": "customview",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.emoji2",
+      "name": "emoji2",
+      "version": "1.3.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.emoji2",
+      "name": "emoji2-views-helper",
+      "version": "1.3.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.fragment",
+      "name": "fragment",
+      "version": "1.5.7",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.loader",
+      "name": "loader",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.viewpager",
+      "name": "viewpager",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.resourceinspection",
+      "name": "resourceinspection-annotation",
+      "version": "1.0.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.autofill",
+      "name": "autofill",
+      "version": "1.3.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.swiperefreshlayout",
+      "name": "swiperefreshlayout",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.window",
+      "name": "window",
+      "version": "1.5.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.window",
+      "name": "window-core",
+      "version": "1.5.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.window",
+      "name": "window-core-android",
+      "version": "1.5.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fbjni",
+      "name": "fbjni",
+      "version": "0.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "APACHE-2",
+          "url": "https://github.com/facebookincubator/fbjni/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.soloader",
+      "name": "nativeloader",
+      "version": "0.12.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2",
+          "url": "https://github.com/facebook/soloader/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "fresco",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "soloader",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "fbcore",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.soloader",
+      "name": "soloader",
+      "version": "0.12.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2",
+          "url": "https://github.com/facebook/soloader/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.soloader",
+      "name": "annotation",
+      "version": "0.12.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache-2",
+          "url": "https://github.com/facebook/soloader/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "ui-common",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "ui-core",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "middleware",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "drawee",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "imagepipeline",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.parse.bolts",
+      "name": "bolts-tasks",
+      "version": "1.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "BSD License",
+          "url": "https://github.com/BoltsFramework/Bolts-Android/blob/master/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "urimod",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-source",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "imagepipeline-base",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.infer.annotation",
+      "name": "infer-annotation",
+      "version": "0.18.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT license",
+          "url": "https://github.com/facebook/infer/blob/master/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.google.code.findbugs",
+      "name": "jsr305",
+      "version": "3.0.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-annotations-jvm",
+      "version": "1.3.72",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "imagepipeline-native",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "memory-type-ashmem",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "memory-type-native",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "memory-type-java",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "nativeimagefilters",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "nativeimagetranscoder",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "imagepipeline-okhttp3",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.okhttp3",
+      "name": "okhttp",
+      "version": "4.11.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.okio",
+      "name": "okio",
+      "version": "3.16.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.okio",
+      "name": "okio-jvm",
+      "version": "3.16.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.yoga",
+      "name": "proguard-annotations",
+      "version": "1.19.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT License",
+          "url": "https://github.com/facebook/yoga/blob/master/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.okhttp3",
+      "name": "okhttp-urlconnection",
+      "version": "4.9.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "javax.inject",
+      "name": "javax.inject",
+      "version": "1",
+      "status": "same_version_source_header",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1-sources.jar"
+        }
+      ],
+      "source_evidence_sha256": "c4b87ee2911c139c3daf498a781967f1eb2e75bc1a8529a2e7b328a15d0e433e"
+    },
+    {
+      "group": "com.google.android.gms",
+      "name": "play-services-auth",
+      "version": "21.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html"
+        }
+      ],
+      "supplier_terms_review": "required_before_public_distribution"
+    },
+    {
+      "group": "com.google.android.gms",
+      "name": "play-services-auth-api-phone",
+      "version": "18.0.2",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html"
+        }
+      ],
+      "supplier_terms_review": "required_before_public_distribution"
+    },
+    {
+      "group": "com.google.android.gms",
+      "name": "play-services-base",
+      "version": "18.5.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html"
+        }
+      ],
+      "supplier_terms_review": "required_before_public_distribution"
+    },
+    {
+      "group": "com.google.android.gms",
+      "name": "play-services-basement",
+      "version": "18.5.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html"
+        }
+      ],
+      "supplier_terms_review": "required_before_public_distribution"
+    },
+    {
+      "group": "com.google.android.gms",
+      "name": "play-services-tasks",
+      "version": "18.2.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html"
+        }
+      ],
+      "supplier_terms_review": "required_before_public_distribution"
+    },
+    {
+      "group": "com.google.android.gms",
+      "name": "play-services-auth-base",
+      "version": "18.0.10",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html"
+        }
+      ],
+      "supplier_terms_review": "required_before_public_distribution"
+    },
+    {
+      "group": "com.google.android.gms",
+      "name": "play-services-fido",
+      "version": "20.0.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Android Software Development Kit License",
+          "url": "https://developer.android.com/studio/terms.html"
+        }
+      ],
+      "supplier_terms_review": "required_before_public_distribution"
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-reflect",
+      "version": "2.2.10",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.media",
+      "name": "media",
+      "version": "1.6.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.apache.commons",
+      "name": "commons-compress",
+      "version": "1.23.0",
+      "status": "bundled_jar_license_and_notice",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        }
+      ],
+      "parent": {
+        "groupId": "org.apache.commons",
+        "artifactId": "commons-parent",
+        "version": "56"
+      }
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-parcelize-runtime",
+      "version": "2.2.10",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-android-extensions-runtime",
+      "version": "2.2.10",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "io.github.expo.pika",
+      "name": "pika-api",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The MIT License",
+          "url": "https://opensource.org/license/mit"
+        }
+      ]
+    },
+    {
+      "group": "com.google.android.material",
+      "name": "material",
+      "version": "1.13.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.jetbrains.kotlin",
+      "name": "kotlin-bom",
+      "version": "1.8.22",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.google.errorprone",
+      "name": "error_prone_annotations",
+      "version": "2.15.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.cardview",
+      "name": "cardview",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.coordinatorlayout",
+      "name": "coordinatorlayout",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.constraintlayout",
+      "name": "constraintlayout",
+      "version": "2.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.constraintlayout",
+      "name": "constraintlayout-core",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.dynamicanimation",
+      "name": "dynamicanimation",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.recyclerview",
+      "name": "recyclerview",
+      "version": "1.2.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.transition",
+      "name": "transition",
+      "version": "1.5.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.viewpager2",
+      "name": "viewpager2",
+      "version": "1.0.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.graphics",
+      "name": "graphics-shapes",
+      "version": "1.0.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.graphics",
+      "name": "graphics-shapes-android",
+      "version": "1.0.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.google.code.gson",
+      "name": "gson",
+      "version": "2.8.6",
+      "status": "inherited_pom_licenses",
+      "licenses": [
+        {
+          "name": "Apache 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ],
+      "parent": {
+        "groupId": "com.google.code.gson",
+        "artifactId": "gson-parent",
+        "version": "2.8.6"
+      }
+    },
+    {
+      "group": "io.github.expo",
+      "name": "expo-modules-v2-react",
+      "version": "0.2.5",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The MIT License",
+          "url": "https://opensource.org/license/mit"
+        }
+      ]
+    },
+    {
+      "group": "io.github.expo.kolibri",
+      "name": "kolibri-android",
+      "version": "0.2.3",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The MIT License",
+          "url": "https://opensource.org/license/mit"
+        }
+      ]
+    },
+    {
+      "group": "io.github.expo.kolibri",
+      "name": "runtime",
+      "version": "0.2.3",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The MIT License",
+          "url": "https://opensource.org/license/mit"
+        }
+      ]
+    },
+    {
+      "group": "androidx.room",
+      "name": "room-runtime",
+      "version": "2.6.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.room",
+      "name": "room-common",
+      "version": "2.6.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.room",
+      "name": "room-ktx",
+      "version": "2.6.1",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.sqlite",
+      "name": "sqlite",
+      "version": "2.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "androidx.sqlite",
+      "name": "sqlite-framework",
+      "version": "2.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.zstd",
+      "name": "zstd-kmp-okio",
+      "version": "0.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.zstd",
+      "name": "zstd-kmp-okio-android",
+      "version": "0.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.zstd",
+      "name": "zstd-kmp",
+      "version": "0.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.squareup.zstd",
+      "name": "zstd-kmp-android",
+      "version": "0.4.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "org.brotli",
+      "name": "dec",
+      "version": "0.1.2",
+      "status": "inherited_pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT License",
+          "url": "http://www.opensource.org/licenses/mit-license.php"
+        }
+      ],
+      "parent": {
+        "groupId": "org.brotli",
+        "artifactId": "parent",
+        "version": "0.1.2"
+      }
+    },
+    {
+      "group": "org.bouncycastle",
+      "name": "bcutil-jdk15to18",
+      "version": "1.81",
+      "status": "versioned_supplier_license",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/bcgit/bc-java/blob/r1rv81/LICENSE.html"
+        }
+      ],
+      "source_evidence_sha256": "edbbb10380b1271998b867a2e36b1cbee226e03d438726e1a91f80c5dde11849"
+    },
+    {
+      "group": "org.bouncycastle",
+      "name": "bcprov-jdk15to18",
+      "version": "1.81",
+      "status": "versioned_supplier_license",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/bcgit/bc-java/blob/r1rv81/LICENSE.html"
+        }
+      ],
+      "source_evidence_sha256": "edbbb10380b1271998b867a2e36b1cbee226e03d438726e1a91f80c5dde11849"
+    },
+    {
+      "group": "expo.modules.asset",
+      "name": "expo.modules.asset",
+      "version": "58.0.18",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-asset"
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.clipboard",
+      "version": "58.0.4",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-clipboard"
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.documentpicker",
+      "version": "58.0.4",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-document-picker"
+    },
+    {
+      "group": "commons-io",
+      "name": "commons-io",
+      "version": "2.6",
+      "status": "bundled_jar_license_and_notice",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        }
+      ],
+      "parent": {
+        "groupId": "org.apache.commons",
+        "artifactId": "commons-parent",
+        "version": "42"
+      }
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.filesystem",
+      "version": "58.0.11",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-file-system"
+    },
+    {
+      "group": "commons-codec",
+      "name": "commons-codec",
+      "version": "1.10",
+      "status": "bundled_jar_license_and_notice",
+      "licenses": [
+        {
+          "name": "Apache-2.0",
+          "url": "https://www.apache.org/licenses/LICENSE-2.0"
+        }
+      ],
+      "parent": {
+        "groupId": "org.apache.commons",
+        "artifactId": "commons-parent",
+        "version": "35"
+      }
+    },
+    {
+      "group": "androidx.documentfile",
+      "name": "documentfile",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.font",
+      "version": "58.0.10",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-font"
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.haptics",
+      "version": "58.0.7",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-haptics"
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.keepawake",
+      "version": "58.0.3",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-keep-awake"
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.linking",
+      "version": "58.0.14",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-linking"
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.securestore",
+      "version": "58.0.3",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-secure-store"
+    },
+    {
+      "group": "androidx.biometric",
+      "name": "biometric",
+      "version": "1.1.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.statusbar",
+      "version": "58.0.4",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-status-bar"
+    },
+    {
+      "group": "host.exp.exponent",
+      "name": "expo.modules.webbrowser",
+      "version": "58.0.6",
+      "status": "matching_npm_package_declaration",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/expo/expo"
+        }
+      ],
+      "npm_package": "expo-web-browser"
+    },
+    {
+      "group": "androidx.browser",
+      "name": "browser",
+      "version": "1.6.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "The Apache Software License, Version 2.0",
+          "url": "http://www.apache.org/licenses/LICENSE-2.0.txt"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "animated-gif",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "animated-base",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-core",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-options",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "animated-drawable",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-provider",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-core-impl",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-core-common-impl",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-renderer",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-core-java-impl",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "vito-drawee-support",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "animated-gif-lite",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.fresco",
+      "name": "webpsupport",
+      "version": "3.7.0",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT",
+          "url": "https://github.com/facebook/fresco/blob/main/LICENSE"
+        }
+      ]
+    },
+    {
+      "group": "com.facebook.hermes",
+      "name": "hermes-android",
+      "version": "260318099.0.4",
+      "status": "pom_licenses",
+      "licenses": [
+        {
+          "name": "MIT License",
+          "url": "https://github.com/facebook/hermes/blob/HEAD/LICENSE"
+        }
+      ]
+    }
+  ],
+  "review_continued": "2026-11-30",
+  "javascript_bundle": {
+    "source_map_sha256": "8467601b26226b2069248eaf3e3851a987bf70d572f2ab5f8762ff64c360aa2e",
+    "bundle_sha256": "edc960f18be8e105bcf51071f0c13d18382ccdc5c7209909c1c8c9143cb1b797",
+    "packages": [
+      {
+        "name": "@expo/cli",
+        "version": "58.1.18",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo/node_modules/@expo/cli",
+        "npm_integrity": "sha512-voZUcir9mEwvLKBNqQM6Jy2Yp67z8ONmcINXb6ZrLMayb7yxzwvEnN0eeH8ADzUABKL288pv1eJ1WRqtYxXQ/Q=="
+      },
+      {
+        "name": "@react-native/js-polyfills",
+        "version": "0.88.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@react-native/js-polyfills",
+        "npm_integrity": "sha512-Iq6v4+EWdOLv0M1+BpADQJBVfInl6FkABXCIBSi0FbvHahEYT+Y4UJ7Cm96p18gbEN1VKzqz3nbBbwLA6bx0rQ=="
+      },
+      {
+        "name": "expo",
+        "version": "58.0.19",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo",
+        "npm_integrity": "sha512-+MHH9Bu7OFWsAl8Ox44KgqbVIe72xbxzAi3vLPtVf14o5zHE39iCD//uw/4nyBlqZii6cFUZsvtJDbeRo5OhMA=="
+      },
+      {
+        "name": "react-native",
+        "version": "0.88.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/react-native",
+        "npm_integrity": "sha512-v/wee0nYWcammMYBnSat/e3WY/5iaf9YQOMcBrfKT/wPApPPlHp94hgZovBtwhMuthR01yc/8cGn0FpFTE/C4A=="
+      },
+      {
+        "name": "invariant",
+        "version": "2.2.4",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/invariant",
+        "npm_integrity": "sha512-phJfQVBuaJM5raOpJjSfkiD6BpbCE4Ns//LaXl6wGYtUBY83nWS6Rf9tXm2e8VaK60JEjYldbPif/A2B1C2gNA=="
+      },
+      {
+        "name": "stacktrace-parser",
+        "version": "0.1.11",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/stacktrace-parser",
+        "npm_integrity": "sha512-WjlahMgHmCJpqzU8bIBy4qtsZdU9lRlcZE3Lvyej6t4tuOuv1vk57OW3MBrj6hXBFx/nNoC9MPMTcr5YA7NQbg=="
+      },
+      {
+        "name": "react",
+        "version": "19.3.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/react",
+        "npm_integrity": "sha512-E8LUcbtBWt20bbl2YoHfx4ZDBdxVTfOKtCZn9cDSJ4l6/nuoApcpIBcj47t2wZoVX8g2ZHuMHbiShgCR1T5Sog=="
+      },
+      {
+        "name": "@react-native/normalize-colors",
+        "version": "0.88.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@react-native/normalize-colors",
+        "npm_integrity": "sha512-eZCu3tGAQCfvMCPQJVY4dmoMX8ZZYBvqIGHX7lwOYyzNK+Dl8e5ky7ZoXub1Rq75oSrQXNNmSP2CDjNNXXZpFQ=="
+      },
+      {
+        "name": "@react-native/asset-utils",
+        "version": "0.88.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@react-native/asset-utils",
+        "npm_integrity": "sha512-Bj1DxQt5f4OrjdlgSVkZT37Z3hx5hUIN5AUDSqL/e99vgtTcqj5vnm067epZL1EF/QiqsniZO8Q1GSkItOakDg=="
+      },
+      {
+        "name": "nullthrows",
+        "version": "1.1.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/nullthrows",
+        "npm_integrity": "sha512-2vPPEi+Z7WqML2jZYddDIfy5Dqb0r2fze2zTxNNknZaFpVHU3mFB3R+DWeJWGVx0ecvttSGlJTI+WG+8Z4cDWw=="
+      },
+      {
+        "name": "scheduler",
+        "version": "0.28.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/scheduler",
+        "npm_integrity": "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw=="
+      },
+      {
+        "name": "promise",
+        "version": "8.3.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/promise",
+        "npm_integrity": "sha512-rZPNPKTOYVNEEKFaq1HqTgOwZD+4/YHS5ukLzQCypkj+OkYx7iv0mA91lJlpPPZ8vMau3IIGj5Qlwrx+8iiSmg=="
+      },
+      {
+        "name": "regenerator-runtime",
+        "version": "0.13.11",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/regenerator-runtime",
+        "npm_integrity": "sha512-kY1AZVr2Ra+t+piVaJ4gxaFaReZVH40AKNo7UCX6W+dEwBo/2oZJzqfuN1qLq1oL45o56cPaTXELwrTh8Fpggg=="
+      },
+      {
+        "name": "base64-js",
+        "version": "1.5.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/base64-js",
+        "npm_integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="
+      },
+      {
+        "name": "whatwg-fetch",
+        "version": "3.6.20",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/whatwg-fetch",
+        "npm_integrity": "sha512-EqhiFU6daOA8kpjOWTL0olhVOF3i7OrFzSYiGsEMB8GcXS+RrzauAERX65xMeNWVqxA6HXH2m69Z9LaKKdisfg=="
+      },
+      {
+        "name": "whatwg-url-minimum",
+        "version": "0.2.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/whatwg-url-minimum",
+        "npm_integrity": "sha512-BtjXU1caNcCFfETP2DhqSeVPfRDl2MTUitI107RE34rJXjR/izfUtR5IoTFOK1WqjNLXbbeqaCH/mQAOLjpc8g=="
+      },
+      {
+        "name": "@expo/metro",
+        "version": "58.0.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@expo/metro",
+        "npm_integrity": "sha512-PMD640ihB0C3Oqm0AnDVJ/8qF2cKbRUEqGuSOr4tM/OTb9ktxsQqsiSSSeaOEgdCZBq20AxRS0d6WHNhhH2P+g=="
+      },
+      {
+        "name": "metro-runtime",
+        "version": "0.87.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/metro-runtime",
+        "npm_integrity": "sha512-kjeuSvInsM6OzBjkCQsWxnkrKZFMKtnkCl38oXWRI9lDGs2L9hGs9Tak9sQYJ9h3gtDujneB7wZio+irgqJKDw=="
+      },
+      {
+        "name": "pretty-format",
+        "version": "29.7.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/pretty-format",
+        "npm_integrity": "sha512-Pdlw/oPxN+aXdmM9R00JVC9WVFoCLTKJvDVLgmJ+qAffBMxsV85l/Lu7sNx4zSzPyoL2euImuEwHhOXdEgNFZQ=="
+      },
+      {
+        "name": "ansi-styles",
+        "version": "5.2.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/pretty-format/node_modules/ansi-styles",
+        "npm_integrity": "sha512-Cxwpt2SfTzTtXcfOlzGEee8O+c+MmUgGrNiBcXnuWxuFJHe6a5Hz7qwhwe5OgaSYI0IJvkLqWX1ASG+cJOkEiA=="
+      },
+      {
+        "name": "react-is",
+        "version": "18.3.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/react-is",
+        "npm_integrity": "sha512-/LLMVyas0ljjAtoYiPqYiL8VWXzUUdThrmU5+n20DZv+a+ClRoevUzw5JxU+Ieh5/c87ytoTBV9G1FiKfNJdmg=="
+      },
+      {
+        "name": "@react-native/virtualized-lists",
+        "version": "0.88.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@react-native/virtualized-lists",
+        "npm_integrity": "sha512-zpZIOAbobdS93edwHkNUdGDzvElNeQJqukRERRPns3/ucPvuMd2G4fYpmVJSVjhxtGCcLLB1PFndLYYfwaYoBQ=="
+      },
+      {
+        "name": "memoize-one",
+        "version": "5.2.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/memoize-one",
+        "npm_integrity": "sha512-zYiwtZUcYyXKo/np96AGZAckk+FWWsUdJ3cHGGmld7+AhvcWmQyGCYUh1hc4Q/pkOhb65dQR/pqCyK0cOaHz4Q=="
+      },
+      {
+        "name": "flow-enums-runtime",
+        "version": "0.0.6",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/flow-enums-runtime",
+        "npm_integrity": "sha512-3PYnM29RFXwvAN6Pc/scUfkI7RwhQ/xqyLUyPNlXUp9S40zI8nup9tUSrTLSVnWGBN38FNiGWbwZOB6uR4OGdw=="
+      },
+      {
+        "name": "@expo/log-box-utils",
+        "version": "58.0.2",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@expo/log-box-utils",
+        "npm_integrity": "sha512-My8Lwe9FU/yDwwzqwi5LN2rzzDcJqIAZKrD9f0XHZEKz/FQnWJYdt1rsV7+RwqMGeGq2XsxTCVT1ggTCOvumxw=="
+      },
+      {
+        "name": "@ungap/structured-clone",
+        "version": "1.4.0",
+        "license_declaration": "ISC",
+        "lock_path": "node_modules/@ungap/structured-clone",
+        "npm_integrity": "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="
+      },
+      {
+        "name": "expo-modules-core",
+        "version": "58.0.26",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-modules-core",
+        "npm_integrity": "sha512-HOuHt0nCBVv3E8+yMGeR6N6xa4WH+81CLqU/pWjDykt2NUBYGfXVMaWPsjwuBfeYOB/DcJTJR40yq+y9Ku/YcQ=="
+      },
+      {
+        "name": "expo-asset",
+        "version": "58.0.18",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo/node_modules/expo-asset",
+        "npm_integrity": "sha512-Cc49mpDd81hIIKw1DVDkL52a/S6MJlHLA+LirUHNR7qJJfopoHrSypg9rRuqvCUVW7/JKvXKqbFX43NynpVzmg=="
+      },
+      {
+        "name": "expo-constants",
+        "version": "58.0.13",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-constants",
+        "npm_integrity": "sha512-zUj1rcnYg0O2wKF9L32ToEtFujc5OkslZJ4lWeg+fEwoPMLVwldn6kdEkX8zx31KgSwF94Ey1mIFdFX8Brp73Q=="
+      },
+      {
+        "name": "react-native-safe-area-context",
+        "version": "5.10.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/react-native-safe-area-context",
+        "npm_integrity": "sha512-ax0T3cAHQIhuAjDQpJ9C1Le96aRiM9PF+Kmgg7Y8+mD7QJMEIx04cG0eG3EGUTdvymgOkCrkakgZFwuOIuNQGw=="
+      },
+      {
+        "name": "expo-status-bar",
+        "version": "58.0.4",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-status-bar",
+        "npm_integrity": "sha512-e6JJHziSSNb1v1VSzmDrAPf6GFoPRdVOIDrTCcK3bHfbJEAZGZ3YZXfqlorZtUFDT0z6NcjaZf0mPWifJZcqew=="
+      },
+      {
+        "name": "@react-native-async-storage/async-storage",
+        "version": "2.2.0",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@react-native-async-storage/async-storage",
+        "npm_integrity": "sha512-gvRvjR5JAaUZF8tv2Kcq/Gbt3JHwbKFYfmb445rhOj6NUMx3qPLixmDx5pZAyb9at1bYvJ4/eTUipU5aki45xw=="
+      },
+      {
+        "name": "@expo/vector-icons",
+        "version": "15.1.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@expo/vector-icons",
+        "npm_integrity": "sha512-Iu2VkcoI5vygbtYngm7jb4ifxElNVXQYdDrYkT7UCEIiKLeWnQY0wf2ZhHZ+Wro6Sc5TaumpKUOqDRpLi5rkvw=="
+      },
+      {
+        "name": "expo-font",
+        "version": "58.0.10",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-font",
+        "npm_integrity": "sha512-13orvRCiXg3EuirjMznWTKwFzhKHvtHRkUdgbvolbkyA1+EAbYDpp7LJMnvDnbTFU/m8Kb5awvOiaGzPYQ/ojg=="
+      },
+      {
+        "name": "expo-haptics",
+        "version": "58.0.7",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-haptics",
+        "npm_integrity": "sha512-mAY3rbng6EuYysq9wnJKhKwYYlDjqnPYcS5OXe3zj4TlAaOFMl/EfiSOuAMawc2nsXCAnwJ5U0E11nq5zQO0mg=="
+      },
+      {
+        "name": "expo-secure-store",
+        "version": "58.0.3",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-secure-store",
+        "npm_integrity": "sha512-RpubZfqJREEcwKbx3HFoWbtDd31t+yESMj7Ei5/mGQp5vViwUBzL4nUCZRLFyt+O690mT8We7dDtIUZeIk6LbQ=="
+      },
+      {
+        "name": "expo-clipboard",
+        "version": "58.0.4",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-clipboard",
+        "npm_integrity": "sha512-b2eEJMwdWXLTrmrkg/otsmL2OV6s9D90tytSNBsY87UswrWf6JwxcB2OaWegyUWD9XnvtBVNeVK7lej0zZh+5A=="
+      },
+      {
+        "name": "expo-document-picker",
+        "version": "58.0.4",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-document-picker",
+        "npm_integrity": "sha512-rxs+9RrpI55/BEGNB/3sXjoBG6yZDLyn6Z7KzjbbBLdX8bE2cZT4IozQ3Q5wufaEEeaHQn48EgPiuMoTsAidpg=="
+      },
+      {
+        "name": "expo-web-browser",
+        "version": "58.0.6",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-web-browser",
+        "npm_integrity": "sha512-6/QtDqTOaTqM/ysYYdEZG4XDrWloOo1wVYCn4g3IgayF+1lZWTwMqa5j4kcn2TA1UBer8O7zbMQYLfSMppQ/zg=="
+      },
+      {
+        "name": "expo-linking",
+        "version": "58.0.14",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo-linking",
+        "npm_integrity": "sha512-cYzi8CTdllCTnEk+jmlaFXUZQudGlYv0KHw/DBvJIvsh4FYKMv/De2FlMObaXPU7XnGpRkBwuBKfIyAYjSDORw=="
+      },
+      {
+        "name": "@react-native-google-signin/google-signin",
+        "version": "16.1.5",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@react-native-google-signin/google-signin",
+        "npm_integrity": "sha512-9rmMwACzHK9Cbd0Yp7efg5uWgiYoLwmNAJh4gRCuMcSQH+qplpK7E4d1Q4tbsD8M9jvvVtRX2Z0AP9wwBKmPrQ=="
+      },
+      {
+        "name": "@siteed/sherpa-onnx.rn",
+        "version": "2.0.1",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/@siteed/sherpa-onnx.rn",
+        "npm_integrity": "sha512-afCUVgnbBL880h9qc0tH39eaMuSJpfkdR3d0lO2BX7zK94yAt7OGqLT6p54nPxP1U5LcUri57vR5cA2UKIpAmg=="
+      },
+      {
+        "name": "expo-file-system",
+        "version": "58.0.11",
+        "license_declaration": "MIT",
+        "lock_path": "node_modules/expo/node_modules/expo-file-system",
+        "npm_integrity": "sha512-accVZyXeA8RYUNk52ydkcHPnQaYMVJWlWvdF8pU0xLvt7ZPbaOgGzbgbeyTswjlsKSTmrAsKos4prx0PVM4ERA=="
+      }
+    ],
+    "apk_sha256": "8c75806bb9a684114e9c6214bcee1afadb36fcbf2762d01a3236c060bbecec4c",
+    "version_code": 16,
+    "scope": "bundle source-map evidence, not a transitive native or font license inventory"
+  }
+}

@@ -6,6 +6,7 @@ Run after Expo prebuild with the isolated assistant-volume-test configuration.
 
 import argparse
 import ipaddress
+import json
 import re
 import shutil
 import xml.etree.ElementTree as ET
@@ -42,6 +43,14 @@ def prepare(host: str):
             "Prepare the isolated LAN backend and its certificate first."
         )
     project = ROOT / "mobile/android/app"
+    config = json.loads((ROOT / "mobile/app.json").read_text(encoding="utf-8"))
+    blocked = config.get("expo", {}).get("android", {}).get("blockedPermissions")
+    if (
+        not isinstance(blocked, list)
+        or not blocked
+        or any(not isinstance(name, str) or not name.strip() for name in blocked)
+    ):
+        raise RuntimeError("The reviewed Android blocked-permission policy is missing.")
     gradle = project / "build.gradle"
     content = gradle.read_text(encoding="utf-8")
     if f"applicationId '{PACKAGE}'" not in content:
@@ -139,6 +148,24 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
     replace.update({"android:networkSecurityConfig", "android:usesCleartextTraffic"})
     app.set(f"{{{TOOLS}}}replace", ",".join(sorted(replace)))
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
+    # A cached native project can predate app.json policy changes. Apply the same
+    # merger removals to both source sets so debug declarations cannot regrant them.
+    for target in (project / "src/main/AndroidManifest.xml", manifest):
+        permission_tree = ET.parse(target)
+        root = permission_tree.getroot()
+        for node in list(root):
+            if (
+                node.tag in {"uses-permission", "uses-permission-sdk-23"}
+                and node.get(f"{{{ANDROID}}}name") in blocked
+            ):
+                root.remove(node)
+        for name in sorted(set(blocked)):
+            ET.SubElement(
+                root,
+                "uses-permission",
+                {f"{{{ANDROID}}}name": name, f"{{{TOOLS}}}node": "remove"},
+            )
+        permission_tree.write(target, encoding="utf-8", xml_declaration=True)
     print(
         "Prepared a standalone test APK with an embedded bundle and debug-only trust for the LAN test certificate."
     )

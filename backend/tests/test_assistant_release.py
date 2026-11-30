@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
@@ -152,6 +153,14 @@ class ArtifactTests(ArtifactFixture):
             artifacts.matching_artifact(copied, self.root / "missing-source.apk")
 
     def test_preparation_and_inspection_share_the_current_artifact_identity(self):
+        blocked = [
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.WRITE_EXTERNAL_STORAGE",
+        ]
+        (self.root / "mobile/app.json").write_text(
+            json.dumps({"expo": {"android": {"blockedPermissions": blocked}}})
+        )
         state = (
             self.root
             / "backend/.pytest_cache/assistant-local-android/backend-192-168-137-1"
@@ -171,12 +180,40 @@ class ArtifactTests(ArtifactFixture):
         application.write_text("context = applicationContext,\n")
         debug = project / "src/debug"
         debug.mkdir(parents=True)
-        (debug / "AndroidManifest.xml").write_text(
-            '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application/></manifest>'
-        )
+        main = project / "src/main"
+        main.mkdir(parents=True, exist_ok=True)
+        for folder in (main, debug):
+            (folder / "AndroidManifest.xml").write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">'
+                + "".join(
+                    f'<uses-permission android:name="{name}"/>' for name in blocked
+                )
+                + '<uses-permission android:name="android.permission.RECORD_AUDIO"/>'
+                + '<uses-permission-sdk-23 android:name="android.permission.READ_EXTERNAL_STORAGE"/>'
+                + "<application/></manifest>"
+            )
         with patch.object(android, "ROOT", self.root), redirect_stdout(io.StringIO()):
             android.prepare("192.168.137.1")
             android.prepare("192.168.137.1")
+        for folder in (main, debug):
+            root = ET.parse(folder / "AndroidManifest.xml").getroot()
+            for name in blocked:
+                entries = [
+                    node
+                    for node in root.findall("uses-permission")
+                    if node.get(f"{{{android.ANDROID}}}name") == name
+                ]
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(entries[0].get(f"{{{android.TOOLS}}}node"), "remove")
+            self.assertFalse(root.findall("uses-permission-sdk-23"))
+            microphone = [
+                node
+                for node in root.findall("uses-permission")
+                if node.get(f"{{{android.ANDROID}}}name")
+                == "android.permission.RECORD_AUDIO"
+            ]
+            self.assertEqual(len(microphone), 1)
+            self.assertIsNone(microphone[0].get(f"{{{android.TOOLS}}}node"))
         content = (project / "build.gradle").read_text()
         self.assertIn(f'versionName "{artifacts.VERSION_NAME}"', content)
         self.assertIn(f"versionCode {artifacts.VERSION_CODE}", content)

@@ -62,6 +62,7 @@ function fixture(t) {
     android_files: [],
     android_notices: {
       onnx_runtime_version: "1.28.2",
+      sherpa_version: version,
       source_commit: "1".repeat(40),
       files: [],
     },
@@ -69,6 +70,7 @@ function fixture(t) {
   for (const name of [
     "ONNXRUNTIME-MIT.txt",
     "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
+    "SHERPA-THIRD-PARTY-NOTICES.txt",
   ]) {
     const relative = `modules/assistant-wake/licenses/assistant-wake-notices/${name}`;
     const text = `License fixture for ${name}\n`;
@@ -100,7 +102,7 @@ test("verified native inputs pass without a network or installer dependency", (t
   const f = fixture(t);
   assert.deepEqual(f.check(), {
     verified_files: 3,
-    verified_notices: 2,
+    verified_notices: 3,
     sherpa_version: "2.0.1",
     onnx_runtime_version: "1.28.2",
   });
@@ -134,6 +136,9 @@ test("notice version drift and paths outside the asset boundary fail closed", (t
   f.lock.android_notices.onnx_runtime_version = "1.28.1";
   assert.throws(f.check, /invalid native notices lock/);
   f.lock.android_notices.onnx_runtime_version = "1.28.2";
+  f.lock.android_notices.sherpa_version = "2.0.0";
+  assert.throws(f.check, /invalid native notices lock/);
+  f.lock.android_notices.sherpa_version = "2.0.1";
   f.lock.android_notices.files[0].path =
     "modules/assistant-wake/licenses/assistant-wake-notices/../outside.txt";
   assert.throws(f.check, /invalid path/);

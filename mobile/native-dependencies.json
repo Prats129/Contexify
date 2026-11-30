@@ -20,8 +20,14 @@
         "path": "modules/assistant-wake/licenses/assistant-wake-notices/ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
         "source": "https://raw.githubusercontent.com/csukuangfj/onnxruntime/33ca9628233dc8f002435e868d4c2e9f82766ca1/ThirdPartyNotices.txt",
         "sha256_lf": "0e07b95f3a8d6230037707c5c4a2b554d12c4cb67369669ac255635528ffcee2"
+      },
+      {
+        "path": "modules/assistant-wake/licenses/assistant-wake-notices/SHERPA-THIRD-PARTY-NOTICES.txt",
+        "source": "docs/assistant/sherpa-native-license-inventory.json",
+        "sha256_lf": "ca4edf4d8382027c55cf55bc02016cba5277a1c87220f2c0c9d9a4fc5be2fa93"
       }
-    ]
+    ],
+    "sherpa_version": "2.0.1"
   },
   "archive": {
     "url": "https://github.com/deeeed/audiolab/releases/download/sherpa-onnx-prebuilt-v2.0.1/sherpa-onnx-binaries-2.0.1.zip",
