@@ -89,7 +89,7 @@ try {
         # Local compilation only. Single phone architecture, bounded worker count, no install/ADB command.
         $gradle = Join-Path $toolRoot 'gradle-distribution\gradle-9.4.1\bin\gradle.bat'
         if (!(Test-Path -LiteralPath $gradle)) { $gradle = '.\gradlew.bat' }
-        $nativeTasks = @(':assistant-voice:testDebugUnitTest', ':assistant-device-security:testDebugUnitTest', ':assistant-platform:testDebugUnitTest')
+        $nativeTasks = @(':assistant-voice:testDebugUnitTest', ':assistant-device-security:testDebugUnitTest', ':assistant-platform:testDebugUnitTest', ':assistant-wake:testDebugUnitTest')
         if (!$NativeTestsOnly) { $nativeTasks += ':app:assembleDebug' }
         & $gradle @nativeTasks `
             '-PreactNativeArchitectures=arm64-v8a' '--offline' '--max-workers=1' '--console=plain' '--no-daemon' `

@@ -12,6 +12,15 @@ export interface WakePerformanceSnapshot {
 }
 
 export interface AssistantWakeModule {
+  backgroundProbeStatus?(): {
+    available: boolean;
+    running: boolean;
+    message: string;
+    summary: string;
+    transcript: string;
+  };
+  startBackgroundProbe?(consent: boolean): Promise<void>;
+  stopBackgroundProbe?(): Promise<void>;
   /** Public bundled legal text only; absent in older binaries. */
   readNotice?(noticeId: string): Promise<string>;
   /** Explicit local diagnostics only; no audio, identifiers or persistence. */

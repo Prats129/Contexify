@@ -3,6 +3,8 @@ const {
   withProjectBuildGradle,
   withDangerousMod,
 } = require("expo/config-plugins");
+const fs = require("node:fs");
+const path = require("node:path");
 const {
   verifyNativeDependencies,
 } = require("../scripts/check-native-dependencies.cjs");
@@ -15,11 +17,34 @@ module.exports = function withAssistantWake(config, { enabled = false } = {}) {
     "android",
     (mod) => {
       verifyNativeDependencies({ mobileRoot: mod.modRequest.projectRoot });
+      const directory = path.join(
+        mod.modRequest.platformProjectRoot,
+        "app/src/main/res/values",
+      );
+      fs.mkdirSync(directory, { recursive: true });
+      fs.writeFileSync(
+        path.join(directory, "assistant_background_wake.xml"),
+        `<resources><bool name="assistant_background_wake_enabled">${enabled}</bool></resources>\n`,
+      );
       return mod;
     },
   ]);
   config = withAndroidManifest(config, (mod) => {
     const application = mod.modResults.manifest.application[0];
+    const permissions = [
+      "FOREGROUND_SERVICE",
+      "FOREGROUND_SERVICE_MICROPHONE",
+      "WAKE_LOCK",
+    ].map((name) => `android.permission.${name}`);
+    const existing = mod.modResults.manifest["uses-permission"] ?? [];
+    mod.modResults.manifest["uses-permission"] = [
+      ...existing.filter(
+        (item) => !permissions.includes(item.$["android:name"]),
+      ),
+      ...(enabled
+        ? permissions.map((name) => ({ $: { "android:name": name } }))
+        : []),
+    ];
     const name = "ai.contexify.assistant.WAKE_ENABLED";
     application["meta-data"] = [
       ...(application["meta-data"] ?? []).filter(

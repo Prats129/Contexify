@@ -121,6 +121,7 @@ function assistantUI(
     "AppleAlarmManager",
     "CommunicationManager",
     "WakePerformanceCheck",
+    "BackgroundWakeCheck",
     "OpenSourceNotices",
   ].includes(component)
     ? `mobile/src/components/${component}.tsx`
@@ -144,6 +145,8 @@ function assistantUI(
     AbortController,
     setTimeout,
     clearTimeout,
+    setInterval,
+    clearInterval,
     document,
     window,
     require(name) {
@@ -195,7 +198,7 @@ function assistantUI(
       if (name === "@contexify/assistant-core") return core;
       if (name === "react-native")
         return {
-          Platform: { OS: platform },
+          Platform: { OS: platform, Version: ports.androidVersion },
           AppState: appState,
           PermissionsAndroid: ports.permissions ?? {
             PERMISSIONS: { RECORD_AUDIO: "android.permission.RECORD_AUDIO" },

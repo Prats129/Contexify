@@ -123,6 +123,12 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
     xml = debug / "res/xml"
     raw.mkdir(parents=True, exist_ok=True)
     xml.mkdir(parents=True, exist_ok=True)
+    values = project / "src/main/res/values"
+    values.mkdir(parents=True, exist_ok=True)
+    (values / "assistant_background_wake.xml").write_text(
+        '<resources><bool name="assistant_background_wake_enabled">true</bool></resources>\n',
+        encoding="utf-8",
+    )
     shutil.copyfile(state / "ca.pem", raw / "assistant_local_test_ca.pem")
     # Debug source set only; normal/release binaries retain their existing TLS policy.
     (xml / "assistant_local_network_security.xml").write_text(
@@ -153,6 +159,17 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
     for target in (project / "src/main/AndroidManifest.xml", manifest):
         permission_tree = ET.parse(target)
         root = permission_tree.getroot()
+        for permission in (
+            "FOREGROUND_SERVICE",
+            "FOREGROUND_SERVICE_MICROPHONE",
+            "WAKE_LOCK",
+        ):
+            name = "android.permission." + permission
+            if not any(
+                node.get(f"{{{ANDROID}}}name") == name
+                for node in root.findall("uses-permission")
+            ):
+                ET.SubElement(root, "uses-permission", {f"{{{ANDROID}}}name": name})
         for node in list(root):
             if (
                 node.tag in {"uses-permission", "uses-permission-sdk-23"}

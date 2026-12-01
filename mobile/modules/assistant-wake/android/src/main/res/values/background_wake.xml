@@ -1,0 +1,3 @@
+<resources>
+  <bool name="assistant_background_wake_enabled">false</bool>
+</resources>

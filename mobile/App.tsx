@@ -66,6 +66,8 @@ import { AttachmentsModal } from "./src/components/AttachmentsModal";
 import { AssistantPreview } from "./src/components/AssistantPreview";
 import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
 import { WakePerformanceCheck } from "./src/components/WakePerformanceCheck";
+import { BackgroundWakeCheck } from "./src/components/BackgroundWakeCheck";
+import { assistantWake } from "./modules/assistant-wake";
 import { mobileWakeAvailable } from "./src/services/assistant_wake";
 import { subscribeAssistantEntry } from "./src/services/assistant_platform";
 
@@ -106,8 +108,11 @@ export default function App() {
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
+  const [backgroundWakeOpen, setBackgroundWakeOpen] = useState(false);
+  const backgroundWakeAvailable = useMemo(() => Platform.OS === "android" && assistantWake()?.backgroundProbeStatus?.().available === true, []);
   const wakePerformanceAvailable = useMemo(() => mobileWakeAvailable(true), []);
   const openAssistant = useCallback(() => {
+    setBackgroundWakeOpen(false);
     setNoticesOpen(false);
     setPerformanceOpen(false);
     setIsAssistantOpen(true);
@@ -2447,6 +2452,12 @@ export default function App() {
               setPerformanceOpen(false);
               setNoticesOpen(true);
             }}
+            onOpenBackgroundWake={backgroundWakeAvailable ? () => {
+              setIsAssistantOpen(false);
+              setNoticesOpen(false);
+              setPerformanceOpen(false);
+              setBackgroundWakeOpen(true);
+            } : undefined}
             onOpenWakePerformance={wakePerformanceAvailable ? () => {
               setIsAssistantOpen(false);
               setNoticesOpen(false);
@@ -2482,6 +2493,9 @@ export default function App() {
 
           {noticesOpen && (
             <OpenSourceNotices theme={theme} onClose={() => setNoticesOpen(false)} />
+          )}
+          {backgroundWakeOpen && (
+            <BackgroundWakeCheck theme={theme} onClose={() => setBackgroundWakeOpen(false)} />
           )}
           {performanceOpen && (
             <WakePerformanceCheck

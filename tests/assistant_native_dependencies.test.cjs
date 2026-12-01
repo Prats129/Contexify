@@ -248,6 +248,8 @@ test("Expo prebuild verifies Android inputs even when wake activation is off", (
     {
       module,
       require(name) {
+        if (name === "node:fs") return { mkdirSync() {}, writeFileSync() {} };
+        if (name === "node:path") return path;
         if (name === "../scripts/check-native-dependencies.cjs")
           return {
             verifyNativeDependencies(options) {
@@ -273,7 +275,85 @@ test("Expo prebuild verifies Android inputs even when wake activation is off", (
   );
   const config = {};
   assert.equal(module.exports(config, { enabled: false }), config);
-  const mod = { modRequest: { projectRoot: "fixture-mobile" } };
+  const mod = {
+    modRequest: {
+      projectRoot: "fixture-mobile",
+      platformProjectRoot: "fixture-mobile/android",
+    },
+  };
   assert.equal(action(mod), mod);
   assert.equal(verified, "fixture-mobile");
+});
+
+test("wake prebuild disables test components and microphone-service permissions on production rebuild", () => {
+  let manifestAction, resourceAction, written;
+  const module = { exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync("mobile/plugins/with-assistant-wake.js", "utf8"),
+    {
+      module,
+      require(name) {
+        if (name === "node:path") return path;
+        if (name === "node:fs")
+          return {
+            mkdirSync() {},
+            writeFileSync(_, text) {
+              written = text;
+            },
+          };
+        if (name === "../scripts/check-native-dependencies.cjs")
+          return { verifyNativeDependencies() {} };
+        assert.equal(name, "expo/config-plugins");
+        return {
+          withDangerousMod(config, [, action]) {
+            resourceAction = action;
+            return config;
+          },
+          withAndroidManifest(config, action) {
+            manifestAction = action;
+            return config;
+          },
+          withProjectBuildGradle(config) {
+            return config;
+          },
+        };
+      },
+    },
+  );
+  const mod = {
+    modRequest: {
+      projectRoot: "fixture",
+      platformProjectRoot: "fixture/android",
+    },
+    modResults: {
+      manifest: {
+        application: [{}],
+        "uses-permission": [
+          { $: { "android:name": "android.permission.INTERNET" } },
+        ],
+      },
+    },
+  };
+  module.exports({}, { enabled: true });
+  manifestAction(mod);
+  resourceAction(mod);
+  assert.match(written, />true</);
+  assert.ok(
+    mod.modResults.manifest["uses-permission"].some(
+      (x) =>
+        x.$["android:name"] ===
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+    ),
+  );
+  module.exports({}, { enabled: false });
+  manifestAction(mod);
+  resourceAction(mod);
+  assert.match(written, />false</);
+  assert.deepEqual(
+    Array.from(
+      mod.modResults.manifest["uses-permission"],
+      (x) => x.$["android:name"],
+    ),
+    ["android.permission.INTERNET"],
+  );
 });

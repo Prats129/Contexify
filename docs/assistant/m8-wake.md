@@ -2,6 +2,8 @@
 
 Implemented after the user confirmed the isolated S25 trial and authorized integration on 2026-11-25. Sherpa feeds the existing assistant voice session; the planner, public-text processing scope and action-authorization boundaries are preserved.
 
+**Separate scope authorized 2026-12-01:** the [Android background microphone compatibility check](background-wake-compatibility.md) tests a native service outside this foreground flow. The user chose to keep their usual default assistant. The APK-21 S25 batch is now user-reported passed for local/background wake-to-command capture, notification Stop and locked detection-only status. This completes that bounded compatibility check; it does not reopen completed M8 checks or establish persistent hands-free execution/always-on wake support.
+
 ## Behavior
 
 - Codes 14-15 use **Hello world** for the authorized official-example comparison; codes 11-13 used **Hey Assistant**. Wake requires a signed-in compatible test build, session microphone consent and an explicit **Listen for Hello world** tap. Opening Assistant never starts capture. **Grant microphone access** handles Android permission separately, without starting a recording. Granting permission never checks microphone/AI consent or starts listening; returning from the dialog does not restore cleared consent.

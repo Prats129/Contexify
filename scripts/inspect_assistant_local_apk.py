@@ -70,6 +70,9 @@ def inspect(
         "MODIFY_AUDIO_SETTINGS",
         "POST_NOTIFICATIONS",
         "RECEIVE_BOOT_COMPLETED",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MICROPHONE",
+        "WAKE_LOCK",
     ):
         assert "android.permission." + name in permissions
     for name in (
@@ -90,6 +93,17 @@ def inspect(
         assert "android.permission." + name not in permissions
     assert "com.android.alarm.permission.SET_ALARM" in permissions
     manifest = dump("xmltree", "--file", "AndroidManifest.xml")
+    services = re.findall(r"E: service \([^\n]+\)\n((?:\s+A:[^\n]*\n)+)", manifest)
+    matching = [
+        entry for entry in services if "ai.contexify.wake.WakeProbeService" in entry
+    ]
+    assert len(matching) == 1 and re.search(r"exported\([^\n]+\)=false", matching[0]), (
+        "Background microphone service must not be exported."
+    )
+    assert (
+        "WakeProbeSessionService" not in manifest
+        and "android.voice_interaction" not in manifest
+    ), "The local check must not register as the default assistant."
     receivers = re.findall(r"E: receiver \([^\n]+\)\n((?:\s+A:[^\n]*\n)+)", manifest)
     for name in ("ReminderAlarmReceiver", "ReminderRescheduleReceiver"):
         matching = [
@@ -409,6 +423,7 @@ def inspect(
         "reminder_client_integration": True,
         "native_m7_code": True,
         "foreground_wake_bundled": True,
+        "bounded_background_wake_probe_bundled": True,
         "wake_keyword": (
             (WAKE_ASSETS / "keywords.txt")
             .read_text(encoding="utf-8")

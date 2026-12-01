@@ -26,3 +26,9 @@ android {
   namespace 'ai.contexify.wake'
   sourceSets.main.assets.srcDirs += ['../model', '../licenses']
 }
+
+dependencies {
+  implementation project(':siteed_sherpa-onnx.rn')
+  implementation project(':assistant-voice')
+  testImplementation 'junit:junit:4.13.2'
+}

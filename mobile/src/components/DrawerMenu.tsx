@@ -63,6 +63,7 @@ interface DrawerMenuProps {
   onOpenProfile: () => void;
   onOpenNotices?: () => void;
   onOpenWakePerformance?: () => void;
+  onOpenBackgroundWake?: () => void;
   onToggleTheme: () => void;
   onOpenServerConfig: () => void;
   onLogout: () => void;
@@ -99,6 +100,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   onOpenProfile,
   onOpenNotices,
   onOpenWakePerformance,
+  onOpenBackgroundWake,
   onToggleTheme,
   onOpenServerConfig,
   onLogout,
@@ -845,6 +847,24 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             ]}
           >
             {/* User Profile Pill or Sign In Trigger */}
+            {Platform.OS === "android" && onOpenBackgroundWake && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  onClose();
+                  onOpenBackgroundWake();
+                }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: "center",
+                  paddingVertical: 8,
+                }}
+              >
+                <Text style={{ color: theme.textMuted }}>
+                  Background wake compatibility
+                </Text>
+              </TouchableOpacity>
+            )}
             {Platform.OS === "android" && onOpenWakePerformance && (
               <TouchableOpacity
                 accessibilityRole="button"

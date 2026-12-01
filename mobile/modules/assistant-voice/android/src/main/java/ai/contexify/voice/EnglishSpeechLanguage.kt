@@ -3,7 +3,7 @@ package ai.contexify.voice
 import java.util.Locale
 
 /** Choose only English tags reported as installed by the active on-device recognizer. */
-internal object EnglishSpeechLanguage {
+object EnglishSpeechLanguage {
   private fun english(value: String): String? {
     if (value.length !in 2..35) return null
     val tag = value.replace('_', '-')
