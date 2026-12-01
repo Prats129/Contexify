@@ -25,6 +25,11 @@
         "path": "modules/assistant-wake/licenses/assistant-wake-notices/SHERPA-THIRD-PARTY-NOTICES.txt",
         "source": "docs/assistant/sherpa-native-license-inventory.json",
         "sha256_lf": "ca4edf4d8382027c55cf55bc02016cba5277a1c87220f2c0c9d9a4fc5be2fa93"
+      },
+      {
+        "path": "modules/assistant-wake/licenses/assistant-wake-notices/ANDROID-RUNTIME-THIRD-PARTY-NOTICES.txt",
+        "source": "docs/assistant/android-runtime-license-inventory.json",
+        "sha256_lf": "cc84f480c164c0b9136cc044c269ae425e5be7c49940aedbd8a5e58c510e4ffa"
       }
     ],
     "sherpa_version": "2.0.1"

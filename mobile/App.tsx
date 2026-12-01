@@ -27,7 +27,9 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import * as Haptics from "expo-haptics";
 
 import {
@@ -62,6 +64,9 @@ import { ProfileModal } from "./src/components/ProfileModal";
 import { ServerConfigModal } from "./src/components/ServerConfigModal";
 import { AttachmentsModal } from "./src/components/AttachmentsModal";
 import { AssistantPreview } from "./src/components/AssistantPreview";
+import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
+import { WakePerformanceCheck } from "./src/components/WakePerformanceCheck";
+import { mobileWakeAvailable } from "./src/services/assistant_wake";
 import { subscribeAssistantEntry } from "./src/services/assistant_platform";
 
 function generateGuestSessionId(): string {
@@ -99,7 +104,15 @@ export default function App() {
   // Global State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
-  useEffect(() => subscribeAssistantEntry(() => setIsAssistantOpen(true)), []);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const [performanceOpen, setPerformanceOpen] = useState(false);
+  const wakePerformanceAvailable = useMemo(() => mobileWakeAvailable(true), []);
+  const openAssistant = useCallback(() => {
+    setNoticesOpen(false);
+    setPerformanceOpen(false);
+    setIsAssistantOpen(true);
+  }, []);
+  useEffect(() => subscribeAssistantEntry(openAssistant), [openAssistant]);
   const currentUserRef = useRef<User | null>(null);
   const authVersionRef = useRef(0);
   const [isAuthReady, setIsAuthReady] = useState(false);
@@ -1790,7 +1803,7 @@ export default function App() {
 
           {/* Top Native Header */}
           <Header
-            onOpenAssistant={() => setIsAssistantOpen(true)}
+            onOpenAssistant={openAssistant}
             onOpenDrawer={handleOpenDrawer}
             onNewChat={handleNewChat}
             isDark={isDark}
@@ -2429,6 +2442,16 @@ export default function App() {
             }
             onOpenAuth={() => setAuthVisible(true)}
             onOpenProfile={() => setProfileVisible(true)}
+            onOpenNotices={() => {
+              setIsAssistantOpen(false);
+              setPerformanceOpen(false);
+              setNoticesOpen(true);
+            }}
+            onOpenWakePerformance={wakePerformanceAvailable ? () => {
+              setIsAssistantOpen(false);
+              setNoticesOpen(false);
+              setPerformanceOpen(true);
+            } : undefined}
             onToggleTheme={handleToggleTheme}
             onOpenServerConfig={() => setServerConfigVisible(true)}
             onLogout={handleLogout}
@@ -2454,6 +2477,17 @@ export default function App() {
               volumeUserId={isAuthReady ? currentUser?.id : undefined}
               theme={theme}
               onClose={() => setIsAssistantOpen(false)}
+            />
+          )}
+
+          {noticesOpen && (
+            <OpenSourceNotices theme={theme} onClose={() => setNoticesOpen(false)} />
+          )}
+          {performanceOpen && (
+            <WakePerformanceCheck
+              key={currentUser?.id ?? "guest"}
+              theme={theme}
+              onClose={() => setPerformanceOpen(false)}
             />
           )}
 

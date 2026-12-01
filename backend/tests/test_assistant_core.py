@@ -21,24 +21,8 @@ from app.main import app
 from app.schemas.assistant import ClaimRequest
 
 
-class AssistantCoreTests(bootstrap.AssistantSecurityFixture):
-    def setUp(self):
-        super().setUp()
-        enabled = patch.object(
-            bootstrap.fixture.settings,
-            "ASSISTANT_SIMULATION_ENABLED",
-            True,
-            create=True,
-        )
-        enabled.start()
-        self.addCleanup(enabled.stop)
-        self.device = self.enroll()
-        self.management = self.device_session(self.device)
-        response = self.api(
-            "POST", "/simulation/sessions", token=self.management, json={}
-        )
-        self.assertEqual(response.status_code, 200, response.text)
-        self.simulation = response.json()["access_token"]
+class AssistantAPIFixture(bootstrap.AssistantSecurityFixture):
+    """Assistant API transport shared by the isolated capability fixtures."""
 
     def api(self, method, path, token=None, **kwargs):
         async def send():
@@ -57,6 +41,26 @@ class AssistantCoreTests(bootstrap.AssistantSecurityFixture):
                 )
 
         return asyncio.run(send())
+
+
+class AssistantCoreTests(AssistantAPIFixture):
+    def setUp(self):
+        super().setUp()
+        enabled = patch.object(
+            bootstrap.fixture.settings,
+            "ASSISTANT_SIMULATION_ENABLED",
+            True,
+            create=True,
+        )
+        enabled.start()
+        self.addCleanup(enabled.stop)
+        self.device = self.enroll()
+        self.management = self.device_session(self.device)
+        response = self.api(
+            "POST", "/simulation/sessions", token=self.management, json={}
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.simulation = response.json()["access_token"]
 
     def create(self, steps=None, key="synthetic-idempotency-key"):
         return self.api(

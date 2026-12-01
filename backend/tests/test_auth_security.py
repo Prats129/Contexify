@@ -3257,6 +3257,7 @@ class SecurityTests(unittest.TestCase):
         """Run real ingestion/vector code with only provider calls replaced."""
         chroma = types.ModuleType("chromadb")
         setattr(chroma, "PersistentClient", Mock())
+        setattr(chroma, "Settings", types.SimpleNamespace)
         embedding = types.ModuleType("app.services.embedding_service")
         embedder = Mock()
         embedder.embedding_space = "fixture-space"
@@ -4906,6 +4907,7 @@ class SecurityTests(unittest.TestCase):
     def test_vector_deletion_surfaces_provider_failures_for_cleanup_retries(self):
         chroma = types.ModuleType("chromadb")
         setattr(chroma, "PersistentClient", Mock())
+        setattr(chroma, "Settings", types.SimpleNamespace)
         with (
             patch.dict(sys.modules, {"chromadb": chroma}),
             patch.multiple(
@@ -4918,6 +4920,14 @@ class SecurityTests(unittest.TestCase):
                     / "app/repositories/vector_store.py"
                 )
             )["vector_store_repo"]
+        options = getattr(chroma, "PersistentClient").call_args.kwargs["settings"]
+        self.assertFalse(options.anonymized_telemetry)
+        self.assertFalse(options.allow_reset)
+        repository.client.get_or_create_collection.assert_called_once_with(
+            name="document_knowledge_base",
+            metadata={"hnsw:space": "cosine"},
+            embedding_function=None,
+        )
         repository.index = Mock()
         for cloud in (False, True):
             repository.use_pinecone = cloud

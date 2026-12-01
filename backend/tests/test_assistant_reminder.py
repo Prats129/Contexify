@@ -67,10 +67,7 @@ class PrivateDataTests(unittest.TestCase):
                 PrivateDataKeys.parse(value)
 
 
-class ReminderTests(bootstrap.AssistantSecurityFixture):
-    api = volume_tests.AssistantVolumeTests.api
-    claim_body = volume_tests.AssistantVolumeTests.claim_body
-
+class ReminderTests(volume_tests.AssistantVolumeFixture):
     def setUp(self):
         super().setUp()
         self.prepare()
@@ -279,6 +276,115 @@ class ReminderTests(bootstrap.AssistantSecurityFixture):
             self.api("POST", "/reminder/stored/list", json={}).json()["items"], []
         )
 
+    def test_lost_historical_key_blocks_restore_without_rewriting_ciphertext(self):
+        self.consent()
+        details, payload = self.scheduled()
+        saved = self.api("POST", "/reminder/stored/save", json=payload)
+        self.assertEqual(saved.status_code, 200, saved.text)
+        with database.get_db_connection() as conn:
+            before = dict(
+                self.database_row(
+                    conn,
+                    "SELECT * FROM assistant_reminder_copies WHERE id=?",
+                    (details["reminder_id"],),
+                )
+            )
+        replacement = json.dumps(
+            {
+                "active": "replacement",
+                "keys": {
+                    "replacement": base64.b64encode(bytes(reversed(range(32)))).decode()
+                },
+            }
+        )
+        with patch.object(
+            bootstrap.fixture.settings,
+            "ASSISTANT_PRIVATE_DATA_KEYRING",
+            SecretStr(replacement),
+        ):
+            for path, body in (
+                ("/reminder/stored/list", {}),
+                ("/reminder/stored/read", {"reminder_id": details["reminder_id"]}),
+            ):
+                response = self.api("POST", path, json=body)
+                self.assertEqual(response.status_code, 503, response.text)
+                self.assertNotIn(details["title"], response.text)
+                self.assertNotIn(before["ciphertext"], response.text)
+        recovered = self.api(
+            "POST",
+            "/reminder/stored/read",
+            json={"reminder_id": details["reminder_id"]},
+        )
+        self.assertEqual(recovered.status_code, 200, recovered.text)
+        self.assertEqual(recovered.json()["details"], details)
+        with database.get_db_connection() as conn:
+            self.assertEqual(
+                dict(
+                    self.database_row(
+                        conn,
+                        "SELECT * FROM assistant_reminder_copies WHERE id=?",
+                        (details["reminder_id"],),
+                    )
+                ),
+                before,
+            )
+
+    def test_restore_deletion_journal_preserves_unaffected_encrypted_copies(self):
+        self.consent()
+        deleted, payload = self.scheduled()
+        self.assertEqual(
+            self.api("POST", "/reminder/stored/save", json=payload).status_code, 200
+        )
+        retained, payload = self.scheduled()
+        self.assertEqual(
+            self.api("POST", "/reminder/stored/save", json=payload).status_code, 200
+        )
+        with database.get_db_connection() as conn:
+            old_copy = dict(
+                self.database_row(
+                    conn,
+                    "SELECT * FROM assistant_reminder_copies WHERE id=?",
+                    (deleted["reminder_id"],),
+                )
+            )
+        removal = self.create(
+            "reminder.delete_saved", reminder_id=deleted["reminder_id"]
+        ).json()
+        self.assertEqual(self.settle(removal, "saved_copy_deleted").status_code, 200)
+
+        # Synthetic external recovery journal: the old backup cannot know about
+        # deletions confirmed after it was taken. Reconcile before serving reads.
+        with patch.object(
+            bootstrap.fixture.settings, "ASSISTANT_EXECUTION_ENABLED", False
+        ):
+            with database.get_db_connection(write=True) as conn:
+                columns = ",".join(old_copy)
+                placeholders = ",".join("?" for _ in old_copy)
+                conn.execute(
+                    f"INSERT INTO assistant_reminder_copies({columns}) VALUES({placeholders})",
+                    tuple(old_copy.values()),
+                )
+            self.assertEqual(
+                self.api("POST", "/reminder/stored/list", json={}).status_code, 404
+            )
+            for _ in range(2):
+                with database.get_db_connection(write=True) as conn:
+                    conn.execute(
+                        "DELETE FROM assistant_reminder_copies WHERE user_id=? AND id=?",
+                        (self.alice.id, deleted["reminder_id"]),
+                    )
+        missing = self.api(
+            "POST",
+            "/reminder/stored/read",
+            json={"reminder_id": deleted["reminder_id"]},
+        )
+        self.assertEqual(missing.status_code, 404)
+        copies = self.api("POST", "/reminder/stored/list", json={})
+        self.assertEqual(copies.status_code, 200, copies.text)
+        self.assertEqual(
+            [entry["details"] for entry in copies.json()["items"]], [retained]
+        )
+
     def test_storage_revision_race_never_overwrites_a_newer_choice(self):
         first = self.create("reminder.storage", mode="account", revision=0).json()
         stale = self.create("reminder.storage", mode="device_only", revision=0).json()
@@ -411,7 +517,7 @@ class ReminderTests(bootstrap.AssistantSecurityFixture):
 
 
 class TursoReminderTests(ReminderTests):
-    setUp = volume_tests.TursoAssistantVolumeTests.setUp
+    setUp = volume_tests.AssistantVolumeFixture.setUp_turso
 
 
 class IOSReminderTests(ReminderTests):
@@ -440,7 +546,7 @@ class IOSReminderTests(ReminderTests):
 
 
 class TursoIOSReminderTests(IOSReminderTests):
-    setUp = volume_tests.TursoAssistantVolumeTests.setUp
+    setUp = volume_tests.AssistantVolumeFixture.setUp_turso
 
 
 if __name__ == "__main__":

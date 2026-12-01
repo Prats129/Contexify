@@ -1,10 +1,13 @@
 """Stable v2 identity/read-only recovery against disposable SQLite and loopback Turso."""
 
 import base64
+import sqlite3
 import time
 import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from unittest.mock import patch
 
 import test_assistant_security as bootstrap
 import test_assistant_volume as volume_tests
@@ -12,15 +15,10 @@ import test_assistant_volume as volume_tests
 from app.db import database
 
 
-class OperationTests(bootstrap.AssistantSecurityFixture):
+class OperationTests(volume_tests.AssistantVolumeFixture):
     management: str
     device: str
     simulation: str
-    api = volume_tests.AssistantVolumeTests.api
-    prepare = volume_tests.AssistantVolumeTests.prepare
-    path = volume_tests.AssistantVolumeTests.path
-    authorize = volume_tests.AssistantVolumeTests.authorize
-    claim_body = volume_tests.AssistantVolumeTests.claim_body
 
     def setUp(self):
         super().setUp()
@@ -195,6 +193,88 @@ class OperationTests(bootstrap.AssistantSecurityFixture):
             )
         self.assertEqual(self.status().status_code, 401)
 
+    def test_pre_revocation_backup_is_quarantined_before_reopening_authority(self):
+        task = self.create_operation().json()
+        body = self.claim_body(self.authorize(task))
+        with database.get_db_connection() as conn:
+            expected = dict(
+                self.database_row(
+                    conn,
+                    "SELECT * FROM assistant_volume_tasks WHERE id=?",
+                    (task["task_id"],),
+                )
+            )
+        snapshot = sqlite3.connect(":memory:")
+        self.addCleanup(snapshot.close)
+        with closing(sqlite3.connect(database.DB_FILE)) as source:
+            source.backup(snapshot)
+        self.assertEqual(
+            self.request(
+                "DELETE", "/devices/" + self.device, self.management
+            ).status_code,
+            204,
+        )
+
+        # Model the offline runbook, not an automatic production restore. A backup
+        # predating revocation contains valid old authority; startup is not revocation.
+        with patch.object(
+            bootstrap.fixture.settings, "ASSISTANT_EXECUTION_ENABLED", False
+        ):
+            with closing(sqlite3.connect(database.DB_FILE)) as target:
+                snapshot.backup(target)
+            database.init_db()
+            with database.get_db_connection() as conn:
+                self.assertIsNone(
+                    self.database_row(
+                        conn,
+                        "SELECT revoked_at FROM assistant_devices WHERE id=?",
+                        (self.device,),
+                    )[0]
+                )
+            self.assertEqual(
+                self.api("POST", self.path(task) + "/claim", json=body).status_code, 404
+            )
+            for _ in range(2):
+                with database.get_db_connection(write=True) as conn:
+                    conn.execute(
+                        "UPDATE assistant_devices SET revoked_at=COALESCE(revoked_at,?)",
+                        (time.time(),),
+                    )
+                    # Do not depend on SQLite-only foreign-key cascade behavior
+                    # when following the same procedure through the Turso adapter.
+                    conn.execute("DELETE FROM assistant_challenges")
+                    conn.execute("DELETE FROM assistant_security_sessions")
+                    conn.execute("DELETE FROM auth_sessions")
+                # Retain task/idempotency evidence instead of deleting the ledger.
+                with database.get_db_connection() as conn:
+                    self.assertEqual(
+                        dict(
+                            self.database_row(
+                                conn,
+                                "SELECT * FROM assistant_volume_tasks WHERE id=?",
+                                (task["task_id"],),
+                            )
+                        ),
+                        expected,
+                    )
+                    self.assertEqual(
+                        self.database_row(
+                            conn, "SELECT COUNT(*) FROM assistant_security_sessions"
+                        )[0],
+                        0,
+                    )
+            database.init_db()  # Repeated startup/migrations must not undo quarantine.
+
+        self.assertEqual(
+            self.request("GET", "/session", self.management).status_code, 401
+        )
+        self.assertEqual(
+            self.account_fixture.request("GET", "/user/me", self.token).status_code, 401
+        )
+        self.assertEqual(
+            self.api("POST", self.path(task) + "/claim", json=body).status_code, 401
+        )
+
     def test_other_device_cannot_read_a_known_operation_identity(self):
         self.create_operation()
         self.installation = str(uuid.uuid4())
@@ -272,7 +352,7 @@ class OperationTests(bootstrap.AssistantSecurityFixture):
 
 
 class TursoOperationTests(OperationTests):
-    setUp = volume_tests.TursoAssistantVolumeTests.setUp
+    setUp = volume_tests.AssistantVolumeFixture.setUp_turso
 
 
 if __name__ == "__main__":

@@ -32,6 +32,12 @@ function assistantUI(
     a.length === b.length &&
     a.every((value, i) => Object.is(value, b[i]));
   const react = {
+    useCallback(callback, deps) {
+      const i = index++;
+      if (!frame[i] || !same(frame[i].deps, deps))
+        frame[i] = { deps, value: callback };
+      return frame[i].value;
+    },
     useRef(value) {
       return (frame[index++] ||= { current: value });
     },
@@ -114,6 +120,8 @@ function assistantUI(
     "AppleAssistantTools",
     "AppleAlarmManager",
     "CommunicationManager",
+    "WakePerformanceCheck",
+    "OpenSourceNotices",
   ].includes(component)
     ? `mobile/src/components/${component}.tsx`
     : platform === "android" || platform === "ios"
@@ -191,7 +199,11 @@ function assistantUI(
           AppState: appState,
           PermissionsAndroid: ports.permissions ?? {
             PERMISSIONS: { RECORD_AUDIO: "android.permission.RECORD_AUDIO" },
-            RESULTS: { GRANTED: "granted", DENIED: "denied", NEVER_ASK_AGAIN: "never_ask_again" },
+            RESULTS: {
+              GRANTED: "granted",
+              DENIED: "denied",
+              NEVER_ASK_AGAIN: "never_ask_again",
+            },
             check: async () => true,
             request: async () => "granted",
           },
@@ -202,6 +214,10 @@ function assistantUI(
           Text: "Text",
           TextInput: "TextInput",
           TouchableOpacity: "TouchableOpacity",
+          Pressable: "Pressable",
+          FlatList: "FlatList",
+          ActivityIndicator: "ActivityIndicator",
+          StyleSheet: { create: (styles) => styles },
           ScrollView: "ScrollView",
         };
       if (name === "react-native-safe-area-context")
@@ -212,15 +228,20 @@ function assistantUI(
           createBrowserVoiceAdapter: () => voice,
         };
       if (name.endsWith("/assistant_wake"))
-        return ports.wake ?? {
-          mobileWakeAvailable: () => false,
-          createMobileWakeAdapter: () => ({ listen: async () => false }),
-        };
+        return (
+          ports.wake ?? {
+            mobileWakeAvailable: () => false,
+            createMobileWakeAdapter: () => ({ listen: async () => false }),
+          }
+        );
       if (name.endsWith("/assistant_volume"))
         return load("mobile/src/services/assistant_volume.ts");
       if (name.endsWith("/assistant_platform")) return ports.apple;
       if (name.endsWith("/assistant_communications"))
         return ports.communications;
+      if (name.endsWith("/assistant_wake_performance"))
+        return ports.performance;
+      if (name.endsWith("/assistant-wake")) return ports.nativeWake;
       if (name.endsWith("/assistant_brightness"))
         return load("mobile/src/services/assistant_brightness.ts");
       if (name.endsWith("/assistant_device_readiness"))

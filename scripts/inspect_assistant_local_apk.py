@@ -186,6 +186,21 @@ def inspect(
                 == notice.read_bytes()
             ), "Wake license notice missing or changed."
         names = archive.namelist()
+        # An incremental Metro copy must not retain unreviewed/unused old fonts.
+        font_root = (
+            ROOT
+            / "mobile/node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/Fonts"
+        )
+        expected_fonts = {
+            hashlib.sha256((font_root / name).read_bytes()).digest()
+            for name in ("Feather.ttf", "Ionicons.ttf", "MaterialCommunityIcons.ttf")
+        }
+        fonts = [name for name in names if name.lower().endswith(".ttf")]
+        assert (
+            len(fonts) == 3
+            and {hashlib.sha256(archive.read(name)).digest() for name in fonts}
+            == expected_fonts
+        ), "Packaged fonts differ from the three reviewed icon families."
         assert "assets/index.android.bundle" in names
         assert any(name.startswith("lib/arm64-v8a/") for name in names)
         assert archive.read("res/raw/assistant_local_test_ca.pem") == ca

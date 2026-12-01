@@ -14,12 +14,8 @@ from app.db import database
 from app.db.turso_http import close_http_client
 
 
-class AssistantVolumeTests(bootstrap.AssistantSecurityFixture):
-    api = core.AssistantCoreTests.api
-
-    def setUp(self):
-        super().setUp()
-        self.prepare()
+class AssistantVolumeFixture(core.AssistantAPIFixture):
+    """Reusable scope/proof helpers without inherited volume test cases."""
 
     def prepare(self):
         enabled = patch.object(
@@ -35,16 +31,6 @@ class AssistantVolumeTests(bootstrap.AssistantSecurityFixture):
         self.simulation = response.json()[
             "access_token"
         ]  # Common fixture's default bearer slot.
-
-    def create(self, percent=50, key="synthetic-volume-request"):
-        return self.api(
-            "POST",
-            "/volume/tasks",
-            json={
-                "idempotency_key": key,
-                "action": {"capability_id": "media_volume.set", "percent": percent},
-            },
-        )
 
     def path(self, task):
         return "/volume/tasks/" + task["task_id"]
@@ -72,6 +58,38 @@ class AssistantVolumeTests(bootstrap.AssistantSecurityFixture):
             "permit": permit["permit"],
             **self.proof(permit["claim_challenge"]),
         }
+
+    def setUp_turso(self):
+        bootstrap.AssistantSecurityFixture.setUp(self)
+        path = database.DB_FILE
+        server = TursoHTTPFixture(lambda: path)
+        self.addCleanup(server.close)
+        self.addCleanup(close_http_client)
+        for key, value in {
+            "DATABASE_TYPE": "turso",
+            "TURSO_DATABASE_URL": server.url,
+        }.items():
+            changed = patch.object(bootstrap.fixture.settings, key, value)
+            changed.start()
+            self.addCleanup(changed.stop)
+        database.init_db()
+        self.prepare()
+
+
+class AssistantVolumeTests(AssistantVolumeFixture):
+    def setUp(self):
+        super().setUp()
+        self.prepare()
+
+    def create(self, percent=50, key="synthetic-volume-request"):
+        return self.api(
+            "POST",
+            "/volume/tasks",
+            json={
+                "idempotency_key": key,
+                "action": {"capability_id": "media_volume.set", "percent": percent},
+            },
+        )
 
     def test_round_trip_observation_and_idempotency(self):
         task = self.create().json()
@@ -426,21 +444,7 @@ class AssistantVolumeTests(bootstrap.AssistantSecurityFixture):
 
 
 class TursoAssistantVolumeTests(AssistantVolumeTests):
-    def setUp(self):
-        bootstrap.AssistantSecurityFixture.setUp(self)
-        path = database.DB_FILE
-        server = TursoHTTPFixture(lambda: path)
-        self.addCleanup(server.close)
-        self.addCleanup(close_http_client)
-        for key, value in {
-            "DATABASE_TYPE": "turso",
-            "TURSO_DATABASE_URL": server.url,
-        }.items():
-            changed = patch.object(bootstrap.fixture.settings, key, value)
-            changed.start()
-            self.addCleanup(changed.stop)
-        database.init_db()
-        self.prepare()
+    setUp = AssistantVolumeFixture.setUp_turso
 
 
 if __name__ == "__main__":

@@ -9,6 +9,10 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
+import android.os.BatteryManager
+import android.os.Debug
+import android.os.Process
+import android.os.SystemClock
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.kotlin.functions.Queues
@@ -46,6 +50,42 @@ class AssistantWakeModule : Module() {
     OnActivityEntersBackground { stop() }
     OnActivityDestroys { stop() }
     OnDestroy { stop() }
+    AsyncFunction("performanceSnapshot") { consent: Boolean ->
+      check(consent)
+      foreground()
+      val started = SystemClock.elapsedRealtime()
+      val memory = Debug.MemoryInfo()
+      Debug.getMemoryInfo(memory)
+      val battery = context().getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+      val charge = battery.getLongProperty(BatteryManager.BATTERY_PROPERTY_CHARGE_COUNTER)
+      mapOf(
+        "elapsed_ms" to SystemClock.elapsedRealtime(),
+        "cpu_ms" to Process.getElapsedCpuTime(),
+        "pss_kib" to memory.totalPss,
+        "native_heap_bytes" to Debug.getNativeHeapAllocatedSize(),
+        "charge_uah" to charge.takeIf { it >= 0 },
+        "charging" to battery.isCharging,
+        "recording" to (capture != null),
+        "sample_cost_ms" to (SystemClock.elapsedRealtime() - started),
+      )
+    }
+    AsyncFunction("readNotice") { noticeId: String ->
+      // Public build assets only. No caller-supplied file path or microphone use.
+      val names = when (noticeId) {
+        "android" -> listOf("ANDROID-RUNTIME-THIRD-PARTY-NOTICES.txt")
+        "sherpa" -> listOf("NOTICE.txt", "MIT.txt", "APACHE-2.0.txt", "SHERPA-THIRD-PARTY-NOTICES.txt")
+        "onnx" -> listOf("ONNXRUNTIME-MIT.txt")
+        "onnx-third-party" -> listOf("ONNXRUNTIME-THIRD-PARTY-NOTICES.txt")
+        else -> error("Unknown notice")
+      }
+      names.joinToString("\n\n") { name ->
+        context().assets.open("assistant-wake-notices/$name").use { input ->
+          val text = input.readBytes()
+          check(text.size <= 2 * 1024 * 1024)
+          text.toString(Charsets.UTF_8)
+        }
+      }
+    }
     Function("available") {
       enabled() && context().assets.list("assistant-wake")?.contains("encoder.onnx") == true
     }

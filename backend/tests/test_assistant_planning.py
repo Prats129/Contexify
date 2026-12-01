@@ -518,6 +518,49 @@ class PlanningEngineTests(unittest.IsolatedAsyncioTestCase):
             disconnected=disconnected or AsyncMock(return_value=False),
         )
 
+    async def test_burst_admission_keeps_provider_work_bounded_and_recovers(self):
+        release = asyncio.Event()
+        started = asyncio.Event()
+
+        class Waiting(FakeProvider):
+            active = 0
+            peak = 0
+            attempts = 0
+
+            async def propose(self, *args, **kwargs):
+                self.attempts += 1
+                self.active += 1
+                self.peak = max(self.peak, self.active)
+                if self.active == 2:
+                    started.set()
+                try:
+                    await release.wait()
+                    return OUTPUT
+                finally:
+                    self.active -= 1
+
+        provider = Waiting()
+        engine = PlanningEngine(provider, timeout=5, concurrency=2)
+        requests = [asyncio.create_task(self.generate(engine)) for _ in range(32)]
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+            rejected = [request for request in requests if request.done()]
+            self.assertEqual(len(rejected), 30)
+            for result in await asyncio.gather(*rejected, return_exceptions=True):
+                if not isinstance(result, HTTPException):
+                    self.fail("Expected a planning capacity rejection.")
+                self.assertEqual(result.status_code, 429)
+            self.assertEqual((provider.attempts, provider.peak), (2, 2))
+        finally:
+            release.set()
+            results = await asyncio.gather(*requests, return_exceptions=True)
+        self.assertEqual(
+            sum(not isinstance(result, BaseException) for result in results), 2
+        )
+        self.assertEqual(provider.active, 0)
+        self.assertEqual((await self.generate(engine)).status, "proposed")
+        self.assertEqual(provider.attempts, 3)
+
     async def test_feedback_is_a_terminal_non_action_not_a_retry(self):
         provider = FakeProvider(
             [

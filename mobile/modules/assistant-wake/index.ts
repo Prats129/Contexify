@@ -1,6 +1,21 @@
 import { requireOptionalNativeModule } from "expo";
 
+export interface WakePerformanceSnapshot {
+  elapsed_ms: number;
+  cpu_ms: number;
+  pss_kib: number;
+  native_heap_bytes: number;
+  charge_uah: number | null;
+  charging: boolean;
+  recording: boolean;
+  sample_cost_ms: number;
+}
+
 export interface AssistantWakeModule {
+  /** Public bundled legal text only; absent in older binaries. */
+  readNotice?(noticeId: string): Promise<string>;
+  /** Explicit local diagnostics only; no audio, identifiers or persistence. */
+  performanceSnapshot?(consent: boolean): Promise<WakePerformanceSnapshot>;
   available(): boolean;
   prepareModel(): Promise<string>;
   start(requestId: string): Promise<void>;

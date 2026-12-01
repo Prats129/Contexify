@@ -1,6 +1,18 @@
 # M8 step 1: security and supply-chain review
 
-Reviewed 2026-11-29 at `11681b9dd53c4768cde43390cadacfa8c420abb2`. **Review completed with open findings; release remains on hold.** No application code, dependencies, environment values, firewall rules or gate statuses changed. No APK build, live Gemini request, EAS credit, production connection or phone access was used.
+Initial review: 2026-11-29 at `11681b9dd53c4768cde43390cadacfa8c420abb2`. **Review completed with open findings; release remains on hold.** The original review made no application/dependency/environment/firewall changes and used no APK build, live Gemini request, EAS credit, production connection or phone access. Later changes and verification are recorded in the dated follow-ups below.
+
+## Current finding disposition - 2026-11-30
+
+Use the [remaining M8 work](m8-operations.md#remaining-m8-work) for current ordering. Original findings below describe their review baseline, not a request to repeat completed work.
+
+| Finding                      | Current disposition                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| M8-S1-01 dependencies | Patched backend/mobile findings retain their recorded verification. Chroma now has explicit embedded-only containment (no telemetry, implicit embedding function or reset), with focused regression and real embedded checks passing. Upstream advisories remain unpatched; independent deployment/risk acceptance remains open. |
+| M8-S1-02 native installation | The Android install policy, 29-input hash guard and actual Gradle verification are implemented and passed. Independent publisher/build attestation is not established by those checks; do not rebuild the compatibility probe.                                                                                                                                                                                                                                                               |
+| M8-S1-03 permissions         | Source policy, cached-project preparation and actual code-16 APK permission checks passed. Both limited attachment/avatar chooser checks are user-reported passed. Inspect a final production artifact when one is authorized; do not repeat the unchanged test-app picker batch.                                                                                                                                                                                                            |
+| M8-S1-04 source proof | The final code-17 internal test APK passed its pre/post-build proof; an independent rehash matches 257 current input files. The stale code-15 record and code-16 checkpoint remain historical. Final public artifact signing and approval remain separate. |
+| M8-S1-05 licenses | Existing Sherpa/ONNX and Android/JavaScript records are retained. The approved follow-up adds 41 runtime/font legal sections, a fourth pinned bundle and an offline reader; three used font families replace 19 exported families. Final package-specific notice/source-access/supplier-term review and independent distribution approval remain open. Apple stays deferred. |
 
 ## Scope and results
 
@@ -97,9 +109,7 @@ Current checks retain resumed/unlocked native execution, account/device binding,
 
 ## Next work and gates
 
-1. Remediate relevant backend dependencies first; then compatible Expo/Sherpa tooling and remaining advisory-specific exposure.
-2. Complete native provenance, license inventory and production-artifact permission review before distribution.
-3. Continue independent assessment and environment-specific restore/delete/revocation/incident drills. Quality/resource/platform evidence keeps its pending/deferred status.
+The initial remediation order is superseded by the disposition table above and the [single remaining-work checklist](m8-operations.md#remaining-m8-work). Existing regression/scan/build/phone evidence must be reused within its recorded scope. This document preserves the dated review results rather than adding another pending-task list.
 
 All A-F entries in `release-evidence.json` remain unchanged. No pilot, production wake, private Gemini scope, Apple acceptance or reviewer approval is inferred. No additional phone test is required for this read-only review.
 
@@ -322,3 +332,27 @@ The user subsequently confirmed that the attachment picker allowed file selectio
 Removed 27 disposable review files (about 14.5 MiB): downloaded source archives, one-off runners and Gradle tasks, temporary manifest fixtures, superseded intermediate reports and failed-attempt logs. Retained the copied legal/source evidence, successful verification records, APKs, reusable build/security tools and regression checks. Backend state, credentials, SDKs and dependency caches were not cleanup targets.
 
 Removed redundant cache listings, null parent fields and repeated scope/basis text from the inventories; the Android inventory shrank from 83,223 to 66,887 bytes. All 159 Android components, 43 JavaScript entries, ten native recipe components and their license/provenance evidence remain. The native-input guard and artifact preparation/inspection regression passed; current APK bytes and source proof are unchanged. No rebuild or repeated phone test is needed for this cleanup. Broader M8/public-release gates retain their existing status.
+
+## Combined M8 follow-up - 2026-11-30
+
+The user authorized handling M8-R1/R2/R3 together. [Combined results and outstanding verification](m8-operations.md#combined-local-verification---2026-11-30) record 127 passing backend tests, 14 platform checks, frontend type checking and a real isolated Edge preview smoke check. Four focused regression methods extend existing modules: pre-revocation backup quarantine, historical private-key loss/recovery, post-backup deletion reconciliation and a 32-request fake-provider burst. SQLite/loopback-Turso and existing iOS-backend variants retain their fixture scope; no hosted database, physical platform, live provider, independent assessment or release approval is inferred.
+
+The actual code-16 file-level inventory now covers 22 native libraries and 19 fonts. Twelve native files match cached AAR inputs directly or after NDK stripping; all 22 match the retained stripped build output, and every font matches its pinned vector-icons package file. Embedded font metadata is evidence of identity, not a substitute for complete font-specific copyright/license texts. Missing static-native/font distribution notices remain explicit; the completed Sherpa legal recovery is not repeated. Seven Play Services supplier declarations and Eigen/source-retention approval keep their existing boundaries.
+
+Both [Chroma code-injection](https://github.com/advisories/GHSA-f4j7-r4q5-qw2c) and [tenant-authorization](https://github.com/advisories/GHSA-2wm9-hf6c-p5cr) advisory records still list no patched version at this review. The fixed embedded client, application ownership checks and repository Docker entrypoint remain the proposed mitigation evidence, not a verified deployment or accepted-risk signature. No dependency replacement, version downgrade, broad suppression or new runtime flag was introduced.
+
+The recovery drill exposed a procedure detail: explicitly remove restored challenge/security-session rows rather than relying on foreign-key cascades across adapters. The corresponding runbook now records the tested transaction and the need for an independent post-backup deletion/revocation journal. Restored credentials/data without that reconciliation remain a hold. These changes add tests, inventory evidence and operational instructions; runtime application behavior and A-F evidence statuses are unchanged.
+
+## Approved containment and measurement follow-up - 2026-11-30
+
+See the [single operational follow-up](m8-operations.md#approved-local-performance-and-distribution-follow-up---2026-11-30) for the current consolidated scope and phone batch. The top disposition table and earlier APK records retain their dated verification scope.
+
+Chroma's actual embedded constructor now denies reset, disables optional telemetry and omits the implicit embedding function. Twenty-two selected vector/document regression tests pass; a disposable real Chroma probe verifies caller vectors and reset denial. No local-storage removal, remote Chroma server, model download, version downgrade or new command gate was introduced. This does not patch the upstream server advisories or grant risk acceptance.
+
+A real loopback TLS/reverse-proxy test of the application security, planning-grant and logout endpoints passes, including hostile forwarded-header overwrite. Nine actual Edge checks pass across secure/HttpOnly cookies, valid access, invalid CSRF, consent revocation and logout. All identities/state are synthetic, and no configured provider/database or public service is contacted. External deployment settings and operator approvals remain unverified.
+
+The additional pinned Android runtime/font bundle contains 41 supplier legal sections; the reader exposes all four bundles offline. Direct icon imports remove 16 unused font families, reducing the Metro-exported font bytes by 2,323,860 before APK compression. The original code-16 22-native/19-font mapping remains historical; a new source-bound artifact is required for the changed binary. Static source recipe correspondence and notice retention are not independent binary attestation or complete distribution authorization.
+
+The user explicitly authorized an opt-in local summary-only performance check, one local APK and a consolidated S25 batch, without USB access. The new tool reuses bounded foreground capture without recognition/planning/execution; baseline capture stays off. Consent withdrawal, close/background and account changes cancel and clear ephemeral results. No audio/transcript/report is stored or uploaded. CPU/PSS/heap/charge-counter summaries have explicit sampling and whole-phone battery limitations; short or zero charge changes cannot be counted as battery-life acceptance. The normal wake model, phrase, feed/settings and action approval stay unchanged.
+
+Final code-17 artifact inspection and current-source rehash passed, including exactly three fonts and all seven legal files exposed through four reader sections. The verified APK hash is `885f32a49128df5568cd1879350d4722f901de5cbf6fbd57b64d25e080941a95`. See the [verified delivery record](m8-operations.md#verified-delivery-internal-apk-17). The [S25 phone results](m8-operations.md#s25-phone-results---2026-11-30) now record screenshot-backed baseline/wake summaries and user-confirmed notice opening/background cleanup. This functional batch is user-reported passed; short, separate samples do not establish performance/battery-life targets or public-release approval.

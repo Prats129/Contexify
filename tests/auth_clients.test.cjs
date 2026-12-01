@@ -119,7 +119,7 @@ test("password strength presentation stays consistent across web and native", ()
         if (name === "react") return {};
         if (name === "react-native")
           return { StyleSheet: { create: (value) => value } };
-        if (name === "react-icons/lu" || name === "@expo/vector-icons")
+        if (name === "react-icons/lu" || name === "@expo/vector-icons/Feather")
           return {};
         throw new Error(`Unexpected password dependency: ${name}`);
       },

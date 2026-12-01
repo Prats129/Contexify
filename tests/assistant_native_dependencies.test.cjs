@@ -71,6 +71,7 @@ function fixture(t) {
     "ONNXRUNTIME-MIT.txt",
     "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
     "SHERPA-THIRD-PARTY-NOTICES.txt",
+    "ANDROID-RUNTIME-THIRD-PARTY-NOTICES.txt",
   ]) {
     const relative = `modules/assistant-wake/licenses/assistant-wake-notices/${name}`;
     const text = `License fixture for ${name}\n`;
@@ -102,7 +103,7 @@ test("verified native inputs pass without a network or installer dependency", (t
   const f = fixture(t);
   assert.deepEqual(f.check(), {
     verified_files: 3,
-    verified_notices: 3,
+    verified_notices: 4,
     sherpa_version: "2.0.1",
     onnx_runtime_version: "1.28.2",
   });

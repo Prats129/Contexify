@@ -66,6 +66,21 @@ try {
     $artifactInfo = $artifactJson | ConvertFrom-Json
     $sourceSnapshot = Join-Path $toolRoot ('build-source-' + [guid]::NewGuid().ToString('N') + '.json')
     if (!$NativeTestsOnly) {
+        # Metro copies current assets but does not remove fonts left by an older bundle.
+        # Clear only generated app-bundle outputs so Gradle regenerates an exact asset set.
+        $generatedRoot = [IO.Path]::GetFullPath((Join-Path $mobileRoot 'android\app\build\generated'))
+        foreach ($relativeOutput in @('res\react\debug', 'assets\react\debug')) {
+            $generatedOutput = [IO.Path]::GetFullPath((Join-Path $generatedRoot $relativeOutput))
+            if (!$generatedOutput.StartsWith($generatedRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Generated bundle output escaped the app build directory.'
+            }
+            for ($ancestor = $generatedOutput; $ancestor.StartsWith($projectRoot + '\', [StringComparison]::OrdinalIgnoreCase); $ancestor = Split-Path -Parent $ancestor) {
+                if ((Test-Path -LiteralPath $ancestor) -and ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw 'Refusing to clear a linked generated bundle directory.'
+                }
+            }
+            if (Test-Path -LiteralPath $generatedOutput) { Remove-Item -LiteralPath $generatedOutput -Recurse -Force }
+        }
         & $python -B scripts/assistant_artifact.py snapshot --output $sourceSnapshot
         if ($LASTEXITCODE -ne 0) { throw 'Cannot snapshot native build inputs.' }
     }

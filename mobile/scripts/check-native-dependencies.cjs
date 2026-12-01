@@ -217,6 +217,7 @@ function verifyNativeDependencies({
     "ONNXRUNTIME-MIT.txt",
     "ONNXRUNTIME-THIRD-PARTY-NOTICES.txt",
     "SHERPA-THIRD-PARTY-NOTICES.txt",
+    "ANDROID-RUNTIME-THIRD-PARTY-NOTICES.txt",
   ]) {
     if (
       !noticePaths.has(

@@ -6,7 +6,7 @@
   "scope_limits": [
     "Component resolution is not proof that every component has bytes in the final APK.",
     "POM license metadata is not distribution approval or a complete transitive native-source inventory.",
-    "Apple inventory remains deferred; final APK-specific inventory remains required."
+    "Apple inventory remains deferred; production-artifact inventory and statically linked native-source review remain required."
   ],
   "summary": {
     "pom_licenses": 139,
@@ -2287,5 +2287,712 @@
     "apk_sha256": "8c75806bb9a684114e9c6214bcee1afadb36fcbf2762d01a3236c060bbecec4c",
     "version_code": 16,
     "scope": "bundle source-map evidence, not a transitive native or font license inventory"
+  },
+  "packaged_assets": {
+    "review_date": "2026-11-30",
+    "artifact_sha256": "8c75806bb9a684114e9c6214bcee1afadb36fcbf2762d01a3236c060bbecec4c",
+    "variant": "code-16 internal debug Android APK; arm64-v8a only",
+    "native_directory": "lib/arm64-v8a",
+    "native": [
+      {
+        "name": "libappmodules.so",
+        "sha256": "5d9c3426d3f3605c40614017b89bcf247efd3593bbfd578026dec47ed45dbc83",
+        "origin": "Contexify application and React Native generated bindings",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libc++_shared.so",
+        "sha256": "3e852764502d06e0cf1080d532ae7c608b7649d946a3a9d7e84e3d4b7d683214",
+        "origin": "com.facebook.react:react-android:0.88.0",
+        "artifact": "react-android-0.88.0-debug.aar",
+        "source_sha256": "3e852764502d06e0cf1080d532ae7c608b7649d946a3a9d7e84e3d4b7d683214",
+        "match": "exact"
+      },
+      {
+        "name": "libexpo-modules-core.so",
+        "sha256": "d6193ae11a5105a04c50cd11b562962f89bfcb210c401c2228425d61c69816d5",
+        "origin": "expo-modules-core",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libexpo-modules-jsi.so",
+        "sha256": "d68ba9472b894ea5598c29b4a883db11bec43ad1772d9e0b8fc1b07a97d0d6e6",
+        "origin": "expo-modules-core",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libexpo-modules-v2.so",
+        "sha256": "781b4abf3df26c464aa9dee9133be54add7e6213f46c80c312e4a12d2114313b",
+        "origin": "expo-modules-core",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libexpo-updates.so",
+        "sha256": "ab62764da8faaec3f04bdba9c10f515e1f0720ca44680c4a2e7a777cd7e46ecf",
+        "origin": "expo-updates",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libfbjni.so",
+        "sha256": "a9e35ba55d3f956920281f519385f8a72475ee24819799cb08375fdd4cce2b22",
+        "origin": "com.facebook.react:react-android:0.88.0",
+        "artifact": "react-android-0.88.0-debug.aar",
+        "source_sha256": "a9e35ba55d3f956920281f519385f8a72475ee24819799cb08375fdd4cce2b22",
+        "match": "exact"
+      },
+      {
+        "name": "libgifimage.so",
+        "sha256": "cfbb51d1fe58ba985ad1f06d4ac0afa70e5323d25517642881f4833d7020e44f",
+        "origin": "com.facebook.fresco:animated-gif:3.7.0",
+        "artifact": "animated-gif-3.7.0.aar",
+        "source_sha256": "cfbb51d1fe58ba985ad1f06d4ac0afa70e5323d25517642881f4833d7020e44f",
+        "match": "exact"
+      },
+      {
+        "name": "libhermestooling.so",
+        "sha256": "a095ca75cfaf3013b8c0fdac938eddb8bc3951563433712cdce4bd8b1caede2c",
+        "origin": "com.facebook.react:react-android:0.88.0",
+        "artifact": "react-android-0.88.0-debug.aar",
+        "source_sha256": "a095ca75cfaf3013b8c0fdac938eddb8bc3951563433712cdce4bd8b1caede2c",
+        "match": "exact"
+      },
+      {
+        "name": "libhermesvm.so",
+        "sha256": "4e172e4ba39c46d2ceb49f94c0cb134fc9460eea6ea9c15efc763b38bfd796c7",
+        "origin": "com.facebook.hermes:hermes-android:260318099.0.4",
+        "artifact": "hermes-android-260318099.0.4-debug.aar",
+        "source_sha256": "4e172e4ba39c46d2ceb49f94c0cb134fc9460eea6ea9c15efc763b38bfd796c7",
+        "match": "exact"
+      },
+      {
+        "name": "libimagepipeline.so",
+        "sha256": "1b377992e4256fa9398ec057722f84a359c7d588e570c8a41f51d930c19ece7d",
+        "origin": "com.facebook.fresco:imagepipeline-native:3.7.0",
+        "artifact": "imagepipeline-native-3.7.0.aar",
+        "source_sha256": "1b377992e4256fa9398ec057722f84a359c7d588e570c8a41f51d930c19ece7d",
+        "match": "exact"
+      },
+      {
+        "name": "libjsi.so",
+        "sha256": "4cff42e33182418a50c05350e248384344a69b010b5a74114f0a7781ea8c2f79",
+        "origin": "com.facebook.react:react-android:0.88.0",
+        "artifact": "react-android-0.88.0-debug.aar",
+        "source_sha256": "4cff42e33182418a50c05350e248384344a69b010b5a74114f0a7781ea8c2f79",
+        "match": "exact"
+      },
+      {
+        "name": "libnative-filters.so",
+        "sha256": "bb82aec5ab2a8ac4e1968f41c6477824f1f3fff90c0eeb2c90cdeb1923d69833",
+        "origin": "com.facebook.fresco:nativeimagefilters:3.7.0",
+        "artifact": "nativeimagefilters-3.7.0.aar",
+        "source_sha256": "bb82aec5ab2a8ac4e1968f41c6477824f1f3fff90c0eeb2c90cdeb1923d69833",
+        "match": "exact"
+      },
+      {
+        "name": "libnative-imagetranscoder.so",
+        "sha256": "2aed28298a25afd52ac670cf9682398c6c7ba42a57195c01efd565e7ddfe17ca",
+        "origin": "com.facebook.fresco:nativeimagetranscoder:3.7.0",
+        "artifact": "nativeimagetranscoder-3.7.0.aar",
+        "source_sha256": "2aed28298a25afd52ac670cf9682398c6c7ba42a57195c01efd565e7ddfe17ca",
+        "match": "exact"
+      },
+      {
+        "name": "libonnx-inference-jni.so",
+        "sha256": "a3906f1c0ffef1257302701bd633b120cdb5583d751fe987a71e62500789c51b",
+        "origin": "@siteed/sherpa-onnx.rn",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libonnxruntime.so",
+        "sha256": "7a2fb92eb67037837c3f0e428bd732fd0d05ced0546d9e740090c07573d8249a",
+        "origin": "@siteed/sherpa-onnx.rn",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libreact_codegen_safeareacontext.so",
+        "sha256": "d4ba5bd7184c343c78169b970342b3b6e190ff1d3bb5de5d109efbdfbe81d521",
+        "origin": "react-native-safe-area-context",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libreactnative.so",
+        "sha256": "1473aaa2720ac903a0a63be849fffe407534498d7ee85ce2640a0e15f7072c68",
+        "origin": "com.facebook.react:react-android:0.88.0",
+        "artifact": "react-android-0.88.0-debug.aar",
+        "source_sha256": "1473aaa2720ac903a0a63be849fffe407534498d7ee85ce2640a0e15f7072c68",
+        "match": "exact"
+      },
+      {
+        "name": "libsherpa-onnx-dummy.so",
+        "sha256": "79a9860e2d9affd1ca8edb0262915942f642bfd0c489c09bfb36fcacf6f189f8",
+        "origin": "assistant-wake local CMake target",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libsherpa-onnx-jni.so",
+        "sha256": "a00bbe84d64a569e986cbb182f887957f54c283e72eb6536e24cc41916f44988",
+        "origin": "@siteed/sherpa-onnx.rn",
+        "match": "exact_stripped_local_build_output"
+      },
+      {
+        "name": "libstatic-webp.so",
+        "sha256": "bfce3139342fad716d25623b559d9901fc795d6b7622ebe21a417b4c84e3a92a",
+        "origin": "com.facebook.fresco:webpsupport:3.7.0",
+        "artifact": "webpsupport-3.7.0.aar",
+        "source_sha256": "bfce3139342fad716d25623b559d9901fc795d6b7622ebe21a417b4c84e3a92a",
+        "match": "exact"
+      },
+      {
+        "name": "libzstd-kmp.so",
+        "sha256": "10ec47f13bee884450b0911066019ba7aa6b4164a4c1f8c33c9d30dd3fd8868a",
+        "origin": "com.squareup.zstd:zstd-kmp-android:0.4.0",
+        "artifact": "zstd-kmp-release.aar",
+        "source_sha256": "10ec47f13bee884450b0911066019ba7aa6b4164a4c1f8c33c9d30dd3fd8868a",
+        "match": "exact"
+      }
+    ],
+    "font_source": "@expo/vector-icons 15.1.1 / build/vendor/react-native-vector-icons/Fonts",
+    "font_apk_path_pattern": "res/raw/node_modules_expo_vectoricons_build_vendor_reactnativevectoricons_fonts_<lowercase filename>",
+    "fonts": [
+      {
+        "file": "AntDesign.ttf",
+        "sha256": "08a9d5b513cf947e22ede81e9a843bd8d7763a63444cd21484bfde7662cc6543",
+        "family": ["AntDesign"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000"]
+      },
+      {
+        "file": "Entypo.ttf",
+        "sha256": "16f92298587bab2b469bc13c0dfc6d5d171bca10bad0c9053ad16bc023bf717d",
+        "family": ["Entypo"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000 "]
+      },
+      {
+        "file": "EvilIcons.ttf",
+        "sha256": "a5caeb4d395c5e32f1d5a30acb382aebc664f1badfd149319907f2215e4e3e26",
+        "family": ["EvilIcons"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000 "]
+      },
+      {
+        "file": "Feather.ttf",
+        "sha256": "02b88ead91ade5710d7ca18edb43a6965a71d93732c06f290cc07a6dd249e987",
+        "family": ["Feather"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000"]
+      },
+      {
+        "file": "FontAwesome.ttf",
+        "sha256": "aa58f33f239a0fb02f5c7a6c45c043d7a9ac9a093335806694ecd6d4edc0d6a8",
+        "family": ["FontAwesome"],
+        "embedded_license": [],
+        "embedded_license_url": ["http://fontawesome.io/license/"],
+        "embedded_version": ["Version 4.7.0 2016"],
+        "embedded_copyright": [
+          "Copyright Dave Gandy 2016. All rights reserved."
+        ]
+      },
+      {
+        "file": "FontAwesome5_Brands.ttf",
+        "sha256": "06f4d00923ea24697df5df0b92984175991d8bd25776a02d531bb401e393ec42",
+        "family": ["Font Awesome 5 Brands Regular"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["331.523 (Font Awesome version: 5.15.3)"],
+        "embedded_copyright": ["Copyright (c) Font Awesome"]
+      },
+      {
+        "file": "FontAwesome5_Regular.ttf",
+        "sha256": "c651b8a67d3193206f622c3c3b0fbca4a2f2727108c4212b52c1e2a2e84c9b31",
+        "family": ["Font Awesome 5 Free Regular"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["331.523 (Font Awesome version: 5.15.3)"],
+        "embedded_copyright": ["Copyright (c) Font Awesome"]
+      },
+      {
+        "file": "FontAwesome5_Solid.ttf",
+        "sha256": "3d06af1f31cd83ace7a265a014b8fb5dee15770ecac8f7a55555190e627e03c2",
+        "family": ["Font Awesome 5 Free Solid"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["331.523 (Font Awesome version: 5.15.3)"],
+        "embedded_copyright": ["Copyright (c) Font Awesome"]
+      },
+      {
+        "file": "FontAwesome6_Brands.ttf",
+        "sha256": "bc844b5b02d3f3adabb514de4e0c0208252d3123413bd03f6287fa446acee859",
+        "family": ["Font Awesome 6 Brands Regular"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": [
+          "Version 774.00390625 (Font Awesome version: 6.6.0)"
+        ],
+        "embedded_copyright": ["Copyright (c) Font Awesome"]
+      },
+      {
+        "file": "FontAwesome6_Regular.ttf",
+        "sha256": "64f9fb623681f112261e9a2f97826782439f3925dea8f44a57d1e4db95ba6cfd",
+        "family": ["Font Awesome 6 Free Regular"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": [
+          "Version 774.00390625 (Font Awesome version: 6.6.0)"
+        ],
+        "embedded_copyright": ["Copyright (c) Font Awesome"]
+      },
+      {
+        "file": "FontAwesome6_Solid.ttf",
+        "sha256": "31f099c13f6e4ba05f1b471bf170cb5493249474222917372de3ca5cf29e6a1a",
+        "family": ["Font Awesome 6 Free Solid"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": [
+          "Version 774.00390625 (Font Awesome version: 6.6.0)"
+        ],
+        "embedded_copyright": ["Copyright (c) Font Awesome"]
+      },
+      {
+        "file": "Fontisto.ttf",
+        "sha256": "94dab9f1d5b13ea0769d124a2da0d02433f3b99d6dea5a07c0446a77158100c0",
+        "family": ["fontisto"],
+        "embedded_license": ["MIT"],
+        "embedded_license_url": [
+          "https://opensource.org/licenses/mit-license.html"
+        ],
+        "embedded_version": ["Version 3.4"],
+        "embedded_copyright": ["@kenangundogan"]
+      },
+      {
+        "file": "Foundation.ttf",
+        "sha256": "7e1dd03dd4ce90b658052554cd7459df16716717389a552fa4c6d56a5f8933e6",
+        "family": ["fontcustom"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000 "],
+        "embedded_copyright": [
+          "Created by Jordan Humphreys with FontForge 2.0 (http://fontforge.sf.net)"
+        ]
+      },
+      {
+        "file": "Ionicons.ttf",
+        "sha256": "fa2ab7d2557819b2bfe5009e46844efa7170cf177be7735d43aa2ac1295f1d54",
+        "family": ["Ionicons"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000"]
+      },
+      {
+        "file": "MaterialCommunityIcons.ttf",
+        "sha256": "61e8aba5a4e981fe22cf7c8e8bcdbea00476e75c62c37f01bf7ee33361d68428",
+        "family": ["Material Design Icons"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 1.0"]
+      },
+      {
+        "file": "MaterialIcons.ttf",
+        "sha256": "ef149f08bdd2ff09a4e2c8573476b7b0f3fbb15b623954ade59899e7175bedda",
+        "family": ["Material Icons"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 1.017"],
+        "embedded_copyright": [
+          "Copyright 2018 Google, Inc. All Rights Reserved."
+        ]
+      },
+      {
+        "file": "Octicons.ttf",
+        "sha256": "9bc4d9f5e994e774bdc3ef9a9a87da749af5f50b861473ef7d1cc3d6f8229267",
+        "family": ["Octicons"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000"]
+      },
+      {
+        "file": "SimpleLineIcons.ttf",
+        "sha256": "3f501ddb05c70829bbb51cfe9ca9fff57f39e060457c257b3ccf25df767f0870",
+        "family": ["simple-line-icons"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 1.0"]
+      },
+      {
+        "file": "Zocial.ttf",
+        "sha256": "dd8ee403bbcbf5e58b77dca4ac03ebafa13a284a3d87d8ea9ca490435a86fa48",
+        "family": ["zocial"],
+        "embedded_license": [],
+        "embedded_license_url": [],
+        "embedded_version": ["Version 001.000 "],
+        "embedded_copyright": ["Copyright (c) 2015, zimbatm"]
+      }
+    ],
+    "limits": [
+      "All 22 native files match the retained stripped local build output; 12 also match cached AAR inputs exactly or after NDK 27.1 strip-unneeded.",
+      "All 19 font files match the installed pinned package byte-for-byte. Embedded family/license strings identify evidence; they do not replace copyright and complete license texts.",
+      "AAR/local-output mapping is not independent publisher attestation or a complete inventory of statically linked native dependencies such as React Native/Hermes third-party code.",
+      "The vector-icons wrapper MIT license alone does not establish the rights/notices for every font. Version-specific font notices and final distribution assembly remain unresolved.",
+      "Seven Google Play Services components declare Android SDK supplier terms; retaining their original declarations does not constitute distribution approval."
+    ]
+  },
+  "runtime_notice_bundle": {
+    "review_date": "2026-11-30",
+    "path": "mobile/modules/assistant-wake/licenses/assistant-wake-notices/ANDROID-RUNTIME-THIRD-PARTY-NOTICES.txt",
+    "sha256_lf": "cc84f480c164c0b9136cc044c269ae425e5be7c49940aedbd8a5e58c510e4ffa",
+    "bytes": 204761,
+    "sources": [
+      {
+        "component": "Feather 4.29.2 font",
+        "source": "https://raw.githubusercontent.com/feathericons/feather/v4.29.2/LICENSE",
+        "input_sha256": "308028e93fcf84972523cdf6e616f73168546b4953895f516d01287f16fe7bee",
+        "included_text_sha256_lf": "308028e93fcf84972523cdf6e616f73168546b4953895f516d01287f16fe7bee",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Ionicons 8.0.9 font",
+        "source": "https://raw.githubusercontent.com/ionic-team/ionicons/v8.0.9/LICENSE",
+        "input_sha256": "c89dabc60b2e4e1a04b33bd7010b5a56bb4725ffe8c00d793a5ae009fbbfebd8",
+        "included_text_sha256_lf": "c89dabc60b2e4e1a04b33bd7010b5a56bb4725ffe8c00d793a5ae009fbbfebd8",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Material Design Icons 7.4.47 font",
+        "source": "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/LICENSE",
+        "input_sha256": "3bae6305bcaa6d10219b999f65c342034c2d40b1c0e8567fa08605e73ccba829",
+        "included_text_sha256_lf": "3bae6305bcaa6d10219b999f65c342034c2d40b1c0e8567fa08605e73ccba829",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-boost",
+        "source": "https://raw.githubusercontent.com/boostorg/boost/boost-1.83.0/LICENSE_1_0.txt",
+        "input_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+        "included_text_sha256_lf": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-double-conversion",
+        "source": "https://raw.githubusercontent.com/google/double-conversion/v1.1.6/LICENSE",
+        "input_sha256": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+        "included_text_sha256_lf": "4af93c12062c58058378de2397dc1c92bbff9ddfb1d583a01c84127557ce97ca",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-fast-float-mit",
+        "source": "https://raw.githubusercontent.com/fastfloat/fast_float/v8.0.0/LICENSE-MIT",
+        "input_sha256": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6",
+        "included_text_sha256_lf": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-fast-float-apache",
+        "source": "https://raw.githubusercontent.com/fastfloat/fast_float/v8.0.0/LICENSE-APACHE",
+        "input_sha256": "097a889aa954d04e088b790b10a4014d6189561d0a6013935a73ce3d4ddaaf06",
+        "included_text_sha256_lf": "097a889aa954d04e088b790b10a4014d6189561d0a6013935a73ce3d4ddaaf06",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-fmt",
+        "source": "https://raw.githubusercontent.com/fmtlib/fmt/12.1.0/LICENSE",
+        "input_sha256": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8",
+        "included_text_sha256_lf": "07580f2a3b35709ce703d523f447b242f6dfec7582a8c0df102c7fa2849375f8",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-folly",
+        "source": "https://raw.githubusercontent.com/facebook/folly/v2024.11.18.00/LICENSE",
+        "input_sha256": "2206c00af7013581ae0d7c8c8a0089f02fab621913daac019b32336bd4d1e1db",
+        "included_text_sha256_lf": "2206c00af7013581ae0d7c8c8a0089f02fab621913daac019b32336bd4d1e1db",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-glog",
+        "source": "https://raw.githubusercontent.com/google/glog/v0.3.5/COPYING",
+        "input_sha256": "0fc497129c5c69ff6f22da6933c7e4aaef082fde8437fd57680c2780100772a4",
+        "included_text_sha256_lf": "0fc497129c5c69ff6f22da6933c7e4aaef082fde8437fd57680c2780100772a4",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-hermes",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/LICENSE",
+        "input_sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "included_text_sha256_lf": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "fbjni-license",
+        "source": "https://raw.githubusercontent.com/facebookincubator/fbjni/v0.7.0/LICENSE",
+        "input_sha256": "f62d190c08e2b300b45780f0b3cabcacc78d0e373f7a0de79d31f82b084d35ea",
+        "included_text_sha256_lf": "f62d190c08e2b300b45780f0b3cabcacc78d0e373f7a0de79d31f82b084d35ea",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "react-native-license",
+        "source": "https://raw.githubusercontent.com/facebook/react-native/v0.88.0/LICENSE",
+        "input_sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "included_text_sha256_lf": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-fresco",
+        "source": "https://raw.githubusercontent.com/facebook/fresco/v3.7.0/LICENSE",
+        "input_sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "included_text_sha256_lf": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-jpeg-license",
+        "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/2.1.5.1/LICENSE.md",
+        "input_sha256": "60c756742db3ad1913304e8b13f0e86e22e51adb50cc0b3333c163f7e45ceec1",
+        "included_text_sha256_lf": "60c756742db3ad1913304e8b13f0e86e22e51adb50cc0b3333c163f7e45ceec1",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-jpeg-ijg",
+        "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/2.1.5.1/README.ijg",
+        "input_sha256": "4b7b9f8c03bb8d60270dfd12684e70ab21e4abfd27e73905cd1a7c4cae6f5cdb",
+        "included_text_sha256_lf": "4b7b9f8c03bb8d60270dfd12684e70ab21e4abfd27e73905cd1a7c4cae6f5cdb",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-jpeg-simd",
+        "source": "https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/2.1.5.1/simd/arm/aarch64/jsimd_neon.S",
+        "input_sha256": "e64933c16db2f6064d39b4715b1ac5f9ee8f8a4714ea30d62bc0352e5e43b179",
+        "included_text_sha256_lf": "e64933c16db2f6064d39b4715b1ac5f9ee8f8a4714ea30d62bc0352e5e43b179",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-libpng",
+        "source": "https://raw.githubusercontent.com/pnggroup/libpng/v1.6.37/LICENSE",
+        "input_sha256": "bf5e22b9dce8464064ae17a48ea1133c3369ac9e1d80ef9e320e5219aa14ea9b",
+        "included_text_sha256_lf": "bf5e22b9dce8464064ae17a48ea1133c3369ac9e1d80ef9e320e5219aa14ea9b",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-libwebp",
+        "source": "https://raw.githubusercontent.com/webmproject/libwebp/v1.3.2/COPYING",
+        "input_sha256": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+        "included_text_sha256_lf": "5aec868f669e384a22372a4e8a1a6cd7d44c64cd451f960ca69cc170d1e13acf",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "native-libwebp-patents",
+        "source": "https://raw.githubusercontent.com/webmproject/libwebp/v1.3.2/PATENTS",
+        "input_sha256": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+        "included_text_sha256_lf": "cc3273e0694ea5896145e0677699b53471b03ea43021ddc50e7923fbb9f5023c",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/asmjit/asmjit/LICENSE.md",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/asmjit/asmjit/LICENSE.md",
+        "input_sha256": "c8d30b463d35bd5a14b868bae5d8345a1a77cbc6b4a94669f437c619f2ebef61",
+        "included_text_sha256_lf": "c8d30b463d35bd5a14b868bae5d8345a1a77cbc6b4a94669f437c619f2ebef61",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/asmjit/asmjit/db/LICENSE.md",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/asmjit/asmjit/db/LICENSE.md",
+        "input_sha256": "1f71050137644be1bc1f932e8f943ae21c5b68948c738bb9d15ff528823aed5a",
+        "included_text_sha256_lf": "1f71050137644be1bc1f932e8f943ae21c5b68948c738bb9d15ff528823aed5a",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/boost/boost_1_86_0/LICENSE_1_0.txt",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/boost/boost_1_86_0/LICENSE_1_0.txt",
+        "input_sha256": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+        "included_text_sha256_lf": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/esprima/LICENSE.BSD",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/esprima/LICENSE.BSD",
+        "input_sha256": "94bcb9959136723aa4fb36e1a6c4d5c662a2369978cfae344dabfb83ae619e79",
+        "included_text_sha256_lf": "94bcb9959136723aa4fb36e1a6c4d5c662a2369978cfae344dabfb83ae619e79",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/icu_decls/license.html",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/icu_decls/license.html",
+        "input_sha256": "0f6b1df0f0deedbe33e0a371314e9c32249a0a539c5c2be9609211d6dbe0dc10",
+        "included_text_sha256_lf": "0f6b1df0f0deedbe33e0a371314e9c32249a0a539c5c2be9609211d6dbe0dc10",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/llvh/LICENSE.txt",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/llvh/LICENSE.txt",
+        "input_sha256": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+        "included_text_sha256_lf": "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/llvh/include/llvh/Support/LICENSE.TXT",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/llvh/include/llvh/Support/LICENSE.TXT",
+        "input_sha256": "a012d664e4e01df52a65b2eeafdfb8aeb856fec0e6c372265d01b0109c3f5e2a",
+        "included_text_sha256_lf": "a012d664e4e01df52a65b2eeafdfb8aeb856fec0e6c372265d01b0109c3f5e2a",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/zip/UNLICENSE",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/zip/UNLICENSE",
+        "input_sha256": "6a872e74952f8f332fc8eec087bf08ada61c4ef5cab5266de3a6dfb3e0ee309e",
+        "included_text_sha256_lf": "6a872e74952f8f332fc8eec087bf08ada61c4ef5cab5266de3a6dfb3e0ee309e",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/dragonbox/dragonbox/dragonbox.h",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/dragonbox/dragonbox/dragonbox.h",
+        "input_sha256": "99980f60cf113d69694bbfe5b958692c22ca3517d3ebef14e7fb97c0602d3b15",
+        "included_text_sha256_lf": "2334574691beda9b7ffb00c875ca6206052081f30fa6dea268134873fb1c096e",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/dtoa/dtoa.c",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/dtoa/dtoa.c",
+        "input_sha256": "1139e90061d63bfe7f499f68f487da6acc7e156e1df8fd8dafc6a239edbd9e83",
+        "included_text_sha256_lf": "d04360743ae3338bb08ab2106b51e24309e3ca4b1c6b1186139531ade351b7e3",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes external/fast_float/fast_float/fast_float.h",
+        "source": "https://raw.githubusercontent.com/facebook/hermes/hermes-v260318099.0.4/external/fast_float/fast_float/fast_float.h",
+        "input_sha256": "bfa4f3e3ee72e10d833533ffffdbcff19e9f49e89ae98d95c9b03e1610253169",
+        "included_text_sha256_lf": "56c90b7114414b40d0ee2d64ccb2dfd96dbc833cda223f1c5c1b784787fb2a25",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Hermes LLVM libc++ runtime source license",
+        "source": "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-18.1.8/libcxx/LICENSE.TXT",
+        "input_sha256": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+        "included_text_sha256_lf": "539dd7aed86e8a4f12cbdd0e6c50c189c7d74847e4fecc64ce2c6ee3a01da38b",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "giflib 5.2.1 COPYING",
+        "source": "https://deb.debian.org/debian/pool/main/g/giflib/giflib_5.2.1.orig.tar.gz",
+        "input_sha256": "0c9b7990ecdca88b676db232c226548ac408b279f550d424d996f0d83591dd8e",
+        "included_text_sha256_lf": "0c9b7990ecdca88b676db232c226548ac408b279f550d424d996f0d83591dd8e",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Zstd Kotlin Multiplatform 0.4.0",
+        "source": "https://raw.githubusercontent.com/square/zstd-kmp/parent-0.4.0/LICENSE",
+        "input_sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "included_text_sha256_lf": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "Zstd pinned submodule 1dbc2e09084e843f6c0dcc2d0791610015c50979 (BSD option)",
+        "source": "https://raw.githubusercontent.com/facebook/zstd/1dbc2e09084e843f6c0dcc2d0791610015c50979/LICENSE",
+        "input_sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+        "included_text_sha256_lf": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+        "scope": "versioned supplier notice; not independent binary attestation"
+      },
+      {
+        "component": "expo 58.0.19",
+        "source": "mobile/node_modules/expo/LICENSE",
+        "input_sha256": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
+        "included_text_sha256_lf": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
+        "scope": "installed pinned npm supplier license"
+      },
+      {
+        "component": "expo-modules-core 58.0.26",
+        "source": "mobile/node_modules/expo-modules-core/LICENSE",
+        "input_sha256": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
+        "included_text_sha256_lf": "fb3ca4a837f5779e83cef89b78253a8949cfb9429c340309f62d0465ec6610b4",
+        "scope": "installed pinned npm supplier license"
+      },
+      {
+        "component": "react-native-safe-area-context 5.10.1",
+        "source": "mobile/node_modules/react-native-safe-area-context/LICENSE",
+        "input_sha256": "f5c7a4d527258e11fdfe3d84eb73cd14fe6d64224ef051e59f6ee21fe378800c",
+        "included_text_sha256_lf": "f5c7a4d527258e11fdfe3d84eb73cd14fe6d64224ef051e59f6ee21fe378800c",
+        "scope": "installed pinned npm supplier license"
+      },
+      {
+        "component": "@expo/vector-icons 15.1.1",
+        "source": "mobile/node_modules/@expo/vector-icons/LICENSE",
+        "input_sha256": "a5416f6b586be51823285bc9a389bfd756eef80cfb7616ea90aaa11bae6189e1",
+        "included_text_sha256_lf": "a5416f6b586be51823285bc9a389bfd756eef80cfb7616ea90aaa11bae6189e1",
+        "scope": "installed pinned npm supplier license"
+      },
+      {
+        "component": "Vendored react-native-vector-icons wrapper",
+        "source": "mobile/node_modules/@expo/vector-icons/build/vendor/react-native-vector-icons/LICENSE",
+        "input_sha256": "000a66d1bc9e206b5963ba9370cd03350a4b26e205b5880e8e0f882a51951178",
+        "included_text_sha256_lf": "000a66d1bc9e206b5963ba9370cd03350a4b26e205b5880e8e0f882a51951178",
+        "scope": "wrapper code only; font-specific texts are listed separately"
+      },
+      {
+        "component": "Android NDK 27.1.12297006 libc++ and libc++abi supplier sections",
+        "source": "Android NDK 27.1.12297006 / NOTICE.toolchain",
+        "input_sha256": "cbe3237be53c0a819f8df6aac5358fdee848eee3b6571b4e2ca20767ebd7465e",
+        "included_text_sha256_lf": "12ecfd2fa631dfff433827a9f77b5ecae70673e1f5a892c63aa952930b094f03",
+        "scope": "complete supplier LLVM sections containing libc++ and libc++abi legacy notices; not a per-symbol linker attestation"
+      }
+    ],
+    "retained_fonts": [
+      {
+        "file": "Feather.ttf",
+        "url": "https://raw.githubusercontent.com/expo/vector-icons/v15.1.1/src/vendor/react-native-vector-icons/Fonts/Feather.ttf",
+        "sha256": "02b88ead91ade5710d7ca18edb43a6965a71d93732c06f290cc07a6dd249e987",
+        "matches_packaged_font": true
+      },
+      {
+        "file": "Ionicons.ttf",
+        "url": "https://raw.githubusercontent.com/expo/vector-icons/v15.1.1/src/vendor/react-native-vector-icons/Fonts/Ionicons.ttf",
+        "sha256": "fa2ab7d2557819b2bfe5009e46844efa7170cf177be7735d43aa2ac1295f1d54",
+        "matches_packaged_font": true
+      },
+      {
+        "file": "MaterialCommunityIcons.ttf",
+        "url": "https://raw.githubusercontent.com/expo/vector-icons/v15.1.1/src/vendor/react-native-vector-icons/Fonts/MaterialCommunityIcons.ttf",
+        "sha256": "61e8aba5a4e981fe22cf7c8e8bcdbea00476e75c62c37f01bf7ee33361d68428",
+        "matches_packaged_font": true
+      }
+    ],
+    "limits": [
+      "Existing packaged_assets records the historical code-16 APK, including its 19 fonts. New binary inspection must establish the optimized three-font package.",
+      "Source recipes and supplier notices do not prove all statically linked code or fulfill source-retention, supplier-term or independent distribution approvals.",
+      "The reader bundles these runtime/font notices alongside the existing Sherpa and ONNX notices. It does not assert every resolved Android/JavaScript package notice is complete.",
+      "Expo modules/updater use the pinned installed Expo MIT source declaration; no unverified git revision is claimed."
+    ]
+  },
+  "follow_up_artifact": {
+    "package": "ai.contexify.app.assistantvolumetest",
+    "version": "1.4.3-assistant-test17",
+    "version_code": 17,
+    "sha256": "885f32a49128df5568cd1879350d4722f901de5cbf6fbd57b64d25e080941a95",
+    "apk_bytes": 96934894,
+    "source_proof": {
+      "schema_version": 1,
+      "source_sha256": "741df15e7eece6d6b2d61edabc97efda6549cbf7d168c245901aa451a0547276",
+      "source_files": 257
+    },
+    "previous_test_signer_matches": true,
+    "fonts": [
+      {
+        "path": "res/raw/node_modules_expo_vectoricons_build_vendor_reactnativevectoricons_fonts_feather.ttf",
+        "sha256": "02b88ead91ade5710d7ca18edb43a6965a71d93732c06f290cc07a6dd249e987",
+        "bytes": 55596
+      },
+      {
+        "path": "res/raw/node_modules_expo_vectoricons_build_vendor_reactnativevectoricons_fonts_ionicons.ttf",
+        "sha256": "fa2ab7d2557819b2bfe5009e46844efa7170cf177be7735d43aa2ac1295f1d54",
+        "bytes": 389724
+      },
+      {
+        "path": "res/raw/node_modules_expo_vectoricons_build_vendor_reactnativevectoricons_fonts_materialcommunityicons.ttf",
+        "sha256": "61e8aba5a4e981fe22cf7c8e8bcdbea00476e75c62c37f01bf7ee33361d68428",
+        "bytes": 1307660
+      }
+    ],
+    "packaged_notice_files": 7,
+    "pinned_notice_bundles": 4,
+    "phone_acceptance": "user-reported reader, summary collection and background cleanup passed on 2026-11-30; see m8-operations.md S25 phone results; resource targets and distribution approvals remain open",
+    "scope": "internal debug/test-CA artifact; no public-distribution approval"
   }
 }
