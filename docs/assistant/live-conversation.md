@@ -111,6 +111,47 @@ the assistant's origin allowlist. Browser microphone permission and a Start gest
 are required. The worklet is bundled by Vite; no RN audio/WASM package is loaded
 in the browser. HTTP/WS proxies must preserve the reviewed origin boundary.
 
+### Existing PC test site
+
+The isolated launcher can serve a dedicated Web build from
+`backend/.pytest_cache/assistant-local-android/web-client` with `--web-client`.
+Build it with `VITE_API_BASE_URL=https://192.168.137.1`,
+`VITE_ASSISTANT_VOICE_ENABLED=true` and an empty `VITE_GOOGLE_CLIENT_ID`, using
+Vite's `--outDir` for that directory; do not replace the production `frontend/dist`.
+The output is ignored build data, not a new production deployment. Start with:
+
+```powershell
+backend/venv/Scripts/python.exe -B scripts/assistant_local_backend.py --lan-host 192.168.137.1 --live-conversation --confirm-free-tier --web-client
+```
+
+Keep the PC hotspot active, then open `https://192.168.137.1/` in the PC browser.
+Use only the synthetic test account. Optional planner/account-storage switches
+retain their existing meaning. API routes precede the static mount, unknown APIs
+stay 404 and files outside the dedicated Web directory are not served.
+
+The browser must trust the existing test certificate before using microphone/WSS.
+The prepared public `backend-192-168-137-1/ca.cer` is the DER encoding of the same
+existing test `ca.pem`. **Installing it in the Windows current-user Root store
+requires explicit user approval.** Do not bypass certificate verification or
+silently modify machine/user trust. Only import that reviewed public certificate;
+no private key is needed. Remove its exact certificate-store thumbprint after
+testing if trust is no longer wanted. The original setup retains no CA signing
+key; serving the Web build does not generate or replace certificates.
+
+Temporary trust receipt (2026-12-04, cleanup completed): the user explicitly
+approved adding the existing test CA to **CurrentUser Root only**, and required
+its removal when testing ends. Import identity was checked against SHA-256
+`279A576117B5FF128686D7CF6B868F69854DD2CD5D7A7EDE243852F02F09E81C`.
+Cleanup verified: `Cert:\CurrentUser\Root\BB2FEE9466CC03B25DECD3D639EFDE5971C2E309`
+is absent after exact-fingerprint-checked removal with Windows `certutil -user
+-delstore`. The temporary HTTPS server was stopped, both disposable Web build
+directories and the extra public DER certificate copy were removed. Other
+certificates, the phone's test-account data and original TLS files were retained.
+No machine-wide certificate store was changed. Repeating Web testing requires
+rebuilding the files and fresh approval to trust the test certificate. The user
+should close the test tab and reset any remembered microphone permission in browser
+site settings; that browser setting has not been independently verified.
+
 ## Dependency evidence
 
 - [RN compatibility](https://docs.swmansion.com/react-native-audio-api/docs/other/compatibility/):
@@ -193,7 +234,10 @@ Offline tests cover ticket consent/ownership/replay, expiry, bounded streaming,
 proposals without execution, invalid effects, cleanup, duplex frame flow,
 interruption, late replies, queue limits and cancellation. See
 `live-conversation-tests.txt` for the new device and browser acceptance batch.
-**Browser audio acceptance and measured echo/latency targets remain unverified.**
-The reported phone checks do not establish performance benchmarks. The earlier
+On 2026-12-04 the user also reported the shared voice conditions passing in the PC
+browser and explicitly confirmed tab-switch microphone cleanup. A Web volume
+request correctly received a response explaining that system control was unavailable.
+**These reported checks do not establish measured echo/latency targets or a pass
+for unreported individual checks such as denied microphone permission.** The earlier
 three deferred hands-free checks and iOS work
 remain separate; this feature does not mark them passed or reopen completed M8 work.

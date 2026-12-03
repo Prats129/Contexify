@@ -63,6 +63,37 @@ class LocalBackendTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "protected test-storage key"):
                 local.create_app(account_storage=True)
 
+    def test_web_test_build_is_explicit_and_never_serves_state_files(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        app = FastAPI()
+        with self.assertRaisesRegex(RuntimeError, "isolated Web test build"):
+            local.mount_web_client(app)
+        directory = self.root / "web-client"
+        (directory / "assets").mkdir(parents=True)
+        (directory / "index.html").write_text("<title>synthetic web client</title>")
+        (directory / "assets/capture.js").write_text("// synthetic capture worklet")
+        (self.root / "private-test-state.txt").write_text("must not be served")
+
+        @app.get("/api/v1/health")
+        def health():
+            return {"status": "synthetic"}
+
+        local.mount_web_client(app)
+        with TestClient(app) as client:
+            self.assertIn("synthetic web client", client.get("/").text)
+            self.assertEqual(client.get("/assets/capture.js").status_code, 200)
+            self.assertEqual(
+                client.get("/api/v1/health").json(), {"status": "synthetic"}
+            )
+            for path in (
+                "/api/v1/missing",
+                "/private-test-state.txt",
+                "/%2e%2e/private-test-state.txt",
+            ):
+                self.assertEqual(client.get(path).status_code, 404)
+
     @unittest.skipUnless(os.name == "nt", "Windows user protection is required")
     def test_protected_key_is_validated_reused_and_never_replaced(self):
         from app.assistant.private_data import PrivateStorageUnavailable

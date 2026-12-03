@@ -1,5 +1,5 @@
 LIVE CONVERSATION - NEW ACCEPTANCE ONLY
-Status: Android results reported on 2026-12-04 below; browser verification pending.
+Status: Android and Web results reported on 2026-12-04 below; temporary Web setup cleaned up.
 Existing command tests are not repeated here.
 
 REPORTED ANDROID RESULTS (S25, APK 24)
@@ -11,6 +11,15 @@ Hotspot disconnection ended the session without automatic restart on reconnect.
 These are user-reported observations, not measured latency/echo/battery benchmarks.
 Do not infer a pass for checklist details not explicitly reported (including a
 separate Live volume-approval result and denied-permission behavior).
+
+REPORTED WEB RESULTS (PC browser)
+User reported the shared conversation conditions tested successfully and explicitly
+confirmed that switching tabs stops microphone capture. This covers spoken replies,
+follow-up context, interruption, Stop/visibility cleanup and connection-failure
+behavior as reported by the user. The assistant explained it could not change
+system volume on Web; this is the expected platform boundary, not a failed action.
+Denied-permission behavior was not separately reported. These are manual reports,
+not an automated browser run or measured echo/latency benchmarks.
 
 ANDROID FIRST
 Setup: install the new code-24 APK after its build/inspection passes (APK 23 does
@@ -47,6 +56,17 @@ controls once, then open Assistant -> Live conversation. Use non-sensitive text.
 
 WEB AFTER ANDROID
 Use trusted HTTPS + a configured browser origin + a signed-in test account.
+For the PC setup: run the prepared backend with --web-client and open
+https://192.168.137.1/ in the PC browser. Keep the hotspot active and use the test
+account only. Local certificate trust is an explicitly approved setup action;
+do not bypass a browser certificate warning to claim the audio test passed.
+Temporary trust was explicitly approved, installed and then removed on 2026-12-04.
+CLEANUP VERIFIED: CurrentUser Root thumbprint BB2FEE9466CC03B25DECD3D639EFDE5971C2E309
+is absent, the test HTTPS listener is stopped, and temporary Web build outputs and
+the extra public ca.cer copy are removed. Existing Android test data/TLS are retained.
+Repeating this setup requires rebuilding the Web files and fresh certificate-trust
+approval. Close the test tab and reset its saved microphone permission in browser
+site settings if it was remembered; that browser setting is not verified remotely.
 Run items 1, 2, 5 and 6 once in the browser; test microphone permission denied once.
 Device commands must remain unavailable rather than acting on the phone.
 Check that hiding the tab or navigating away stops microphone/output. Returning

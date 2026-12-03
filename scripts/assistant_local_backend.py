@@ -330,12 +330,25 @@ def load_private_storage_keyring() -> str:
     return encoded
 
 
+def mount_web_client(app):
+    """Serve only the dedicated test build, alongside the existing test API."""
+    from fastapi.staticfiles import StaticFiles
+
+    directory = STATE_ROOT / "web-client"
+    if directory.is_symlink() or not (directory / "index.html").is_file():
+        raise RuntimeError(
+            "Prepare the isolated Web test build before --web-client startup."
+        )
+    app.mount("/", StaticFiles(directory=directory, html=True), name="test-web-client")
+
+
 def create_app(
     live_planner: bool = False,
     *,
     flash_lite_evaluation: bool = False,
     account_storage: bool = False,
     live_conversation: bool = False,
+    web_client: bool = False,
 ):
     if flash_lite_evaluation and not live_planner:
         raise ValueError(
@@ -482,6 +495,8 @@ def create_app(
     app.include_router(
         assistant_conversation.router, prefix="/api/v1/assistant/conversation"
     )
+    if web_client:
+        mount_web_client(app)
     return app
 
 
@@ -506,6 +521,11 @@ def main():
         action="store_true",
         help="Allow explicitly consented non-sensitive Gemini Live audio; no paid/model fallback.",
     )
+    parser.add_argument(
+        "--web-client",
+        action="store_true",
+        help="Serve the dedicated local Web test build from the test HTTPS origin.",
+    )
     parser.add_argument("--confirm-free-tier", action="store_true")
     parser.add_argument(
         "--account-storage",
@@ -522,6 +542,12 @@ def main():
         help="Explicit private LAN IPv4 address for manual phone testing without USB.",
     )
     args = parser.parse_args()
+    if args.web_client and (
+        not args.live_conversation or args.prepare_only or args.pilot_status
+    ):
+        parser.error(
+            "--web-client requires live-conversation server startup, not preparation/status mode."
+        )
     if args.prepare_only and (args.pilot or args.pilot_status):
         parser.error("Pilot preflight cannot prepare or replace test state/TLS files.")
     if args.pilot or args.pilot_status:
@@ -594,6 +620,7 @@ def serve(args):
         flash_lite_evaluation=args.flash_lite_evaluation,
         account_storage=args.account_storage,
         live_conversation=args.live_conversation,
+        web_client=args.web_client,
     )
     import uvicorn
 
