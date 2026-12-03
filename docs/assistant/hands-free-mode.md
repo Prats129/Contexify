@@ -2,6 +2,8 @@
 
 Scope authorized 2026-12-01, following the [accepted bounded S25 check](background-wake-compatibility.md). This extends that service; it does not reopen completed M8 foreground checks. The normal default assistant stays selected. The existing isolated Android build gate remains in place; production and Apple/web builds are not enabled by this change.
 
+**Implementation status, 2026-12-03: complete for implementation sequencing.** The user authorized moving forward and will perform the three remaining phone checks later. This closes coding for this slice, not device verification or release approval. The outstanding checks remain explicitly deferred in [hands-free-pending-tests.txt](hands-free-pending-tests.txt); any reported failures require follow-up fixes.
+
 ## Flow
 
 1. Sign into the test app, open Menu → Hands-free mode, allow ongoing background microphone use and tap Turn on. Microphone/notification permission setup never starts recording automatically. Closing these settings leaves an established session on.
@@ -31,7 +33,7 @@ These are the four changed-path acceptance cases. Follow the status below and co
 
 Current phone acceptance is **partial**: the repeated foreground command case, APK-23 background readiness/cancellation, unopened-command expiry and locked-phone command blocking are user-reported passed. Fresh command recovery after unlocking, Stop and sign-out checks remain pending. Earlier APK-21 bounded acceptance remains complete. No live provider requests are needed for this batch.
 
-On 2026-12-03, the user deferred these three remaining checks until a quiet place is available. The short, non-redundant instructions and result fields are in [hands-free-pending-tests.txt](hands-free-pending-tests.txt). This deferral does not mark the checks passed or the step complete.
+On 2026-12-03, the user deferred these three remaining checks until a quiet place is available and explicitly requested closing the implementation step to move forward. The short, non-redundant instructions and result fields are in [hands-free-pending-tests.txt](hands-free-pending-tests.txt). Implementation is complete for sequencing; the checks are deferred, not passed. Release acceptance retains these verification dependencies.
 
 ## Automated verification - 2026-12-01
 
@@ -70,4 +72,4 @@ Platform basis: [recognizer readiness callback](<https://developer.android.com/r
 - Artifact: `backend/.pytest_cache/assistant-local-android/Contexify-Assistant-M8-Wake-Test-1.4.3-23.apk`; package `ai.contexify.app.assistantvolumetest`, code 23, **95,762,122 bytes**. Install over the existing test app without uninstalling. Its signer matches APK 22; this is separate from the production package.
 - APK SHA-256: `25a6a758a2daf9810668cdc27ab101295e32b356615df75a13c28a6901bdc2fd`. Source proof: 268 files, `acce652ac88415d3e62f450c7e1406e750c120694eba6bf96225c261b2bd496d`. Inspection verified the current source snapshot, signature, service, bundled code, execution gate and test TLS resources.
 - Evidence: `backend/.pytest_cache/assistant-hands-free-cue-build.log`, `assistant-hands-free-cue-client.log` in the same directory, the native XML reports and `backend/.pytest_cache/assistant-local-android/apk-inspection.json`. No cloud build, live AI test request or production deployment was used. After the hotspot was restored, the existing pinned HTTPS test-backend health check returned **HTTP 200 / online** from the PC; phone connectivity remains a separate observation.
-- Phone feedback: the user confirmed clear readiness feedback, unchanged volume after cancelling the Calculator/background command approval, unchanged volume with a return to wake listening after leaving a command unopened for the requested two minutes, and no command capture/action while locked. Foreground 40%/50% remains accepted from APK 22. Next is fresh command recovery after unlocking without restarting the mode. Stop and sign-out also remain pending.
+- Phone feedback: the user confirmed clear readiness feedback, unchanged volume after cancelling the Calculator/background command approval, unchanged volume with a return to wake listening after leaving a command unopened for the requested two minutes, and no command capture/action while locked. Foreground 40%/50% remains accepted from APK 22. Fresh command recovery after unlocking, Stop and sign-out are deferred to the saved checklist. The user authorized moving forward with implementation complete; no additional phone batch is requested now.
