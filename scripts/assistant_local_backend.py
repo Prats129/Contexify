@@ -4,15 +4,21 @@ Run with backend/venv/Scripts/python.exe -B scripts/assistant_local_backend.py.
 Default startup blocks external networking and uses no production dotenv or providers.
 Explicit --live-planner evaluation permits only reviewed public commands to Gemini.
 For manual phone testing, --lan-host binds HTTPS to the selected private PC interface.
+Use --pilot to check/reuse the prepared PC backend, or --pilot-status for a read-only check.
 """
 
 import argparse
+import errno
 import ipaddress
 import json
 import os
 import secrets
+import socket
+import ssl
 import sys
-from contextlib import asynccontextmanager
+import urllib.error
+import urllib.request
+from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -20,6 +26,125 @@ ROOT = Path(__file__).resolve().parents[1]
 STATE_ROOT = ROOT / "backend/.pytest_cache/assistant-local-android"
 STATE = STATE_ROOT / "backend"
 ORIGIN = "https://localhost"
+
+
+class PilotPreflightError(RuntimeError):
+    """Safe, fixed-text diagnostics for the existing PC-backed test pilot."""
+
+
+class _NoPilotRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def lan_state(host: str) -> Path:
+    address = ipaddress.ip_address(host)
+    networks = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+    if address.version != 4 or not any(
+        address in ipaddress.ip_network(value) for value in networks
+    ):
+        raise ValueError("LAN testing requires an explicit private IPv4 address.")
+    return STATE_ROOT / ("backend-" + str(address).replace(".", "-"))
+
+
+def pilot_backend_ready(host: str) -> bool:
+    """Read-only, pinned local probe. False means connection refused, not any error."""
+    state = lan_state(host)
+    required = ("assistant-local-test-state", "ca.pem", "server.pem", "server.key.pem")
+    if state.is_symlink() or any(
+        not (state / name).is_file() or (state / name).is_symlink() for name in required
+    ):
+        raise PilotPreflightError(
+            "Prepared local test state/TLS files are missing or linked. "
+            "Restore the existing test setup; no certificate or account was replaced."
+        )
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind((host, 0))
+    except OSError as error:
+        raise PilotPreflightError(
+            "The PC hotspot address is unavailable. Turn on Windows Mobile hotspot "
+            "and reconnect the S25, then run this command again."
+        ) from error
+    try:
+        context = ssl.create_default_context(cafile=str(state / "ca.pem"))
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            urllib.request.HTTPSHandler(context=context),
+            _NoPilotRedirect(),
+        )
+        with opener.open(f"https://{host}/api/v1/health", timeout=3) as response:
+            content = response.read(8193)
+            if response.status != 200 or len(content) > 8192:
+                raise PilotPreflightError("The local test health response is invalid.")
+            result = json.loads(content)
+        if (
+            not isinstance(result, dict)
+            or result.get("status") != "online"
+            or result.get("project") != "Contexify isolated assistant test"
+        ):
+            raise PilotPreflightError(
+                "The HTTPS endpoint is not the expected isolated test backend. "
+                "No server was started or reconfigured."
+            )
+        return True
+    except urllib.error.HTTPError as error:
+        raise PilotPreflightError(
+            "The local test endpoint refused its health check or redirected it. "
+            "No redirect was followed and no second server was started."
+        ) from error
+    except urllib.error.URLError as error:
+        reason = error.reason
+        if isinstance(reason, OSError) and (
+            reason.errno == errno.ECONNREFUSED
+            or getattr(reason, "winerror", None) == 10061
+        ):
+            return False
+        raise PilotPreflightError(
+            "Pinned HTTPS could not be verified. Check the existing backend, "
+            "test certificate and scoped firewall rules. Nothing was changed."
+        ) from error
+    except (OSError, ValueError) as error:
+        raise PilotPreflightError(
+            "The local test certificate or health response could not be verified. "
+            "No server was started or reconfigured."
+        ) from error
+
+
+@contextmanager
+def pilot_start_lock(state: Path):
+    """Windows releases this local startup lease even if the terminal crashes."""
+    if os.name != "nt":
+        raise PilotPreflightError("The PC pilot launcher requires Windows.")
+    import msvcrt
+
+    target = state / "pilot-start.lock"
+    if target.is_symlink():
+        raise PilotPreflightError("Refusing a linked pilot startup lock.")
+    try:
+        handle = target.open("a+b")
+    except OSError as error:
+        raise PilotPreflightError(
+            "The pilot startup lock is unavailable. Check the local test directory; "
+            "no backend was started."
+        ) from error
+    with handle:
+        if handle.seek(0, os.SEEK_END) == 0:
+            handle.write(b"\0")
+            handle.flush()
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            raise PilotPreflightError(
+                "Another PC pilot startup is active. Use --pilot-status to check it; "
+                "no second backend was started."
+            ) from error
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
 def prepare_tls(state: Path) -> None:
@@ -353,6 +478,17 @@ def main():
     global STATE, ORIGIN
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare-only", action="store_true")
+    pilot = parser.add_mutually_exclusive_group()
+    pilot.add_argument(
+        "--pilot",
+        action="store_true",
+        help="Check the prepared PC test setup; reuse a healthy backend or start it in this terminal.",
+    )
+    pilot.add_argument(
+        "--pilot-status",
+        action="store_true",
+        help="Check the prepared PC test backend without starting or changing it.",
+    )
     parser.add_argument("--live-planner", action="store_true")
     parser.add_argument("--confirm-free-tier", action="store_true")
     parser.add_argument(
@@ -370,6 +506,10 @@ def main():
         help="Explicit private LAN IPv4 address for manual phone testing without USB.",
     )
     args = parser.parse_args()
+    if args.prepare_only and (args.pilot or args.pilot_status):
+        parser.error("Pilot preflight cannot prepare or replace test state/TLS files.")
+    if args.pilot or args.pilot_status:
+        args.lan_host = args.lan_host or "192.168.137.1"
     if args.flash_lite_evaluation and not args.live_planner:
         parser.error("--flash-lite-evaluation requires --live-planner.")
     if args.live_planner and (not args.confirm_free_tier or args.prepare_only):
@@ -379,21 +519,53 @@ def main():
     if args.account_storage and args.prepare_only:
         parser.error("Account storage is a server option, not TLS/config preparation.")
     if args.lan_host:
-        host = ipaddress.ip_address(args.lan_host)
-        private_networks = [
-            ipaddress.ip_network(value)
-            for value in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
-        ]
-        if host.version != 4 or not any(
-            host in network for network in private_networks
-        ):
+        try:
+            STATE = lan_state(args.lan_host)
+        except ValueError:
             parser.error("LAN testing requires an explicit private IPv4 address.")
-        ORIGIN = "https://" + str(host)
-        STATE = STATE_ROOT / ("backend-" + str(host).replace(".", "-"))
+        ORIGIN = "https://" + args.lan_host
+    if args.pilot or args.pilot_status:
+        try:
+            ready = pilot_backend_ready(args.lan_host)
+        except PilotPreflightError as error:
+            parser.exit(2, str(error) + "\n")
+        if ready:
+            print(
+                "PC pilot check: pinned HTTPS is online; existing test backend reused."
+            )
+            print("Existing startup options are unchanged. No model request was made.")
+            return 0
+        if args.pilot_status:
+            print("PC hotspot is available, but the local test backend is stopped.")
+            return 1
+        print(
+            "Starting the isolated test backend here. Keep this terminal open; Ctrl+C stops it."
+        )
+        print(
+            "AI planning is "
+            + ("enabled by explicit startup options." if args.live_planner else "off.")
+        )
     if args.prepare_only:
         configure()
         print("Local TLS/config prepared; production dotenv was not read.")
         return
+    if args.pilot:
+        try:
+            with pilot_start_lock(STATE):
+                # A concurrent launch may have finished since the first probe.
+                if pilot_backend_ready(args.lan_host):
+                    print(
+                        "Existing pinned HTTPS test backend is online; no second server started."
+                    )
+                    return 0
+                serve(args)
+        except PilotPreflightError as error:
+            parser.exit(2, str(error) + "\n")
+        return 0
+    serve(args)
+
+
+def serve(args):
     if args.live_planner:
         import logging
 
@@ -425,4 +597,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

@@ -72,6 +72,8 @@ The TLS leaf certificate includes the hotspot IP. Only the public development CA
 
 ## Commands
 
+For the current PC-backed pilot, use the [start/reuse and read-only status commands](android-pilot.md#start-or-reuse-the-pc-backend). They check the existing hotspot and pinned HTTPS setup before starting a stopped backend; they do not change production or firewall configuration. The original direct commands below remain available.
+
 Start the practice API from the repository root:
 
 ```powershell
