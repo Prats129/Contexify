@@ -423,7 +423,7 @@ def inspect(
         "reminder_client_integration": True,
         "native_m7_code": True,
         "foreground_wake_bundled": True,
-        "bounded_background_wake_probe_bundled": True,
+        "background_wake_and_hands_free_service_bundled": True,
         "wake_keyword": (
             (WAKE_ASSETS / "keywords.txt")
             .read_text(encoding="utf-8")

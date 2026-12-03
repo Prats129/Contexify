@@ -860,9 +860,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   paddingVertical: 8,
                 }}
               >
-                <Text style={{ color: theme.textMuted }}>
-                  Background wake compatibility
-                </Text>
+                <Text style={{ color: theme.textMuted }}>Hands-free mode</Text>
               </TouchableOpacity>
             )}
             {Platform.OS === "android" && onOpenWakePerformance && (

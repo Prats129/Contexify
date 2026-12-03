@@ -1,5 +1,7 @@
 # Android background microphone compatibility check
 
+Historical bounded-check evidence. The subsequent [opt-in hands-free implementation](hands-free-mode.md) replaces this diagnostic menu screen and adds continuous rearming plus the existing command-flow handoff. The accepted APK-21 observations below remain unchanged.
+
 Authorized 2026-12-01 as a separate, bounded feasibility check after the foreground M8 implementation. The user subsequently chose **not to replace their default assistant**. This does not reopen completed M8 checks or approve continuous listening/public release.
 
 ## Current S25 acceptance: bounded check complete

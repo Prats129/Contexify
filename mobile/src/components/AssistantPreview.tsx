@@ -48,6 +48,7 @@ import { ClarificationForm } from "./ClarificationForm";
 import { AppleAssistantTools } from "./AppleAssistantTools";
 import { AppleAlarmManager } from "./AppleAlarmManager";
 import { CommunicationManager } from "./CommunicationManager";
+import type { HandsFreeCommand } from "../../modules/assistant-wake";
 
 export function AssistantPreview({
   theme,
@@ -56,6 +57,8 @@ export function AssistantPreview({
   deviceChecksAllowed = false,
   volumeControls,
   volumeUserId,
+  handsFreeCommand,
+  onHandsFreeCommandComplete,
 }: {
   theme: AppTheme;
   onClose: () => void;
@@ -63,6 +66,8 @@ export function AssistantPreview({
   deviceChecksAllowed?: boolean;
   volumeControls?: DeviceControls;
   volumeUserId?: string;
+  handsFreeCommand?: HandsFreeCommand | null;
+  onHandsFreeCommandComplete?: (commandId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
   const [remindersOpen, setRemindersOpen] = useState(false);
@@ -107,6 +112,8 @@ export function AssistantPreview({
   const permissionPending = useRef(false);
   const controlOperation = useRef(0);
   const controlRunning = useRef(false);
+  const importedHandsFree = useRef<string | null>(null);
+  const handsFreeProcessing = useRef(false);
   const volumeAllowed =
     Platform.OS === "android" &&
     Boolean(volumeUserId && volumeControls) &&
@@ -249,6 +256,8 @@ export function AssistantPreview({
     }
   }
   useEffect(() => {
+    // A native hands-free handoff owns this same dispatch path until settled.
+    if (handsFreeProcessing.current) return;
     if (volumeAllowed && state?.reviewed?.operationPlan) {
       if (
         (volumeControls?.supportsPlan ?? supportedOperationPlan)(
@@ -266,7 +275,14 @@ export function AssistantPreview({
     )
       void runControl(false);
   }, [state?.reviewed, volumeAllowed]);
+  function finishHandsFreeHandoff() {
+    if (!handsFreeProcessing.current) return;
+    handsFreeProcessing.current = false;
+    if (importedHandsFree.current)
+      onHandsFreeCommandComplete?.(importedHandsFree.current);
+  }
   function clearCommand() {
+    finishHandsFreeHandoff();
     wakeRef.current?.cancel();
     controlOperation.current++;
     volumeControls?.cancel();
@@ -395,6 +411,82 @@ export function AssistantPreview({
       sessionRef.current = null;
     };
   }, [voiceAllowed, volumeUserId, volumeControls, planningAllowed]);
+  useEffect(() => {
+    const command = handsFreeCommand;
+    const session = sessionRef.current;
+    if (!command && importedHandsFree.current) {
+      importedHandsFree.current = null;
+      handsFreeProcessing.current = false;
+      clearCommand();
+      return;
+    }
+    if (
+      !command ||
+      !session ||
+      !voiceAllowed ||
+      command.ownerUserId !== volumeUserId ||
+      importedHandsFree.current === command.id ||
+      AppState.currentState !== "active" ||
+      controlBusy ||
+      controlRunning.current ||
+      communicationsOpen ||
+      remindersOpen ||
+      alarmsOpen ||
+      appleToolsOpen ||
+      appleAlarmsOpen
+    )
+      return;
+    importedHandsFree.current = command.id;
+    handsFreeProcessing.current = true;
+    wakeRef.current?.cancel();
+    session.setTranscript(command.text);
+    // The existing planner's consent/synthetic scope and the native executor's
+    // exact action approvals remain authoritative. No new cloud/execution port.
+    const current = () =>
+      handsFreeProcessing.current &&
+      importedHandsFree.current === command.id &&
+      sessionRef.current === session;
+    const processCommand = async () => {
+      try {
+        await session.review();
+        if (!current() || AppState.currentState !== "active") return;
+        const review = session.getSnapshot().reviewed;
+        if (review?.operationPlan) {
+          if (
+            (volumeControls?.supportsPlan ?? supportedOperationPlan)(
+              review.operationPlan,
+            )
+          )
+            await runPlan();
+        } else if (reviewedVolumePercent(review) !== null)
+          await runControl(false);
+        else if (reviewedBrightnessPercent(review) !== null)
+          await runControl(false, "brightness");
+      } catch {
+        if (current())
+          setControlMessage(
+            "Command processing was interrupted. No action will be retried automatically.",
+          );
+      } finally {
+        if (current()) {
+          handsFreeProcessing.current = false;
+          onHandsFreeCommandComplete?.(command.id);
+        }
+      }
+    };
+    void processCommand();
+  }, [
+    handsFreeCommand,
+    voiceAllowed,
+    volumeUserId,
+    volumeControls,
+    controlBusy,
+    communicationsOpen,
+    remindersOpen,
+    alarmsOpen,
+    appleToolsOpen,
+    appleAlarmsOpen,
+  ]);
   const capturing = state?.phase === "starting" || state?.phase === "listening";
   const androidMicrophone =
     Platform.OS === "android" &&
@@ -762,6 +854,7 @@ export function AssistantPreview({
                     checked: state?.planningConsent ?? false,
                   }}
                   onPress={() => {
+                    finishHandsFreeHandoff();
                     controlOperation.current++;
                     volumeControls.cancel();
                     setControlMessage("");
@@ -808,6 +901,7 @@ export function AssistantPreview({
               }
               value={state?.transcript ?? ""}
               onChangeText={(text) => {
+                finishHandsFreeHandoff();
                 setControlMessage("");
                 sessionRef.current?.setTranscript(text);
               }}

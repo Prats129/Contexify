@@ -48,6 +48,34 @@ class AssistantWakeModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AssistantWake")
+    Function("handsFreeStatus") { owner: String ->
+      mapOf("available" to WakeProbeService.enabled(context()),
+        "running" to WakeProbeService.handsFreeRunning(owner), "message" to WakeProbeService.status)
+    }
+    AsyncFunction("startHandsFree") { owner: String, consent: Boolean ->
+      check(consent)
+      require(owner.isNotBlank() && owner.length <= 128)
+      foreground()
+      check(WakeProbeService.enabled(context()) && capture == null && !WakeProbeService.running)
+      check(context().getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
+      check(context().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+      context().startForegroundService(Intent(context(), WakeProbeService::class.java)
+        .setAction(WakeProbeService.HANDS_FREE).putExtra(WakeProbeService.USER, owner))
+      Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("takeHandsFreeCommand") { owner: String ->
+      foreground()
+      WakeProbeService.takeCommand(owner)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("completeHandsFreeCommand") { owner: String, id: String ->
+      WakeProbeService.completeCommand(owner, id)
+      Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopHandsFree") {
+      WakeProbeService.clearResult()
+      context().stopService(Intent(context(), WakeProbeService::class.java))
+      Unit
+    }.runOnQueue(Queues.MAIN)
     Function("backgroundProbeStatus") {
       mapOf("available" to WakeProbeService.enabled(context()),
         "running" to WakeProbeService.running, "message" to WakeProbeService.status,
@@ -72,7 +100,10 @@ class AssistantWakeModule : Module() {
     }.runOnQueue(Queues.MAIN)
     OnActivityEntersBackground { stop() }
     OnActivityDestroys { stop() }
-    OnDestroy { stop() }
+    OnDestroy {
+      stop()
+      appContext.reactContext?.let { it.stopService(Intent(it, WakeProbeService::class.java)) }
+    }
     AsyncFunction("performanceSnapshot") { consent: Boolean ->
       check(consent)
       foreground()

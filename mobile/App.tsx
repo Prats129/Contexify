@@ -66,8 +66,13 @@ import { AttachmentsModal } from "./src/components/AttachmentsModal";
 import { AssistantPreview } from "./src/components/AssistantPreview";
 import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
 import { WakePerformanceCheck } from "./src/components/WakePerformanceCheck";
-import { BackgroundWakeCheck } from "./src/components/BackgroundWakeCheck";
-import { assistantWake } from "./modules/assistant-wake";
+import { HandsFreeMode } from "./src/components/HandsFreeMode";
+import type { HandsFreeCommand } from "./modules/assistant-wake";
+import {
+  handsFreeAvailable,
+  stopHandsFree,
+  subscribeHandsFreeCommands,
+} from "./src/services/assistant_hands_free";
 import { mobileWakeAvailable } from "./src/services/assistant_wake";
 import { subscribeAssistantEntry } from "./src/services/assistant_platform";
 
@@ -109,7 +114,12 @@ export default function App() {
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [backgroundWakeOpen, setBackgroundWakeOpen] = useState(false);
-  const backgroundWakeAvailable = useMemo(() => Platform.OS === "android" && assistantWake()?.backgroundProbeStatus?.().available === true, []);
+  const [handsFreeCommand, setHandsFreeCommand] =
+    useState<HandsFreeCommand | null>(null);
+  const handsFreeSubscription = useRef<ReturnType<
+    typeof subscribeHandsFreeCommands
+  > | null>(null);
+  const backgroundWakeAvailable = useMemo(handsFreeAvailable, []);
   const wakePerformanceAvailable = useMemo(() => mobileWakeAvailable(true), []);
   const openAssistant = useCallback(() => {
     setBackgroundWakeOpen(false);
@@ -121,6 +131,37 @@ export default function App() {
   const currentUserRef = useRef<User | null>(null);
   const authVersionRef = useRef(0);
   const [isAuthReady, setIsAuthReady] = useState(false);
+
+  useEffect(() => {
+    if (!isAuthReady || !currentUser || !backgroundWakeAvailable) return;
+    const subscription = subscribeHandsFreeCommands(
+      currentUser.id,
+      (command) => {
+        setHandsFreeCommand(command);
+        if (command) {
+          openAssistant();
+        }
+      },
+    );
+    handsFreeSubscription.current = subscription;
+    return () => {
+      subscription.dispose();
+      if (handsFreeSubscription.current === subscription)
+        handsFreeSubscription.current = null;
+    };
+  }, [isAuthReady, currentUser?.id, backgroundWakeAvailable, openAssistant]);
+
+  const closeAssistant = () => {
+    setHandsFreeCommand(null);
+    handsFreeSubscription.current?.closeCommand();
+    setIsAssistantOpen(false);
+  };
+  useEffect(() => {
+    if (!isAssistantOpen) {
+      handsFreeSubscription.current?.closeCommand();
+      setHandsFreeCommand(null);
+    }
+  }, [isAssistantOpen]);
 
   useEffect(() => {
     currentUserRef.current = currentUser;
@@ -1715,6 +1756,9 @@ export default function App() {
 
   // --- 10. Auth Success / Logout ---
   const cancelStreamForAuthChange = () => {
+    stopHandsFree();
+    setHandsFreeCommand(null);
+    setBackgroundWakeOpen(false);
     authVersionRef.current++;
     sessionsRequestRef.current++;
     sessionsAbortRef.current?.abort();
@@ -2452,17 +2496,27 @@ export default function App() {
               setPerformanceOpen(false);
               setNoticesOpen(true);
             }}
-            onOpenBackgroundWake={backgroundWakeAvailable ? () => {
-              setIsAssistantOpen(false);
-              setNoticesOpen(false);
-              setPerformanceOpen(false);
-              setBackgroundWakeOpen(true);
-            } : undefined}
-            onOpenWakePerformance={wakePerformanceAvailable ? () => {
-              setIsAssistantOpen(false);
-              setNoticesOpen(false);
-              setPerformanceOpen(true);
-            } : undefined}
+            onOpenBackgroundWake={
+              backgroundWakeAvailable && isAuthReady && currentUser
+                ? () => {
+                    handsFreeSubscription.current?.closeCommand();
+                    setHandsFreeCommand(null);
+                    setIsAssistantOpen(false);
+                    setNoticesOpen(false);
+                    setPerformanceOpen(false);
+                    setBackgroundWakeOpen(true);
+                  }
+                : undefined
+            }
+            onOpenWakePerformance={
+              wakePerformanceAvailable
+                ? () => {
+                    setIsAssistantOpen(false);
+                    setNoticesOpen(false);
+                    setPerformanceOpen(true);
+                  }
+                : undefined
+            }
             onToggleTheme={handleToggleTheme}
             onOpenServerConfig={() => setServerConfigVisible(true)}
             onLogout={handleLogout}
@@ -2486,16 +2540,28 @@ export default function App() {
               deviceChecksAllowed={isAuthReady && currentUser !== null}
               volumeControls={apiService.assistantSecurity}
               volumeUserId={isAuthReady ? currentUser?.id : undefined}
+              handsFreeCommand={handsFreeCommand}
+              onHandsFreeCommandComplete={(id) => {
+                handsFreeSubscription.current?.closeCommand(id);
+              }}
               theme={theme}
-              onClose={() => setIsAssistantOpen(false)}
+              onClose={closeAssistant}
             />
           )}
 
           {noticesOpen && (
-            <OpenSourceNotices theme={theme} onClose={() => setNoticesOpen(false)} />
+            <OpenSourceNotices
+              theme={theme}
+              onClose={() => setNoticesOpen(false)}
+            />
           )}
-          {backgroundWakeOpen && (
-            <BackgroundWakeCheck theme={theme} onClose={() => setBackgroundWakeOpen(false)} />
+          {backgroundWakeOpen && isAuthReady && currentUser && (
+            <HandsFreeMode
+              key={currentUser.id}
+              ownerUserId={currentUser.id}
+              theme={theme}
+              onClose={() => setBackgroundWakeOpen(false)}
+            />
           )}
           {performanceOpen && (
             <WakePerformanceCheck

@@ -12,6 +12,18 @@ export interface WakePerformanceSnapshot {
 }
 
 export interface AssistantWakeModule {
+  handsFreeStatus?(ownerUserId: string): {
+    available: boolean;
+    running: boolean;
+    message: string;
+  };
+  startHandsFree?(ownerUserId: string, consent: boolean): Promise<void>;
+  stopHandsFree?(): Promise<void>;
+  takeHandsFreeCommand?(ownerUserId: string): Promise<HandsFreeCommand | null>;
+  completeHandsFreeCommand?(
+    ownerUserId: string,
+    commandId: string,
+  ): Promise<void>;
   backgroundProbeStatus?(): {
     available: boolean;
     running: boolean;
@@ -32,6 +44,12 @@ export interface AssistantWakeModule {
   readSamples(requestId: string): Promise<number[]>;
   stop(requestId: string): Promise<void>;
   isRecording(requestId: string): boolean;
+}
+
+export interface HandsFreeCommand {
+  id: string;
+  text: string;
+  ownerUserId: string;
 }
 
 export function assistantWake(): AssistantWakeModule | null {

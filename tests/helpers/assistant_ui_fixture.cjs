@@ -121,7 +121,7 @@ function assistantUI(
     "AppleAlarmManager",
     "CommunicationManager",
     "WakePerformanceCheck",
-    "BackgroundWakeCheck",
+    "HandsFreeMode",
     "OpenSourceNotices",
   ].includes(component)
     ? `mobile/src/components/${component}.tsx`

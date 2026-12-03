@@ -142,6 +142,61 @@ test("Android Send command requests the exact native volume confirmation without
   assert.equal(f.plans.length, 1);
 });
 
+test("a hands-free handoff reuses opted-in AI planning and completes its approved flow once", async (t) => {
+  const f = setup(t);
+  const completed = [];
+  f.ui.find("TouchableOpacity", "Allow AI planning").props.onPress();
+  f.ui.render({
+    handsFreeCommand: {
+      id: "hands-free-one",
+      text: "put my media sound halfway",
+      ownerUserId: userId,
+    },
+    onHandsFreeCommandComplete: (id) => completed.push(id),
+  });
+  await f.ui.flush();
+  assert.equal(f.plans.length, 1);
+  assert.equal(f.calls.length, 0);
+  assert.deepEqual(completed, ["hands-free-one"]);
+  await f.ui.flush();
+  assert.equal(f.plans.length, 1);
+});
+
+test("editing a hands-free AI request releases its handoff and cannot execute a later local draft", async (t) => {
+  let resolve;
+  const f = setup(
+    t,
+    "android",
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  const completed = [];
+  f.ui.find("TouchableOpacity", "Allow AI planning").props.onPress();
+  f.ui.render({
+    handsFreeCommand: {
+      id: "old-ai",
+      text: "put my media sound halfway",
+      ownerUserId: userId,
+    },
+    onHandsFreeCommandComplete: (id) => completed.push(id),
+  });
+  await f.ui.flush();
+  f.ui.find("TextInput").props.onChangeText("set volume to 40%");
+  f.ui.render();
+  f.ui.find("TouchableOpacity", "Allow AI planning").props.onPress();
+  f.ui.render();
+  f.ui.find("TouchableOpacity", "Review command").props.onPress();
+  await f.ui.flush();
+  resolve(draft());
+  await f.ui.flush();
+  assert.deepEqual(completed, ["old-ai"]);
+  assert.equal(f.plans.length, 0);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.ui.find("TextInput").props.value, "set volume to 40%");
+});
+
 test("a compound Android plan stays a preview and does not reach native confirmation", async (t) => {
   const f = setup(t, "android", async () =>
     draft(deviceId, [
