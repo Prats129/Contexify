@@ -6,9 +6,11 @@ import {
   companionFeatures,
   type CommandSessionState,
   type PlanningAccess,
+  type ConversationAccess,
 } from "@contexify/assistant-core";
 import { createBrowserVoiceAdapter } from "../../services/assistant_voice";
 import { ClarificationForm } from "./ClarificationForm";
+import { AssistantConversation } from "./AssistantConversation";
 
 export function AssistantPreview({
   onClose,
@@ -18,10 +20,15 @@ export function AssistantPreview({
 }: {
   onClose: () => void;
   voiceAllowed?: boolean;
-  planningAccess?: PlanningAccess;
+  planningAccess?: PlanningAccess & Partial<ConversationAccess>;
   planningUserId?: string;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const [conversationOpen, setConversationOpen] = useState(false);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!conversationOpen && dialog && !dialog.open) dialog.showModal();
+  }, [conversationOpen]);
   const sessionRef = useRef<ReturnType<typeof createCommandSession> | null>(
     null,
   );
@@ -56,8 +63,8 @@ export function AssistantPreview({
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", clear);
     window.addEventListener("blur", clear);
-    const dialog = dialogRef.current!;
-    dialog.showModal();
+    const dialog = dialogRef.current;
+    dialog?.showModal();
     return () => {
       unsubscribe();
       session.dispose();
@@ -65,7 +72,7 @@ export function AssistantPreview({
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", clear);
       window.removeEventListener("blur", clear);
-      dialog.close();
+      dialog?.close();
     };
   }, [voiceAllowed, planningAccess, planningUserId]);
   const busy = state?.phase !== "idle";
@@ -76,6 +83,14 @@ export function AssistantPreview({
   }
   const buttonClass =
     "rounded-lg border border-(--border-subtle) px-3 py-2 text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+  if (conversationOpen && planningAccess?.conversationContext && planningUserId)
+    return (
+      <AssistantConversation
+        access={planningAccess as ConversationAccess}
+        userId={planningUserId}
+        onClose={() => setConversationOpen(false)}
+      />
+    );
   return (
     <dialog
       ref={dialogRef}
@@ -99,6 +114,21 @@ export function AssistantPreview({
           Close
         </button>
       </div>
+      {voiceAllowed &&
+        import.meta.env.VITE_ASSISTANT_VOICE_ENABLED === "true" &&
+        planningAccess?.conversationContext &&
+        planningUserId && (
+          <button
+            className={buttonClass}
+            disabled={busy}
+            onClick={() => {
+              sessionRef.current?.clear();
+              setConversationOpen(true);
+            }}
+          >
+            Live conversation
+          </button>
+        )}
       {state?.clarification && (
         <ClarificationForm
           key={state.clarification.id}

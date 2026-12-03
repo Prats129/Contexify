@@ -21,6 +21,8 @@ import {
   type ReminderKind,
   planningJson,
   planningPath,
+  conversationPath,
+  type ConversationContext,
   operationPlan,
   operationResult,
   supportedOperationPlan,
@@ -473,6 +475,93 @@ export function createAssistantDeviceSecurity(
       (value) => reminderResult(value, kind, expectedId),
     );
   }
+  async function accessContext(
+    userId: string,
+    signal: AbortSignal,
+    live = false,
+  ): Promise<ConversationContext> {
+    const generation = version;
+    const selectedHost = await host();
+    const parentUrl = `${selectedHost}/api/v1/assistant/security/device-session`;
+    const authorization = (await authHeaders(parentUrl)).Authorization;
+    const binding = await readBinding(userId);
+    if (!binding || !authorization || signal.aborted || generation !== version)
+      throw new Error(
+        "Enroll this account and device before using AI planning.",
+      );
+    const abort = () => api.cancel();
+    signal.addEventListener("abort", abort, { once: true });
+    let management: DeviceSessionResponse;
+    try {
+      management = await api.openSession(userId);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+    if (
+      signal.aborted ||
+      generation !== version ||
+      management.scope !== "security:manage" ||
+      typeof management.access_token !== "string" ||
+      !management.access_token ||
+      !Number.isFinite(management.expires_at)
+    )
+      throw new Error("Planning sign-in changed.");
+    async function current(requestSignal: AbortSignal, revoking = false) {
+      if (
+        requestSignal.aborted ||
+        (!revoking && generation !== version) ||
+        management.expires_at * 1000 <= Date.now() ||
+        selectedHost !== (await host()) ||
+        authorization !== (await authHeaders(parentUrl)).Authorization ||
+        requestSignal.aborted ||
+        (!revoking && generation !== version)
+      )
+        throw new Error("Planning sign-in changed.");
+    }
+    await current(signal);
+    return {
+      userId,
+      deviceId: binding.deviceId,
+      socketUrl:
+        selectedHost.replace("https:", "wss:") +
+        "/api/v1/assistant/conversation/stream",
+      check: (signal) => current(signal),
+      async request(path, body, parent) {
+        const endpoint = live ? conversationPath(path) : planningPath(path);
+        // Cancellation must still allow best-effort withdrawal of the old grant.
+        // Host, parent login, expiry and the server's grant ownership remain checked.
+        const revoking = path.endsWith("/revoke");
+        await current(parent, revoking);
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        parent.addEventListener("abort", abort, { once: true });
+        requests.add(controller);
+        if (parent.aborted) controller.abort();
+        try {
+          const result = await planningJson(
+            selectedHost + endpoint,
+            {
+              method: "POST",
+              credentials: "omit",
+              headers: {
+                Authorization: `Bearer ${management.access_token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(body),
+            },
+            controller.signal,
+          );
+          await current(controller.signal, revoking);
+          return result;
+        } finally {
+          parent.removeEventListener("abort", abort);
+          requests.delete(controller);
+          controller.abort();
+        }
+      },
+    };
+  }
+
   const api = {
     appleAlarmSupported(): boolean {
       try {
@@ -814,91 +903,17 @@ export function createAssistantDeviceSecurity(
     ): Promise<VolumeExecutionResult> {
       return changeControl("volume", userId, percent, contextId);
     },
-    async planningContext(
+    planningContext(
       userId: string,
       signal: AbortSignal,
     ): Promise<PlanningContext> {
-      const generation = version;
-      const selectedHost = await host();
-      const parentUrl = `${selectedHost}/api/v1/assistant/security/device-session`;
-      const authorization = (await authHeaders(parentUrl)).Authorization;
-      const binding = await readBinding(userId);
-      if (
-        !binding ||
-        !authorization ||
-        signal.aborted ||
-        generation !== version
-      )
-        throw new Error(
-          "Enroll this account and device before using AI planning.",
-        );
-      const abort = () => api.cancel();
-      signal.addEventListener("abort", abort, { once: true });
-      let management: DeviceSessionResponse;
-      try {
-        management = await api.openSession(userId);
-      } finally {
-        signal.removeEventListener("abort", abort);
-      }
-      if (
-        signal.aborted ||
-        generation !== version ||
-        management.scope !== "security:manage" ||
-        typeof management.access_token !== "string" ||
-        !management.access_token ||
-        !Number.isFinite(management.expires_at)
-      )
-        throw new Error("Planning sign-in changed.");
-      async function current(requestSignal: AbortSignal, revoking = false) {
-        if (
-          requestSignal.aborted ||
-          (!revoking && generation !== version) ||
-          management.expires_at * 1000 <= Date.now() ||
-          selectedHost !== (await host()) ||
-          authorization !== (await authHeaders(parentUrl)).Authorization ||
-          requestSignal.aborted ||
-          (!revoking && generation !== version)
-        )
-          throw new Error("Planning sign-in changed.");
-      }
-      await current(signal);
-      return {
-        userId,
-        deviceId: binding.deviceId,
-        async request(path, body, parent) {
-          const endpoint = planningPath(path);
-          // Cancellation must still allow best-effort withdrawal of the old grant.
-          // Host, parent login, expiry and the server's grant ownership remain checked.
-          const revoking = path.endsWith("/revoke");
-          await current(parent, revoking);
-          const controller = new AbortController();
-          const abort = () => controller.abort();
-          parent.addEventListener("abort", abort, { once: true });
-          requests.add(controller);
-          if (parent.aborted) controller.abort();
-          try {
-            const result = await planningJson(
-              selectedHost + endpoint,
-              {
-                method: "POST",
-                credentials: "omit",
-                headers: {
-                  Authorization: `Bearer ${management.access_token}`,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify(body),
-              },
-              controller.signal,
-            );
-            await current(controller.signal, revoking);
-            return result;
-          } finally {
-            parent.removeEventListener("abort", abort);
-            requests.delete(controller);
-            controller.abort();
-          }
-        },
-      };
+      return accessContext(userId, signal);
+    },
+    conversationContext(
+      userId: string,
+      signal: AbortSignal,
+    ): Promise<ConversationContext> {
+      return accessContext(userId, signal, true);
     },
     async enableVolume(userId: string): Promise<void> {
       if (Platform.OS === "ios") reminderBridge();

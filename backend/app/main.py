@@ -19,6 +19,7 @@ from app.api.v1.endpoints import (
     assistant_alarm,
     assistant_application,
     assistant_brightness,
+    assistant_conversation,
     assistant_planning,
     assistant_reminder,
     assistant_security,
@@ -156,6 +157,12 @@ app.include_router(
     assistant_planning.router,
     prefix=f"{settings.API_V1_STR}/assistant/planning",
     tags=["Assistant planning"],
+)
+
+app.include_router(
+    assistant_conversation.router,
+    prefix=f"{settings.API_V1_STR}/assistant/conversation",
+    tags=["Assistant conversation"],
 )
 
 # Check for production frontend build

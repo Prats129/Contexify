@@ -26,11 +26,13 @@ function withoutPlatformPlugin(value) {
     ...value,
     plugins: value.plugins.filter(
       (item) =>
-        !Array.isArray(item) ||
-        ![
-          "./plugins/with-assistant-platform",
-          "./plugins/with-assistant-wake",
-        ].includes(item[0]),
+        item !== "./plugins/with-assistant-live-audio" &&
+        (!Array.isArray(item) ||
+          ![
+            "./plugins/with-assistant-platform",
+            "./plugins/with-assistant-wake",
+            "react-native-audio-api",
+          ].includes(item[0])),
     ),
   };
 }
@@ -50,6 +52,43 @@ test("normal app identity, backend profiles and existing plugins are preserved",
   assert.equal(
     profiles.preview.env.EXPO_PUBLIC_API_URL,
     profiles.production.env.EXPO_PUBLIC_API_URL,
+  );
+});
+
+test("live audio uses foreground PCM without extra codecs or background playback", () => {
+  const plugin = config().plugins.find(
+    (value) => Array.isArray(value) && value[0] === "react-native-audio-api",
+  );
+  assert.equal(plugin[1].enableFFmpeg, false);
+  assert.equal(plugin[1].disableStaticExternalLibs, true);
+  assert.equal(plugin[1].iosBackgroundMode, false);
+  assert.equal(plugin[1].androidForegroundService, false);
+  assert.deepEqual(plugin[1].androidPermissions, [
+    "android.permission.RECORD_AUDIO",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+  ]);
+});
+
+test("live-audio build integration preserves host configuration and is idempotent", () => {
+  const module = { exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync("mobile/plugins/with-assistant-live-audio.js", "utf8"),
+    {
+      module,
+      require(name) {
+        assert.equal(name, "expo/config-plugins");
+        return { withProjectBuildGradle: (value, action) => action(value) };
+      },
+    },
+  );
+  const original = "// retained host configuration\n";
+  const config = { modResults: { language: "groovy", contents: original } };
+  const result = module.exports(config);
+  assert.ok(result.modResults.contents.startsWith(original));
+  const once = result.modResults.contents;
+  assert.equal(module.exports(result).modResults.contents, once);
+  assert.throws(() =>
+    module.exports({ modResults: { language: "kotlin", contents: original } }),
   );
 });
 

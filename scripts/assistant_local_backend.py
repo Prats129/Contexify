@@ -233,7 +233,7 @@ def prepare_tls(state: Path) -> None:
     )
 
 
-def configure(live_planner: bool = False) -> Path:
+def configure(live_planner: bool = False, live_conversation: bool = False) -> Path:
     STATE.mkdir(parents=True, exist_ok=True)
     marker = STATE / "assistant-local-test-state"
     if not marker.exists():
@@ -259,6 +259,8 @@ def configure(live_planner: bool = False) -> Path:
         "ASSISTANT_SIMULATION_ENABLED": "true",
         "ASSISTANT_EXECUTION_ENABLED": "true",
         "ASSISTANT_PLANNING_ENABLED": str(live_planner).lower(),
+        "ASSISTANT_CONVERSATION_ENABLED": str(live_conversation).lower(),
+        "ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED": str(live_conversation).lower(),
         "ASSISTANT_API_ORIGIN": ORIGIN,
         "ASSISTANT_WEB_ORIGINS": json.dumps([ORIGIN]),
         "CORS_ORIGINS": json.dumps([ORIGIN]),
@@ -333,16 +335,17 @@ def create_app(
     *,
     flash_lite_evaluation: bool = False,
     account_storage: bool = False,
+    live_conversation: bool = False,
 ):
     if flash_lite_evaluation and not live_planner:
         raise ValueError(
             "The public evaluation budget requires an explicit live planner."
         )
-    data = configure(live_planner)
+    data = configure(live_planner, live_conversation)
     if account_storage:
         os.environ["ASSISTANT_PRIVATE_DATA_KEYRING"] = load_private_storage_keyring()
     provider = None
-    if live_planner:
+    if live_planner or live_conversation:
         from app.assistant.public_evaluation import (
             PublicEvaluationProvider,
             google_addresses,
@@ -351,9 +354,13 @@ def create_app(
         )
 
         addresses = google_addresses()
-        provider = PublicEvaluationProvider(
-            load_key(), flash_lite_evaluation=flash_lite_evaluation
-        )
+        key = load_key()
+        if live_planner:
+            provider = PublicEvaluationProvider(
+                key, flash_lite_evaluation=flash_lite_evaluation
+            )
+        if live_conversation:
+            os.environ["GEMINI_API_KEY"] = key
         sys.addaudithook(network_guard(addresses))
     else:
         sys.addaudithook(deny_external_network)
@@ -367,6 +374,7 @@ def create_app(
         assistant_alarm,
         assistant_application,
         assistant_brightness,
+        assistant_conversation,
         assistant_planning,
         assistant_reminder,
         assistant_security,
@@ -471,6 +479,9 @@ def create_app(
     )
     # The ordinary practice host remains offline; only explicit live evaluation binds a provider.
     app.include_router(assistant_planning.router, prefix="/api/v1/assistant/planning")
+    app.include_router(
+        assistant_conversation.router, prefix="/api/v1/assistant/conversation"
+    )
     return app
 
 
@@ -490,6 +501,11 @@ def main():
         help="Check the prepared PC test backend without starting or changing it.",
     )
     parser.add_argument("--live-planner", action="store_true")
+    parser.add_argument(
+        "--live-conversation",
+        action="store_true",
+        help="Allow explicitly consented non-sensitive Gemini Live audio; no paid/model fallback.",
+    )
     parser.add_argument("--confirm-free-tier", action="store_true")
     parser.add_argument(
         "--account-storage",
@@ -512,7 +528,9 @@ def main():
         args.lan_host = args.lan_host or "192.168.137.1"
     if args.flash_lite_evaluation and not args.live_planner:
         parser.error("--flash-lite-evaluation requires --live-planner.")
-    if args.live_planner and (not args.confirm_free_tier or args.prepare_only):
+    if (args.live_planner or args.live_conversation) and (
+        not args.confirm_free_tier or args.prepare_only
+    ):
         parser.error(
             "Live evaluation requires --confirm-free-tier and cannot run in preparation mode."
         )
@@ -566,7 +584,7 @@ def main():
 
 
 def serve(args):
-    if args.live_planner:
+    if args.live_planner or args.live_conversation:
         import logging
 
         for name in ("google_genai", "httpx", "httpcore"):
@@ -575,6 +593,7 @@ def serve(args):
         args.live_planner,
         flash_lite_evaluation=args.flash_lite_evaluation,
         account_storage=args.account_storage,
+        live_conversation=args.live_conversation,
     )
     import uvicorn
 
@@ -593,6 +612,8 @@ def serve(args):
         ssl_certfile=str(STATE / "server.pem"),
         proxy_headers=False,
         access_log=False,
+        ws_max_size=16384,
+        ws_max_queue=4,
     )
 
 

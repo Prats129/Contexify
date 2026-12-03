@@ -127,6 +127,7 @@ class AssistantWakeModule : Module() {
       // Public build assets only. No caller-supplied file path or microphone use.
       val names = when (noticeId) {
         "android" -> listOf("ANDROID-RUNTIME-THIRD-PARTY-NOTICES.txt")
+        "audio" -> listOf("AUDIO-API-THIRD-PARTY-NOTICES.txt")
         "sherpa" -> listOf("NOTICE.txt", "MIT.txt", "APACHE-2.0.txt", "SHERPA-THIRD-PARTY-NOTICES.txt")
         "onnx" -> listOf("ONNXRUNTIME-MIT.txt")
         "onnx-third-party" -> listOf("ONNXRUNTIME-THIRD-PARTY-NOTICES.txt")

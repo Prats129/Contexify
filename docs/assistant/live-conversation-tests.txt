@@ -1,0 +1,59 @@
+LIVE CONVERSATION - NEW ACCEPTANCE ONLY
+Status: Android results reported on 2026-12-04 below; browser verification pending.
+Existing command tests are not repeated here.
+
+REPORTED ANDROID RESULTS (S25, APK 24)
+User confirmed spoken conversation, same-session follow-ups and interruptions.
+User reported the volume-cancellation check covered and successful app opening.
+Stop cleared the conversation and ended voice/microphone capture. Lock/unlock
+left Live stopped until a new Start. An ambiguous request prompted clarification.
+Hotspot disconnection ended the session without automatic restart on reconnect.
+These are user-reported observations, not measured latency/echo/battery benchmarks.
+Do not infer a pass for checklist details not explicitly reported (including a
+separate Live volume-approval result and denied-permission behavior).
+
+ANDROID FIRST
+Setup: install the new code-24 APK after its build/inspection passes (APK 23 does
+not include the audio library). Connect to the PC hotspot; start its backend with
+--live-conversation --confirm-free-tier. Sign into the test account, enable device
+controls once, then open Assistant -> Live conversation. Use non-sensitive text.
+
+1. Consent and audio: with consent unchecked, Start must be disabled. Check it,
+   Start, allow microphone permission, and ask "Tell me a short story about a kite."
+   Expect a spoken reply plus on-screen text, without a command review requirement.
+
+2. Follow-up and interruption in the SAME session: ask "Who was in that story?"
+   Then interrupt its next answer with "Stop that answer and make it one sentence."
+   Expect relevant context, old playback stopping, and one new reply without old
+   audio continuing underneath. Note echo, routing problems or noticeable delay.
+
+3. Action transition: say "Set media volume to 40 percent." Expect the existing
+   exact Android approval. Cancel once: volume must not change, and it must not
+   claim success. Ask again, approve: check actual media volume and the native
+   result. A spoken "yes" must not replace native approval.
+
+4. Ambiguity: say "Change it" without a clear setting/value. Expect a question,
+   not an inferred device action. Unsupported private tasks must direct you to the
+   existing private tool screen rather than collecting personal contact/message data.
+
+5. Cleanup: while it is speaking, tap Stop. Audio/microphone must stop and displayed
+   conversation must clear. Start again: it must not claim to remember the last
+   session. Close/background/lock must also stop the conversation; returning must
+   not automatically reopen the microphone or replay an old action.
+
+6. Failure: during a harmless conversation, disconnect from the PC hotspot. Expect
+   the session to end with a connection error, microphone/output released, and no
+   repeated actions or automatic reconnect. Reconnect and Start explicitly.
+
+WEB AFTER ANDROID
+Use trusted HTTPS + a configured browser origin + a signed-in test account.
+Run items 1, 2, 5 and 6 once in the browser; test microphone permission denied once.
+Device commands must remain unavailable rather than acting on the phone.
+Check that hiding the tab or navigating away stops microphone/output. Returning
+must require a fresh explicit Start. If permission/autoplay fails, report the exact
+message and browser version. Do not repeatedly retry against provider quota.
+
+REPORT
+For each item: passed, failed (exact visible error/behavior), or not tested.
+Never paste an API key, password, real private conversation or contact details.
+The existing deferred hands-free TXT checks and iOS acceptance remain separate.

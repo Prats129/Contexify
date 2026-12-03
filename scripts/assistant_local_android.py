@@ -103,6 +103,17 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
 """
     if core_inputs not in content:
         content += core_inputs
+    # Gradle invokes Ninja directly, bypassing CMAKE_BUILD_PARALLEL_LEVEL. The
+    # isolated PC test build must also bound the app/codegen C++ compilation.
+    native_jobs = """
+android.defaultConfig.externalNativeBuild.cmake.arguments.addAll([
+    '-DCMAKE_JOB_POOLS=assistant_compile=1;assistant_link=1',
+    '-DCMAKE_JOB_POOL_COMPILE=assistant_compile',
+    '-DCMAKE_JOB_POOL_LINK=assistant_link'
+])
+"""
+    if native_jobs not in content:
+        content += native_jobs
     gradle.write_text(content, encoding="utf-8")
     application = (
         project

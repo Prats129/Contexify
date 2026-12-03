@@ -1,0 +1,376 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { createTypeScriptLoader } = require("./helpers/typescript_modules.cjs");
+const {
+  createConversationSession,
+  encodeConversationPCM,
+  decodeConversationPCM,
+} = createTypeScriptLoader()("packages/assistant-core/src/conversation.ts");
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+function fixture(overrides = {}) {
+  const sockets = [];
+  let captured,
+    audioError,
+    checks = 0,
+    closed = 0,
+    flushed = 0;
+  const played = [],
+    pauses = [];
+  let playbackIdle;
+  const id = "12345678-1234-4234-8234-123456789abc";
+  const context = {
+    userId: "synthetic",
+    deviceId: "device",
+    socketUrl: "wss://api.fixture.invalid/api/v1/assistant/conversation/stream",
+    async check() {
+      checks++;
+    },
+    async request(path, body) {
+      assert.equal(path, "/sessions");
+      assert.equal(body.data_scope, "non_sensitive_live_audio");
+      return {
+        session_id: id,
+        ticket: "a".repeat(43),
+        expires_at: Date.now() / 1000 + 600,
+        connect_before: Date.now() / 1000 + 30,
+        protocol_version: 1,
+      };
+    },
+  };
+  class Socket {
+    readyState = 1;
+    bufferedAmount = 0;
+    sent = [];
+    onopen;
+    onmessage;
+    onclose;
+    onerror;
+    send(data) {
+      this.sent.push(data);
+    }
+    close() {
+      this.readyState = 3;
+    }
+    emit(value) {
+      this.onmessage?.({
+        data: value instanceof ArrayBuffer ? value : JSON.stringify(value),
+      });
+    }
+  }
+  const session = createConversationSession({
+    connect: async () => context,
+    socket: () => {
+      const ws = new Socket();
+      sockets.push(ws);
+      return ws;
+    },
+    audio: {
+      async start(callback, error, idle) {
+        captured = callback;
+        audioError = error;
+        playbackIdle = idle;
+      },
+      play(pcm) {
+        played.push(pcm);
+      },
+      flush() {
+        flushed++;
+        played.length = 0;
+      },
+      isPlaying: () => played.length > 0,
+      async pauseCapture(value) {
+        pauses.push(value);
+      },
+      async close() {
+        closed++;
+      },
+    },
+    ...overrides,
+  });
+  async function ready() {
+    await session.start(true);
+    const ws = sockets.at(-1);
+    ws.onopen();
+    assert.deepEqual(JSON.parse(ws.sent[0]), { ticket: "a".repeat(43) });
+    ws.emit({ type: "ready", protocol_version: 1, session_id: id });
+    await tick();
+    return ws;
+  }
+  return {
+    session,
+    sockets,
+    context,
+    ready,
+    played,
+    pauses,
+    capture: (pcm) => captured(pcm),
+    error: () => audioError(),
+    playbackFinished() {
+      played.length = 0;
+      playbackIdle();
+    },
+    counters: () => ({ closed, flushed, checks }),
+    id,
+  };
+}
+
+test("no connection without explicit consent; PCM is little endian and clipped", async () => {
+  const f = fixture();
+  await f.session.start(false);
+  assert.equal(f.sockets.length, 0);
+  const pcm = encodeConversationPCM(Float32Array.of(-2, 0, 2));
+  assert.equal(new DataView(pcm).getInt16(0, true), -32768);
+  assert.equal(new DataView(pcm).getInt16(4, true), 32767);
+  assert.equal(decodeConversationPCM(pcm)[1], 0);
+  assert.throws(() => decodeConversationPCM(new ArrayBuffer(3)));
+  f.session.dispose();
+});
+
+test("duplex capture and playback, follow-up turns, interruption flush, stop clears context", async () => {
+  const f = fixture();
+  const ws = await f.ready();
+  f.capture(new ArrayBuffer(3200));
+  assert.ok(ws.sent.at(-1) instanceof ArrayBuffer);
+  ws.emit({ type: "transcript", role: "user", text: "Tell me a public story" });
+  ws.emit({ type: "transcript", role: "assistant", text: "Once" });
+  ws.emit(new ArrayBuffer(960));
+  assert.equal(f.session.getSnapshot().phase, "responding");
+  ws.emit({ type: "turn_complete" });
+  assert.equal(f.session.getSnapshot().phase, "responding"); // Generation is not audible completion.
+  f.playbackFinished();
+  assert.equal(f.session.getSnapshot().phase, "listening");
+  f.capture(new ArrayBuffer(3200)); // Input remains open while output plays.
+  const before = f.counters().flushed;
+  ws.emit({ type: "interrupted" });
+  assert.ok(f.counters().flushed > before);
+  assert.equal(f.session.getSnapshot().phase, "listening");
+  ws.emit({ type: "transcript", role: "user", text: "Make it shorter" });
+  assert.equal(f.session.getSnapshot().turns.length, 3);
+  f.session.stop();
+  await tick();
+  assert.deepEqual(f.session.getSnapshot().turns, []);
+  assert.equal(ws.readyState, 3);
+  assert.equal(f.counters().closed, 1);
+  f.session.dispose();
+});
+
+test("late replies and audio cannot cross stop/restart generations", async () => {
+  const f = fixture();
+  const old = await f.ready();
+  const late = old.onmessage;
+  f.session.stop();
+  await f.ready();
+  late({
+    data: JSON.stringify({
+      type: "transcript",
+      role: "assistant",
+      text: "stale",
+    }),
+  });
+  assert.deepEqual(f.session.getSnapshot().turns, []);
+  f.session.dispose();
+});
+
+test("validated model action uses approval port once; capture is paused; real receipt returned", async () => {
+  let actions = 0,
+    resolve;
+  const f = fixture({
+    action: async (action) => {
+      actions++;
+      assert.equal(action.percent, 40);
+      return new Promise((done) => {
+        resolve = done;
+      });
+    },
+  });
+  const ws = await f.ready();
+  const event = {
+    type: "action",
+    id: f.id,
+    expires_at: Date.now() / 1000 + 60,
+    action: { capability_id: "media_volume.set", percent: 40 },
+  };
+  ws.emit(event);
+  await tick();
+  assert.equal(actions, 1);
+  assert.equal(f.session.getSnapshot().phase, "approval");
+  const count = ws.sent.length;
+  f.capture(new ArrayBuffer(3200));
+  assert.equal(ws.sent.length, count);
+  resolve("cancelled");
+  await tick();
+  assert.deepEqual(JSON.parse(ws.sent.at(-1)), {
+    type: "action_result",
+    id: f.id,
+    outcome: "cancelled",
+  });
+  assert.deepEqual(f.pauses, [true, false]);
+  ws.emit(event);
+  await tick();
+  assert.equal(actions, 1);
+  assert.equal(f.session.getSnapshot().phase, "error");
+  f.session.dispose();
+});
+
+test("stop cancels outstanding native approval and suppresses its late result", async () => {
+  let signal, resolve;
+  const f = fixture({
+    action: async (_action, _id, _expiry, value) => {
+      signal = value;
+      return new Promise((done) => {
+        resolve = done;
+      });
+    },
+  });
+  const ws = await f.ready();
+  ws.emit({
+    type: "action",
+    id: f.id,
+    expires_at: Date.now() / 1000 + 60,
+    action: { capability_id: "brightness.set_app", percent: 30 },
+  });
+  await tick();
+  const sent = ws.sent.length;
+  f.session.stop();
+  assert.equal(signal.aborted, true);
+  resolve("outcome_unknown");
+  await tick();
+  assert.equal(ws.sent.length, sent);
+  f.session.dispose();
+});
+
+test("invalid/out-of-range action, capture backpressure and quota errors fail closed", async () => {
+  let actions = 0;
+  const f = fixture({
+    action: async () => {
+      actions++;
+      return "verified";
+    },
+  });
+  let ws = await f.ready();
+  ws.emit({
+    type: "action",
+    id: f.id,
+    expires_at: Date.now() / 1000 + 60,
+    action: { capability_id: "media_volume.set", percent: 90 },
+  });
+  assert.equal(actions, 0);
+  assert.equal(f.session.getSnapshot().phase, "error");
+  ws = await f.ready();
+  ws.bufferedAmount = 64001;
+  f.capture(new ArrayBuffer(3200));
+  assert.equal(f.session.getSnapshot().phase, "error");
+  ws = await f.ready();
+  ws.emit({ type: "error", code: "quota_exhausted" });
+  assert.match(f.session.getSnapshot().message, /no paid fallback/);
+  assert.equal(f.sockets.length, 3); // No reconnect or model fallback.
+  f.session.dispose();
+});
+
+test("view memory stays bounded across a long conversation", async () => {
+  const f = fixture(),
+    ws = await f.ready();
+  for (let index = 0; index < 40; index++)
+    ws.emit({
+      type: "transcript",
+      role: index % 2 ? "assistant" : "user",
+      text: "x".repeat(4096),
+    });
+  assert.equal(f.session.getSnapshot().turns.length, 12);
+  assert.ok(
+    f.session.getSnapshot().turns.every((turn) => turn.text.length <= 4096),
+  );
+  f.session.dispose();
+});
+
+test("Stop releases partial recorder setup immediately and discards a late start", async () => {
+  let finish,
+    released = 0;
+  const f = fixture({
+    audio: {
+      start: () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      play() {},
+      flush() {},
+      isPlaying: () => false,
+      async pauseCapture() {},
+      async close() {
+        released++;
+      },
+    },
+  });
+  await f.ready();
+  f.session.stop();
+  assert.equal(released, 1);
+  finish();
+  await tick();
+  assert.equal(f.session.getSnapshot().phase, "idle");
+  assert.deepEqual(f.session.getSnapshot().turns, []);
+  f.session.dispose();
+});
+
+test("Android Live action reaches the existing executor with a valid expiry and cancels on abort", async () => {
+  const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
+  let options,
+    resolve,
+    cancelled = 0;
+  const executions = [];
+  const controls = {
+    conversationContext: async () => {},
+    supportsPlan: (plan) => plan.expires_at > Date.now() / 1000,
+    executePlan(userId, plan) {
+      executions.push({ userId, plan });
+      return new Promise((done) => {
+        resolve = done;
+      });
+    },
+    cancel() {
+      cancelled++;
+    },
+  };
+  const ui = assistantUI(
+    "android",
+    { userId: "synthetic", controls, theme: {}, onClose() {} },
+    "AssistantConversation",
+    {
+      conversationAudio: { createMobileConversationAudio: () => ({}) },
+      conversationFactory(value) {
+        options = value;
+        return {
+          getSnapshot: () => ({ phase: "idle", message: "", turns: [] }),
+          subscribe: () => () => {},
+          stop() {},
+          dispose() {},
+        };
+      },
+    },
+  );
+  try {
+    const expiry = Date.now() / 1000 + 60;
+    const abort = new AbortController();
+    const action = {
+      capability_id: "media_volume.set",
+      schema_version: 1,
+      percent: 40,
+    };
+    const result = options.action(
+      action,
+      "12345678-1234-4234-8234-123456789abc",
+      expiry,
+      abort.signal,
+    );
+    assert.equal(executions.length, 1);
+    assert.equal(executions[0].userId, "synthetic");
+    assert.equal(executions[0].plan.expires_at, expiry);
+    assert.deepEqual(executions[0].plan.steps[0].action, action);
+    abort.abort();
+    assert.equal(cancelled, 1);
+    resolve({ steps: [{ state: "cancelled" }] });
+    assert.equal(await result, "cancelled");
+  } finally {
+    ui.unmount();
+  }
+});

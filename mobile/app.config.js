@@ -17,6 +17,14 @@ module.exports = () => {
   ];
   const plugins = [
     ...base.plugins,
+    ["react-native-audio-api", {
+      iosBackgroundMode: false,
+      androidForegroundService: false,
+      androidPermissions: ["android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"],
+      enableFFmpeg: false,
+      disableStaticExternalLibs: true,
+    }],
+    "./plugins/with-assistant-live-audio",
     platformPlugin,
     [
       "./plugins/with-assistant-wake",

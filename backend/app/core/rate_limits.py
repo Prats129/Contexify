@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from time import time
 
 from fastapi import Depends, HTTPException, Request
+from starlette.requests import HTTPConnection
 
 from app.core.config import settings
 from app.core.logging import logger
@@ -104,7 +105,7 @@ def consume_budgets(budgets: list[Budget]) -> None:
         )
 
 
-def client_address(request: Request) -> str:
+def client_address(request: HTTPConnection) -> str:
     """Use the server-resolved peer, never caller-supplied forwarding headers.
 
     Configure Uvicorn's trusted proxy IPs at deployment. IPv6 /64 addresses

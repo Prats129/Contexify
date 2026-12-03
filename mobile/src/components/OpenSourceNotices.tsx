@@ -14,6 +14,7 @@ import type { AppTheme } from "../theme/colors";
 
 const notices = [
   ["android", "Android runtime and fonts"],
+  ["audio", "Live voice audio library"],
   ["sherpa", "Sherpa dependencies and source links"],
   ["onnx", "ONNX Runtime"],
   ["onnx-third-party", "ONNX third-party notices"],

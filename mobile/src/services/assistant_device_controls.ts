@@ -1,5 +1,6 @@
 import type { PercentExecutionResult } from "../../modules/assistant-device-security";
 import type {
+  ConversationAccess,
   OperationPlan,
   OperationResult,
   PlanningAccess,
@@ -54,6 +55,7 @@ export interface DeviceControls {
     contextId: string,
   ): Promise<PercentExecutionResult>;
   planningContext?: PlanningAccess["planningContext"];
+  conversationContext?: ConversationAccess["conversationContext"];
   enableVolume(userId: string): Promise<void>;
   changeVolume(
     userId: string,

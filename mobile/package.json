@@ -21,6 +21,7 @@
     "expo-web-browser": "~58.0.6",
     "react": "19.3.0",
     "react-native": "0.88.0",
+    "react-native-audio-api": "1.0.2",
     "react-native-safe-area-context": "~5.10.1"
   },
   "devDependencies": {
@@ -40,6 +41,10 @@
     "update": "eas update --channel preview --environment preview"
   },
   "private": true,
+  "react-native-audio-api": {
+    "enableFFmpeg": false,
+    "disableStaticExternalLibs": true
+  },
   "engines": {
     "node": "^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0"
   },

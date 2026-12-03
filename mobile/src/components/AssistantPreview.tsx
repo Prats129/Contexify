@@ -48,6 +48,7 @@ import { ClarificationForm } from "./ClarificationForm";
 import { AppleAssistantTools } from "./AppleAssistantTools";
 import { AppleAlarmManager } from "./AppleAlarmManager";
 import { CommunicationManager } from "./CommunicationManager";
+import { AssistantConversation } from "./AssistantConversation";
 import type { HandsFreeCommand } from "../../modules/assistant-wake";
 
 export function AssistantPreview({
@@ -75,6 +76,7 @@ export function AssistantPreview({
   const [appleToolsOpen, setAppleToolsOpen] = useState(false);
   const [appleAlarmsOpen, setAppleAlarmsOpen] = useState(false);
   const [communicationsOpen, setCommunicationsOpen] = useState(false);
+  const [conversationOpen, setConversationOpen] = useState(false);
   const [initialCommunicationRequest, setInitialCommunicationRequest] =
     useState<{
       text: string;
@@ -422,6 +424,7 @@ export function AssistantPreview({
     }
     if (
       !command ||
+      conversationOpen ||
       !session ||
       !voiceAllowed ||
       command.ownerUserId !== volumeUserId ||
@@ -477,6 +480,7 @@ export function AssistantPreview({
     void processCommand();
   }, [
     handsFreeCommand,
+    conversationOpen,
     voiceAllowed,
     volumeUserId,
     volumeControls,
@@ -636,6 +640,15 @@ export function AssistantPreview({
       </TouchableOpacity>
     );
   }
+  if (conversationOpen && volumeControls && volumeUserId)
+    return (
+      <AssistantConversation
+        userId={volumeUserId}
+        controls={volumeControls}
+        theme={theme}
+        onClose={() => setConversationOpen(false)}
+      />
+    );
   if (communicationsOpen && volumeUserId)
     return (
       <CommunicationManager
@@ -744,6 +757,23 @@ export function AssistantPreview({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
           >
+            {voiceAllowed &&
+              process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true" &&
+              volumeAllowed &&
+              Number(Platform.Version) >= 31 &&
+              volumeControls?.conversationContext &&
+              volumeUserId &&
+              button(
+                "Live conversation",
+                () => {
+                  clearCommand();
+                  setConversationOpen(true);
+                },
+                controlBusy ||
+                  capturing ||
+                  wakeState.phase !== "idle" ||
+                  handsFreeProcessing.current,
+              )}
             <Text style={{ color: theme.textMuted }}>
               {state?.planningConsent
                 ? volumeAllowed

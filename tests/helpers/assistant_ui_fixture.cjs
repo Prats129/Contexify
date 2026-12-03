@@ -116,6 +116,7 @@ function assistantUI(
   };
   const filename = [
     "ReminderManager",
+    "AssistantConversation",
     "AlarmManager",
     "AppleAssistantTools",
     "AppleAlarmManager",
@@ -150,6 +151,10 @@ function assistantUI(
     document,
     window,
     require(name) {
+      if (name === "./AssistantConversation")
+        return {
+          AssistantConversation: (props) => jsx("AssistantConversation", props),
+        };
       if (name === "./AppleAssistantTools")
         return { AppleAssistantTools: () => jsx("AppleAssistantTools", {}) };
       if (name === "./CommunicationManager")
@@ -195,7 +200,10 @@ function assistantUI(
       }
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (name === "@contexify/assistant-core") return core;
+      if (name === "@contexify/assistant-core")
+        return ports.conversationFactory
+          ? { ...core, createConversationSession: ports.conversationFactory }
+          : core;
       if (name === "react-native")
         return {
           Platform: { OS: platform, Version: ports.androidVersion },
@@ -225,6 +233,8 @@ function assistantUI(
         };
       if (name === "react-native-safe-area-context")
         return { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) };
+      if (name.endsWith("/assistant_conversation_audio"))
+        return ports.conversationAudio;
       if (name.endsWith("/assistant_voice"))
         return {
           createMobileVoiceAdapter: () => voice,
