@@ -131,7 +131,10 @@ function assistantUI(
       : "frontend/src/components/Modals/AssistantPreview.tsx";
   const source = fs
     .readFileSync(filename, "utf8")
-    .replaceAll("import.meta.env.VITE_ASSISTANT_VOICE_ENABLED", '"false"');
+    .replaceAll(
+      "import.meta.env.VITE_ASSISTANT_VOICE_ENABLED",
+      JSON.stringify(ports.voiceEnabled ? "true" : "false"),
+    );
   const code = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

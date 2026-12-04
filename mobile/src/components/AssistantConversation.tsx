@@ -203,7 +203,7 @@ export function AssistantConversation({
               {turn.role === "user" ? "You" : "Assistant"}: {turn.text}
             </Text>
           ))}
-          {button("Back to commands", close)}
+          {button("Back to assistant", close)}
         </ScrollView>
       </View>
     </Modal>

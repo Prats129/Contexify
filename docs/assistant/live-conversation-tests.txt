@@ -77,3 +77,15 @@ REPORT
 For each item: passed, failed (exact visible error/behavior), or not tested.
 Never paste an API key, password, real private conversation or contact details.
 The existing deferred hands-free TXT checks and iOS acceptance remain separate.
+
+ASSISTANT ENTRY UI FOLLOW-UP (code 25)
+Pending manual UI acceptance; do not repeat the passed conversation batch above.
+1. Open Assistant: the supported signed-in build shows Talk naturally and Commands
+   and tools. No microphone starts and no AI request is sent simply by opening it.
+2. Talk naturally opens Live conversation. Consent and Start remain explicit;
+   Back to assistant stops Live and returns to the choice screen.
+3. Commands and tools opens the existing command/setup/tools screen. Enter a draft,
+   then Back to assistant: reopening Commands must show empty text with microphone
+   consent unchecked. Existing Android approval dialogs are unchanged.
+If Live is unavailable (including signed-out Web), typed preview stays directly
+accessible. An existing hands-free handoff opens Commands without an extra tap.

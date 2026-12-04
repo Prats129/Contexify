@@ -152,6 +152,31 @@ rebuilding the files and fresh approval to trust the test certificate. The user
 should close the test tab and reset any remembered microphone permission in browser
 site settings; that browser setting has not been independently verified.
 
+## Assistant entry UI follow-up
+
+Supported signed-in Android/Web builds open Assistant with two choices: **Talk
+naturally** and **Commands and tools**. Setup, local dictation and wake controls
+stay in the command view. Android's one-time device setup remains available on
+the choice screen because the current Live device session requires enrollment.
+Opening either screen never grants microphone or cloud consent. Returning home
+clears the command session; leaving Live stops it through the existing controller.
+Hands-free command imports still route to the existing executor without an extra
+selection. Builds without Live retain direct typed preview. There are no new
+dependencies, provider paths or approval policies in this UI slice.
+
+The compatible Android artifact is code 25,
+`Contexify-Assistant-UI-Test-1.4.3-25.apk`; APK 24 remains the earlier voice acceptance
+artifact. On 2026-12-04 APK 25 assembly, native test tasks and package/source/TLS
+inspection passed. SHA-256:
+`82bdeb2f42c011e36ccf981f952d13d608da19ad6ef2fc7d97c1794615ad952a`.
+Both client type checks passed, as did 61 targeted client tests and a further
+compatibility batch (34 tests, including the six entry-UI cases already counted
+in the targeted batch). The Web bundle compiled with both choices and a separate
+capture worklet; its temporary output was removed after verification. No new
+dependencies, cloud build or provider request was used. Temporary Windows
+certificate trust remains removed. The focused phone/Web visual UI checks are
+still pending; these automated results do not mark them passed.
+
 ## Dependency evidence
 
 - [RN compatibility](https://docs.swmansion.com/react-native-audio-api/docs/other/compatibility/):

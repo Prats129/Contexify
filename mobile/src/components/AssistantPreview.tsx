@@ -77,6 +77,7 @@ export function AssistantPreview({
   const [appleAlarmsOpen, setAppleAlarmsOpen] = useState(false);
   const [communicationsOpen, setCommunicationsOpen] = useState(false);
   const [conversationOpen, setConversationOpen] = useState(false);
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const [initialCommunicationRequest, setInitialCommunicationRequest] =
     useState<{
       text: string;
@@ -121,6 +122,15 @@ export function AssistantPreview({
     Boolean(volumeUserId && volumeControls) &&
     process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
     process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true";
+  const liveAvailable = Boolean(
+    voiceAllowed &&
+    process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true" &&
+    volumeAllowed &&
+    Number(Platform.Version) >= 31 &&
+    volumeControls?.conversationContext &&
+    volumeUserId,
+  );
+  const showHome = liveAvailable && !commandsOpen;
   async function runPlan(recovery = false) {
     if (
       !volumeAllowed ||
@@ -439,6 +449,7 @@ export function AssistantPreview({
       appleAlarmsOpen
     )
       return;
+    setCommandsOpen(true);
     importedHandsFree.current = command.id;
     handsFreeProcessing.current = true;
     wakeRef.current?.cancel();
@@ -640,6 +651,21 @@ export function AssistantPreview({
       </TouchableOpacity>
     );
   }
+  const deviceSetup = volumeAllowed && (
+    <View style={{ gap: 8 }}>
+      <Text style={{ color: theme.textMuted }}>
+        First time on this phone? Enable device controls once before live voice
+        or device commands. Each action still needs approval.
+      </Text>
+      {button(
+        "Enable device controls on this device",
+        () => {
+          void runControl(true);
+        },
+        controlBusy || busy,
+      )}
+    </View>
+  );
   if (conversationOpen && volumeControls && volumeUserId)
     return (
       <AssistantConversation
@@ -757,498 +783,536 @@ export function AssistantPreview({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ gap: 12, paddingBottom: 8 }}
           >
-            {voiceAllowed &&
-              process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true" &&
-              volumeAllowed &&
-              Number(Platform.Version) >= 31 &&
-              volumeControls?.conversationContext &&
-              volumeUserId &&
-              button(
-                "Live conversation",
-                () => {
-                  clearCommand();
-                  setConversationOpen(true);
-                },
-                controlBusy ||
-                  capturing ||
-                  wakeState.phase !== "idle" ||
-                  handsFreeProcessing.current,
-              )}
-            <Text style={{ color: theme.textMuted }}>
-              {state?.planningConsent
-                ? volumeAllowed
-                  ? "Type or speak a public test command. Approve each supported action in Android."
-                  : "Send a command to review its plan. Device actions are unavailable in this build."
-                : volumeAllowed
-                  ? "AI is off. Type or dictate an exact command, review it, then confirm supported setting changes."
-                  : Platform.OS === "ios" && remindersAllowed
-                    ? "Typed commands are previews here. Use Reminders and settings or iPhone alarms and timers to review private schedules."
-                    : "Type or dictate a command, then review the steps. Device actions are unavailable here."}
-            </Text>
-            {volumeAllowed && (
-              <View style={{ gap: 8 }}>
-                <Text style={{ color: theme.textMuted }}>
-                  First time on this phone? Enable device controls once. If
-                  already enabled, skip this setup. Every action still needs
-                  approval.
-                </Text>
-                {button(
-                  "Enable device controls on this device",
-                  () => {
-                    void runControl(true);
-                  },
-                  controlBusy || busy,
-                )}
-              </View>
-            )}
-            {state?.availability.recognition && (
-              <View style={{ gap: 8 }}>
+            {showHome ? (
+              <View style={{ gap: 16 }}>
                 <Text style={{ color: theme.textMain, fontWeight: "600" }}>
-                  Voice setup
+                  What would you like to do?
                 </Text>
-                {androidMicrophone && microphonePermission !== "granted" && (
-                  <>
-                    <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                      Allow Android microphone access first. This does not start
-                      recording.
-                    </Text>
-                    {microphonePermission === "blocked" ? (
-                      <Text style={{ color: theme.textMuted }}>
-                        Allow microphone access in Android Settings → Apps →
-                        this app → Permissions.
-                      </Text>
-                    ) : (
-                      button(
-                        permissionBusy
-                          ? "Requesting microphone access…"
-                          : microphonePermission === "checking"
-                            ? "Checking microphone access…"
-                            : "Grant microphone access",
-                        () => {
-                          void grantMicrophoneAccess();
-                        },
-                        busy || microphonePermission === "checking",
-                      )
-                    )}
-                  </>
-                )}
-                {Boolean(permissionMessage) && (
+                <View style={{ gap: 8 }}>
+                  {button(
+                    "Talk naturally",
+                    () => {
+                      clearCommand();
+                      setConversationOpen(true);
+                    },
+                    busy || capturing || handsFreeProcessing.current,
+                  )}
+                  <Text style={{ color: theme.textMuted }}>
+                    Have a voice conversation, ask follow-up questions and
+                    interrupt. You'll choose whether to share microphone audio
+                    before starting.
+                  </Text>
+                </View>
+                <View style={{ gap: 8 }}>
+                  {button(
+                    "Commands and tools",
+                    () => setCommandsOpen(true),
+                    busy,
+                  )}
+                  <Text style={{ color: theme.textMuted }}>
+                    Type or dictate commands, or open reminders, alarms and
+                    message tools. Supported device actions still ask for
+                    approval.
+                  </Text>
+                </View>
+                {deviceSetup}
+                {Boolean(controlMessage) && (
                   <Text
                     accessibilityLiveRegion="polite"
                     style={{ color: theme.textMain }}
                   >
-                    {permissionMessage}
+                    {controlMessage}
                   </Text>
                 )}
-                <TouchableOpacity
-                  accessibilityRole="checkbox"
-                  disabled={
-                    !state.consent && (permissionBusy || !microphoneReady)
+              </View>
+            ) : (
+              <>
+                {liveAvailable &&
+                  button("Back to assistant", () => {
+                    clearCommand();
+                    setCommandsOpen(false);
+                  })}
+                <Text style={{ color: theme.textMuted }}>
+                  {state?.planningConsent
+                    ? volumeAllowed
+                      ? "Type or speak a public test command. Approve each supported action in Android."
+                      : "Send a command to review its plan. Device actions are unavailable in this build."
+                    : volumeAllowed
+                      ? "AI is off. Type or dictate an exact command, review it, then confirm supported setting changes."
+                      : Platform.OS === "ios" && remindersAllowed
+                        ? "Typed commands are previews here. Use Reminders and settings or iPhone alarms and timers to review private schedules."
+                        : "Type or dictate a command, then review the steps. Device actions are unavailable here."}
+                </Text>
+                {deviceSetup}
+                {state?.availability.recognition && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={{ color: theme.textMain, fontWeight: "600" }}>
+                      Voice setup
+                    </Text>
+                    {androidMicrophone &&
+                      microphonePermission !== "granted" && (
+                        <>
+                          <Text
+                            style={{ color: theme.textMuted, fontSize: 12 }}
+                          >
+                            Allow Android microphone access first. This does not
+                            start recording.
+                          </Text>
+                          {microphonePermission === "blocked" ? (
+                            <Text style={{ color: theme.textMuted }}>
+                              Allow microphone access in Android Settings → Apps
+                              → this app → Permissions.
+                            </Text>
+                          ) : (
+                            button(
+                              permissionBusy
+                                ? "Requesting microphone access…"
+                                : microphonePermission === "checking"
+                                  ? "Checking microphone access…"
+                                  : "Grant microphone access",
+                              () => {
+                                void grantMicrophoneAccess();
+                              },
+                              busy || microphonePermission === "checking",
+                            )
+                          )}
+                        </>
+                      )}
+                    {Boolean(permissionMessage) && (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={{ color: theme.textMain }}
+                      >
+                        {permissionMessage}
+                      </Text>
+                    )}
+                    <TouchableOpacity
+                      accessibilityRole="checkbox"
+                      disabled={
+                        !state.consent && (permissionBusy || !microphoneReady)
+                      }
+                      accessibilityState={{
+                        checked: state.consent,
+                        disabled:
+                          !state.consent &&
+                          (permissionBusy || !microphoneReady),
+                      }}
+                      onPress={() => {
+                        if (!state.consent && !microphoneReady) return;
+                        setPermissionMessage("");
+                        wakeRef.current?.cancel();
+                        sessionRef.current?.setConsent(!state.consent);
+                      }}
+                      style={{
+                        minHeight: 44,
+                        justifyContent: "center",
+                        opacity: !state.consent && !microphoneReady ? 0.45 : 1,
+                      }}
+                    >
+                      <Text style={{ color: theme.textMain }}>
+                        {state.consent ? "☑" : "☐"} Allow the microphone in this
+                        session.
+                      </Text>
+                    </TouchableOpacity>
+                    <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                      English speech stays on this phone unless you also allow
+                      AI planning. Closing Assistant or leaving the app clears
+                      session consent.
+                    </Text>
+                  </View>
+                )}
+                {volumeUserId &&
+                  volumeControls?.planningContext &&
+                  planningAllowed && (
+                    <TouchableOpacity
+                      accessibilityRole="checkbox"
+                      disabled={wakeBusy && !state?.planningConsent}
+                      accessibilityState={{
+                        checked: state?.planningConsent ?? false,
+                      }}
+                      onPress={() => {
+                        finishHandsFreeHandoff();
+                        controlOperation.current++;
+                        volumeControls.cancel();
+                        setControlMessage("");
+                        sessionRef.current?.setPlanningConsent(
+                          !state?.planningConsent,
+                        );
+                      }}
+                      style={{
+                        minHeight: 44,
+                        justifyContent: "center",
+                        gap: 4,
+                      }}
+                    >
+                      <Text style={{ color: theme.textMain }}>
+                        {state?.planningConsent ? "☑" : "☐"} Allow AI planning
+                        in this session.
+                      </Text>
+                      <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                        Public test commands only; do not enter personal
+                        information. When on, finished voice transcripts are
+                        sent for AI planning. Each supported action still needs
+                        its own approval. When off, speech stays as editable
+                        text for local review.
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                {wakeAllowed && (
+                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                    Tap Listen for {DEFAULT_WAKE_PHRASE}, say “
+                    {DEFAULT_WAKE_PHRASE}
+                    ”, then pause. Speak your command when “Speak your command
+                    now” appears. Wake listening stops after one command, 30
+                    seconds, or when you leave.
+                  </Text>
+                )}
+                <Text style={{ color: theme.textMain, fontWeight: "600" }}>
+                  Your command or transcript
+                </Text>
+                <TextInput
+                  accessibilityLabel="Your command or transcript"
+                  multiline
+                  maxLength={1024}
+                  autoCorrect={false}
+                  editable={
+                    !wakeBusy &&
+                    !controlBusy &&
+                    !capturing &&
+                    (state?.phase !== "processing" || state.planningConsent)
                   }
-                  accessibilityState={{
-                    checked: state.consent,
-                    disabled:
-                      !state.consent && (permissionBusy || !microphoneReady),
-                  }}
-                  onPress={() => {
-                    if (!state.consent && !microphoneReady) return;
-                    setPermissionMessage("");
-                    wakeRef.current?.cancel();
-                    sessionRef.current?.setConsent(!state.consent);
-                  }}
-                  style={{
-                    minHeight: 44,
-                    justifyContent: "center",
-                    opacity: !state.consent && !microphoneReady ? 0.45 : 1,
-                  }}
-                >
-                  <Text style={{ color: theme.textMain }}>
-                    {state.consent ? "☑" : "☐"} Allow the microphone in this
-                    session.
-                  </Text>
-                </TouchableOpacity>
-                <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                  English speech stays on this phone unless you also allow AI
-                  planning. Closing Assistant or leaving the app clears session
-                  consent.
-                </Text>
-              </View>
-            )}
-            {volumeUserId &&
-              volumeControls?.planningContext &&
-              planningAllowed && (
-                <TouchableOpacity
-                  accessibilityRole="checkbox"
-                  disabled={wakeBusy && !state?.planningConsent}
-                  accessibilityState={{
-                    checked: state?.planningConsent ?? false,
-                  }}
-                  onPress={() => {
+                  value={state?.transcript ?? ""}
+                  onChangeText={(text) => {
                     finishHandsFreeHandoff();
-                    controlOperation.current++;
-                    volumeControls.cancel();
                     setControlMessage("");
-                    sessionRef.current?.setPlanningConsent(
-                      !state?.planningConsent,
-                    );
+                    sessionRef.current?.setTranscript(text);
                   }}
-                  style={{ minHeight: 44, justifyContent: "center", gap: 4 }}
-                >
-                  <Text style={{ color: theme.textMain }}>
-                    {state?.planningConsent ? "☑" : "☐"} Allow AI planning in
-                    this session.
-                  </Text>
-                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                    Public test commands only; do not enter personal
-                    information. When on, finished voice transcripts are sent
-                    for AI planning. Each supported action still needs its own
-                    approval. When off, speech stays as editable text for local
-                    review.
-                  </Text>
-                </TouchableOpacity>
-              )}
-            {wakeAllowed && (
-              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                Tap Listen for {DEFAULT_WAKE_PHRASE}, say “{DEFAULT_WAKE_PHRASE}
-                ”, then pause. Speak your command when “Speak your command now”
-                appears. Wake listening stops after one command, 30 seconds, or
-                when you leave.
-              </Text>
-            )}
-            <Text style={{ color: theme.textMain, fontWeight: "600" }}>
-              Your command or transcript
-            </Text>
-            <TextInput
-              accessibilityLabel="Your command or transcript"
-              multiline
-              maxLength={1024}
-              autoCorrect={false}
-              editable={
-                !wakeBusy &&
-                !controlBusy &&
-                !capturing &&
-                (state?.phase !== "processing" || state.planningConsent)
-              }
-              value={state?.transcript ?? ""}
-              onChangeText={(text) => {
-                finishHandsFreeHandoff();
-                setControlMessage("");
-                sessionRef.current?.setTranscript(text);
-              }}
-              placeholder="Set media volume to 50%"
-              placeholderTextColor={theme.textMuted}
-              textAlignVertical="top"
-              style={{
-                color: theme.textMain,
-                backgroundColor: theme.bgInput,
-                minHeight: 100,
-                maxHeight: 190,
-                borderWidth: 1,
-                borderColor: theme.borderSubtle,
-                borderRadius: 10,
-                padding: 12,
-                fontSize: 16,
-              }}
-            />
-            {Boolean(state?.partial) && (
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{ color: theme.textMuted }}
-              >
-                Hearing: {state?.partial}
-              </Text>
-            )}
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {button(
-                state?.planningConsent ? "Send command" : "Review command",
-                () => {
-                  Keyboard.dismiss();
-                  setControlMessage("");
-                  void sessionRef.current?.review();
-                },
-                busy || !state?.transcript.trim(),
-              )}
-              {button("Clear / cancel", clearCommand)}
-            </View>
-            {state?.clarification && (
-              <ClarificationForm
-                key={state.clarification.id}
-                pending={state.clarification}
-                theme={theme}
-                busy={busy}
-                onSubmit={(answer, consent) => {
-                  void sessionRef.current?.clarify(
-                    answer,
-                    consent,
-                    state.clarification!.id,
-                  );
-                }}
-              />
-            )}
-            {!voiceAllowed &&
-              state?.phase === "idle" &&
-              state.preview === null &&
-              Boolean(state.message) && (
-                <Text style={{ color: theme.textMain }}>{state.message}</Text>
-              )}
-            <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-              Examples: “open clock”, “brightness to 40 percent”, “set volume to
-              50%”. Supported ranges: media volume 0–70%, app brightness
-              10–100%. Nothing is saved to chat history.
-            </Text>
-            {state?.preview?.map((step, index) => (
-              <View
-                key={index}
-                style={{
-                  borderRadius: 10,
-                  backgroundColor: theme.bgInput,
-                  padding: 12,
-                  gap: 4,
-                }}
-              >
-                <Text style={{ color: theme.textMain }}>
-                  {index + 1}. {step.description}
-                </Text>
-                {!step.availableOnPlatform && (
-                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                    This action is preview only in this flow.
+                  placeholder="Set media volume to 50%"
+                  placeholderTextColor={theme.textMuted}
+                  textAlignVertical="top"
+                  style={{
+                    color: theme.textMain,
+                    backgroundColor: theme.bgInput,
+                    minHeight: 100,
+                    maxHeight: 190,
+                    borderWidth: 1,
+                    borderColor: theme.borderSubtle,
+                    borderRadius: 10,
+                    padding: 12,
+                    fontSize: 16,
+                  }}
+                />
+                {Boolean(state?.partial) && (
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    style={{ color: theme.textMuted }}
+                  >
+                    Hearing: {state?.partial}
                   </Text>
                 )}
-              </View>
-            ))}
-            {volumeAllowed &&
-              !state?.planningConsent &&
-              reviewedVolumePercent(state?.reviewed ?? null) !== null && (
-                <View style={{ gap: 8 }}>
+                <View
+                  style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}
+                >
                   {button(
-                    controlBusy
-                      ? "Waiting for volume result..."
-                      : "Confirm volume change",
+                    state?.planningConsent ? "Send command" : "Review command",
                     () => {
-                      void runControl(false);
-                    },
-                    busy || !state?.preview,
-                  )}
-                </View>
-              )}
-            {brightnessAllowed &&
-              reviewedBrightnessPercent(state?.reviewed ?? null) !== null && (
-                <View style={{ gap: 8 }}>
-                  <Text style={{ color: theme.textMuted }}>
-                    Contexify app-window brightness only, 10-100%. System
-                    brightness and other apps are unaffected. The previous
-                    app-window setting returns when Contexify goes into the
-                    background.
-                  </Text>
-                  {button(
-                    controlBusy
-                      ? "Waiting for control result..."
-                      : "Confirm app brightness change",
-                    () => {
-                      void runControl(false, "brightness");
-                    },
-                    controlBusy ||
-                      busy ||
-                      !state?.preview ||
-                      reviewedBrightnessPercent(state.reviewed) === null,
-                  )}
-                </View>
-              )}
-            {button(
-              toolsOpen ? "Hide tools and support" : "Tools and support",
-              () => setToolsOpen((open) => !open),
-              busy,
-            )}
-            {toolsOpen && (
-              <View style={{ gap: 12 }}>
-                {state?.availability.synthesis &&
-                  button(
-                    "Read preview aloud",
-                    () => {
+                      Keyboard.dismiss();
                       setControlMessage("");
-                      void sessionRef.current?.readPreview();
+                      void sessionRef.current?.review();
                     },
-                    busy || !state.preview,
+                    busy || !state?.transcript.trim(),
                   )}
-                {Platform.OS === "ios" &&
-                  button(
-                    appleToolsOpen
-                      ? "Hide iPhone tools"
-                      : "iPhone tools and support",
-                    () => {
-                      clearCommand();
-                      setAppleToolsOpen((open) => !open);
-                    },
-                    Boolean(busy),
-                  )}
-                {Platform.OS === "ios" && appleToolsOpen && state && (
-                  <AppleAssistantTools
+                  {button("Clear / cancel", clearCommand)}
+                </View>
+                {state?.clarification && (
+                  <ClarificationForm
+                    key={state.clarification.id}
+                    pending={state.clarification}
                     theme={theme}
-                    voice={state.availability}
-                    signedIn={Boolean(volumeUserId)}
-                    beforeOpen={clearCommand}
-                    scheduling={{
-                      reminders: remindersAllowed,
-                      alarms: volumeControls?.appleAlarmSupported?.() === true,
-                      timers: volumeControls?.appleTimerSupported?.() === true,
+                    busy={busy}
+                    onSubmit={(answer, consent) => {
+                      void sessionRef.current?.clarify(
+                        answer,
+                        consent,
+                        state.clarification!.id,
+                      );
                     }}
                   />
                 )}
-                {Platform.OS === "ios" &&
-                  volumeUserId &&
-                  volumeControls?.appleAlarmSupported?.() &&
-                  button(
-                    "iPhone alarms and timers",
-                    () => {
-                      clearCommand();
-                      setAppleAlarmsOpen(true);
-                    },
-                    Boolean(busy),
-                  )}
-                {volumeAllowed &&
-                  button(
-                    "Alarms in Clock",
-                    () => {
-                      clearCommand();
-                      setAlarmsOpen(true);
-                    },
-                    Boolean(busy),
-                  )}
-                {(volumeAllowed || remindersAllowed) &&
-                  button(
-                    "Reminders and settings",
-                    () => {
-                      clearCommand();
-                      setRemindersOpen(true);
-                    },
-                    Boolean(busy),
-                  )}
-                {volumeUserId &&
-                  process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED ===
-                    "true" &&
-                  process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" &&
-                  button(
-                    "Calls and messages",
-                    () => {
-                      clearCommand();
-                      setInitialCommunicationRequest(null);
-                      setCommunicationsOpen(true);
-                    },
-                    busy,
-                  )}
-                {Platform.OS === "android" && deviceChecksAllowed && (
-                  <View style={{ gap: 8 }}>
-                    <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                      Check media-volume support, the app window, Spotify and
-                      reviewed Clock apps locally. Results stay in this screen.
-                      This does not enable device actions.
+                {!voiceAllowed &&
+                  state?.phase === "idle" &&
+                  state.preview === null &&
+                  Boolean(state.message) && (
+                    <Text style={{ color: theme.textMain }}>
+                      {state.message}
                     </Text>
-                    {button(
-                      checkingDevice
-                        ? "Checking Android support..."
-                        : "Check Android support",
-                      () => {
-                        void checkDevice();
-                      },
-                      checkingDevice || busy,
-                    )}
-                    {Boolean(deviceMessage) && (
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={{ color: theme.textMuted, fontSize: 12 }}
-                      >
-                        {deviceMessage}
+                  )}
+                <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                  Examples: “open clock”, “brightness to 40 percent”, “set
+                  volume to 50%”. Supported ranges: media volume 0–70%, app
+                  brightness 10–100%. Nothing is saved to chat history.
+                </Text>
+                {state?.preview?.map((step, index) => (
+                  <View
+                    key={index}
+                    style={{
+                      borderRadius: 10,
+                      backgroundColor: theme.bgInput,
+                      padding: 12,
+                      gap: 4,
+                    }}
+                  >
+                    <Text style={{ color: theme.textMain }}>
+                      {index + 1}. {step.description}
+                    </Text>
+                    {!step.availableOnPlatform && (
+                      <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                        This action is preview only in this flow.
                       </Text>
                     )}
                   </View>
-                )}
-                {volumeAllowed && (
-                  <View style={{ gap: 8 }}>
-                    {volumeControls?.reconcilePlans &&
-                      button(
-                        "Check previous actions",
+                ))}
+                {volumeAllowed &&
+                  !state?.planningConsent &&
+                  reviewedVolumePercent(state?.reviewed ?? null) !== null && (
+                    <View style={{ gap: 8 }}>
+                      {button(
+                        controlBusy
+                          ? "Waiting for volume result..."
+                          : "Confirm volume change",
                         () => {
-                          void runPlan(true);
+                          void runControl(false);
+                        },
+                        busy || !state?.preview,
+                      )}
+                    </View>
+                  )}
+                {brightnessAllowed &&
+                  reviewedBrightnessPercent(state?.reviewed ?? null) !==
+                    null && (
+                    <View style={{ gap: 8 }}>
+                      <Text style={{ color: theme.textMuted }}>
+                        Contexify app-window brightness only, 10-100%. System
+                        brightness and other apps are unaffected. The previous
+                        app-window setting returns when Contexify goes into the
+                        background.
+                      </Text>
+                      {button(
+                        controlBusy
+                          ? "Waiting for control result..."
+                          : "Confirm app brightness change",
+                        () => {
+                          void runControl(false, "brightness");
+                        },
+                        controlBusy ||
+                          busy ||
+                          !state?.preview ||
+                          reviewedBrightnessPercent(state.reviewed) === null,
+                      )}
+                    </View>
+                  )}
+                {button(
+                  toolsOpen ? "Hide tools and support" : "Tools and support",
+                  () => setToolsOpen((open) => !open),
+                  busy,
+                )}
+                {toolsOpen && (
+                  <View style={{ gap: 12 }}>
+                    {state?.availability.synthesis &&
+                      button(
+                        "Read preview aloud",
+                        () => {
+                          setControlMessage("");
+                          void sessionRef.current?.readPreview();
+                        },
+                        busy || !state.preview,
+                      )}
+                    {Platform.OS === "ios" &&
+                      button(
+                        appleToolsOpen
+                          ? "Hide iPhone tools"
+                          : "iPhone tools and support",
+                        () => {
+                          clearCommand();
+                          setAppleToolsOpen((open) => !open);
+                        },
+                        Boolean(busy),
+                      )}
+                    {Platform.OS === "ios" && appleToolsOpen && state && (
+                      <AppleAssistantTools
+                        theme={theme}
+                        voice={state.availability}
+                        signedIn={Boolean(volumeUserId)}
+                        beforeOpen={clearCommand}
+                        scheduling={{
+                          reminders: remindersAllowed,
+                          alarms:
+                            volumeControls?.appleAlarmSupported?.() === true,
+                          timers:
+                            volumeControls?.appleTimerSupported?.() === true,
+                        }}
+                      />
+                    )}
+                    {Platform.OS === "ios" &&
+                      volumeUserId &&
+                      volumeControls?.appleAlarmSupported?.() &&
+                      button(
+                        "iPhone alarms and timers",
+                        () => {
+                          clearCommand();
+                          setAppleAlarmsOpen(true);
+                        },
+                        Boolean(busy),
+                      )}
+                    {volumeAllowed &&
+                      button(
+                        "Alarms in Clock",
+                        () => {
+                          clearCommand();
+                          setAlarmsOpen(true);
+                        },
+                        Boolean(busy),
+                      )}
+                    {(volumeAllowed || remindersAllowed) &&
+                      button(
+                        "Reminders and settings",
+                        () => {
+                          clearCommand();
+                          setRemindersOpen(true);
+                        },
+                        Boolean(busy),
+                      )}
+                    {volumeUserId &&
+                      process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED ===
+                        "true" &&
+                      process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !==
+                        "true" &&
+                      button(
+                        "Calls and messages",
+                        () => {
+                          clearCommand();
+                          setInitialCommunicationRequest(null);
+                          setCommunicationsOpen(true);
                         },
                         busy,
                       )}
+                    {Platform.OS === "android" && deviceChecksAllowed && (
+                      <View style={{ gap: 8 }}>
+                        <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                          Check media-volume support, the app window, Spotify
+                          and reviewed Clock apps locally. Results stay in this
+                          screen. This does not enable device actions.
+                        </Text>
+                        {button(
+                          checkingDevice
+                            ? "Checking Android support..."
+                            : "Check Android support",
+                          () => {
+                            void checkDevice();
+                          },
+                          checkingDevice || busy,
+                        )}
+                        {Boolean(deviceMessage) && (
+                          <Text
+                            accessibilityLiveRegion="polite"
+                            style={{ color: theme.textMuted, fontSize: 12 }}
+                          >
+                            {deviceMessage}
+                          </Text>
+                        )}
+                      </View>
+                    )}
+                    {volumeAllowed && (
+                      <View style={{ gap: 8 }}>
+                        {volumeControls?.reconcilePlans &&
+                          button(
+                            "Check previous actions",
+                            () => {
+                              void runPlan(true);
+                            },
+                            busy,
+                          )}
+                      </View>
+                    )}
                   </View>
                 )}
-              </View>
+              </>
             )}
           </ScrollView>
-          <View
-            style={{
-              gap: 8,
-              paddingTop: 12,
-              borderTopWidth: 1,
-              borderColor: theme.borderSubtle,
-            }}
-          >
-            <Text
-              accessibilityLabel="Assistant listening status"
-              accessibilityRole="header"
-              accessibilityLiveRegion="polite"
-              style={{ color: theme.textMain, fontWeight: "700" }}
+          {!showHome && (
+            <View
+              style={{
+                gap: 8,
+                paddingTop: 12,
+                borderTopWidth: 1,
+                borderColor: theme.borderSubtle,
+              }}
             >
-              {statusHeading}
-            </Text>
-            <Text
-              accessibilityLiveRegion="polite"
-              style={{ color: theme.textMain }}
-            >
-              {!voiceAllowed
-                ? "Sign in to use assistant voice and device controls. You can still review typed commands."
-                : (wakeBusy &&
-                    wakeState.phase !== "handoff" &&
-                    wakeState.message) ||
-                  controlMessage ||
-                  state?.message ||
-                  wakeState.message ||
-                  state?.availability.message}
-            </Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              {wakeAllowed &&
-                state?.availability.recognition &&
-                button(
-                  wakeBusy
-                    ? "Stop wake listening"
-                    : `Listen for ${DEFAULT_WAKE_PHRASE}`,
-                  () => {
-                    if (wakeBusy) {
-                      wakeRef.current?.cancel();
-                      sessionRef.current?.clear();
-                    } else {
-                      if (!microphoneReady) return;
-                      setControlMessage("");
-                      sessionRef.current?.setTranscript("");
-                      void wakeRef.current?.start();
-                    }
-                  },
-                  wakeBusy
-                    ? wakeState.phase === "stopping"
-                    : busy || !state.consent || !microphoneReady,
-                )}
-              {state?.availability.recognition &&
-                button(
-                  capturing ? "Stop microphone" : "Use microphone",
-                  () => {
-                    setControlMessage("");
-                    if (capturing) sessionRef.current?.stop();
-                    else if (microphoneReady && state?.consent)
-                      void sessionRef.current?.listen();
-                  },
-                  !capturing && (busy || !state.consent || !microphoneReady),
-                )}
-            </View>
-            {state?.availability.recognition && !state.consent && (
-              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                {microphoneReady
-                  ? "Allow the microphone in Voice setup above to speak."
-                  : "Grant microphone access in Voice setup above, or type your command."}
+              <Text
+                accessibilityLabel="Assistant listening status"
+                accessibilityRole="header"
+                accessibilityLiveRegion="polite"
+                style={{ color: theme.textMain, fontWeight: "700" }}
+              >
+                {statusHeading}
               </Text>
-            )}
-          </View>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ color: theme.textMain }}
+              >
+                {!voiceAllowed
+                  ? "Sign in to use assistant voice and device controls. You can still review typed commands."
+                  : (wakeBusy &&
+                      wakeState.phase !== "handoff" &&
+                      wakeState.message) ||
+                    controlMessage ||
+                    state?.message ||
+                    wakeState.message ||
+                    state?.availability.message}
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {wakeAllowed &&
+                  state?.availability.recognition &&
+                  button(
+                    wakeBusy
+                      ? "Stop wake listening"
+                      : `Listen for ${DEFAULT_WAKE_PHRASE}`,
+                    () => {
+                      if (wakeBusy) {
+                        wakeRef.current?.cancel();
+                        sessionRef.current?.clear();
+                      } else {
+                        if (!microphoneReady) return;
+                        setControlMessage("");
+                        sessionRef.current?.setTranscript("");
+                        void wakeRef.current?.start();
+                      }
+                    },
+                    wakeBusy
+                      ? wakeState.phase === "stopping"
+                      : busy || !state.consent || !microphoneReady,
+                  )}
+                {state?.availability.recognition &&
+                  button(
+                    capturing ? "Stop microphone" : "Use microphone",
+                    () => {
+                      setControlMessage("");
+                      if (capturing) sessionRef.current?.stop();
+                      else if (microphoneReady && state?.consent)
+                        void sessionRef.current?.listen();
+                    },
+                    !capturing && (busy || !state.consent || !microphoneReady),
+                  )}
+              </View>
+              {state?.availability.recognition && !state.consent && (
+                <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                  {microphoneReady
+                    ? "Allow the microphone in Voice setup above to speak."
+                    : "Grant microphone access in Voice setup above, or type your command."}
+                </Text>
+              )}
+            </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>

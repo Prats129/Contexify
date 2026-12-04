@@ -118,7 +118,7 @@ export function AssistantConversation({
           Stop conversation
         </button>
         <button className={buttonClass} onClick={close}>
-          Back to commands
+          Back to assistant
         </button>
       </div>
       <p role="status" className="mb-3">
