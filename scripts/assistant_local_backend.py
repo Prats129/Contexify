@@ -47,6 +47,19 @@ def lan_state(host: str) -> Path:
     return STATE_ROOT / ("backend-" + str(address).replace(".", "-"))
 
 
+def web_loopback_state(host: str) -> Path:
+    """Reuse prepared test TLS/accounts without creating or replacing trust."""
+    state = lan_state(host)
+    required = ("assistant-local-test-state", "ca.pem", "server.pem", "server.key.pem")
+    if state.is_symlink() or any(
+        not (state / name).is_file() or (state / name).is_symlink() for name in required
+    ):
+        raise ValueError(
+            "Web loopback requires the existing prepared LAN test state/TLS."
+        )
+    return state
+
+
 def pilot_backend_ready(host: str) -> bool:
     """Read-only, pinned local probe. False means connection refused, not any error."""
     state = lan_state(host)
@@ -374,7 +387,7 @@ def create_app(
             )
         if live_conversation:
             os.environ["GEMINI_API_KEY"] = key
-        sys.addaudithook(network_guard(addresses))
+        sys.addaudithook(network_guard(addresses, allow_search=live_conversation))
     else:
         sys.addaudithook(deny_external_network)
     from fastapi import APIRouter, FastAPI, Request
@@ -526,6 +539,11 @@ def main():
         action="store_true",
         help="Serve the dedicated local Web test build from the test HTTPS origin.",
     )
+    parser.add_argument(
+        "--web-loopback",
+        action="store_true",
+        help="Serve Web on HTTPS localhost using the prepared --lan-host TLS/accounts; no hotspot needed.",
+    )
     parser.add_argument("--confirm-free-tier", action="store_true")
     parser.add_argument(
         "--account-storage",
@@ -542,6 +560,12 @@ def main():
         help="Explicit private LAN IPv4 address for manual phone testing without USB.",
     )
     args = parser.parse_args()
+    if args.web_loopback and (
+        not args.web_client or not args.lan_host or args.pilot or args.pilot_status
+    ):
+        parser.error(
+            "--web-loopback requires --web-client and prepared --lan-host state; it cannot use LAN pilot checks."
+        )
     if args.web_client and (
         not args.live_conversation or args.prepare_only or args.pilot_status
     ):
@@ -564,10 +588,18 @@ def main():
         parser.error("Account storage is a server option, not TLS/config preparation.")
     if args.lan_host:
         try:
-            STATE = lan_state(args.lan_host)
+            STATE = (
+                web_loopback_state(args.lan_host)
+                if args.web_loopback
+                else lan_state(args.lan_host)
+            )
         except ValueError:
-            parser.error("LAN testing requires an explicit private IPv4 address.")
-        ORIGIN = "https://" + args.lan_host
+            parser.error(
+                "A private IPv4 address and, for Web loopback, prepared test state/TLS are required."
+            )
+        ORIGIN = (
+            "https://localhost" if args.web_loopback else "https://" + args.lan_host
+        )
     if args.pilot or args.pilot_status:
         try:
             ready = pilot_backend_ready(args.lan_host)
@@ -625,6 +657,8 @@ def serve(args):
     import uvicorn
 
     host, port = (args.lan_host, 443) if args.lan_host else ("127.0.0.1", 8443)
+    if args.web_loopback:
+        host, port = "127.0.0.1", 443
     print(
         "Local assistant API: HTTPS test service; no phone debugging or remote control is used."
     )

@@ -14,6 +14,11 @@ from websockets.exceptions import WebSocketException
 
 from app.assistant import conversation
 from app.assistant.conversation_provider import connect_live
+from app.assistant.conversation_search import (
+    SEARCH_TOOL,
+    ConversationSearch,
+    search_query,
+)
 from app.assistant.conversation_tools import DEVICE_TOOLS, parse_device_action
 from app.core.config import settings
 from app.core.rate_limits import Budget, client_address, consume_budgets
@@ -40,11 +45,16 @@ async def relay(
     socket: WebSocket,
     provider: live.AsyncSession,
     authority: conversation.ConversationAuthority,
+    *,
+    web_search: bool = False,
 ) -> None:
     pending: dict[str, tuple[str, str]] = {}
     seen: set[str] = set()
     provider_calls: set[str] = set()
     send_lock = asyncio.Lock()
+    search = ConversationSearch(authority.session.user_id)
+    search_task: asyncio.Task | None = None
+    search_info: tuple[str, str, str] | None = None
 
     async def send(value: dict | bytes):
         async with send_lock:
@@ -54,17 +64,46 @@ async def relay(
                 else:
                     await socket.send_json(value)
 
-    async def respond(call_id: str, name: str, outcome: str):
+    async def respond(call_id: str, name: str, outcome: str | dict):
         async with asyncio.timeout(IO_TIMEOUT):
             await provider.send_tool_response(
                 function_responses=[
                     types.FunctionResponse(
                         id=call_id,
                         name=name,
-                        response={"outcome": outcome},
+                        response=outcome
+                        if isinstance(outcome, dict)
+                        else {"outcome": outcome},
                     )
                 ]
             )
+
+    async def search_event(key: str, query: str, status: str, sources: list):
+        await send(
+            {
+                "type": "web_search",
+                "id": key,
+                "query": query,
+                "status": status,
+                "sources": sources,
+            }
+        )
+
+    async def read_web(call_id: str, key: str, query: str):
+        result = await search.run(query)
+        # A cancelled worker is drained by run_blocking; it cannot publish late evidence.
+        await run_in_threadpool(conversation.authorize, authority)
+        sources = [
+            {"title": item["title"], "url": item["url"]}
+            for item in result.get("results", [])
+        ]
+        await search_event(key, query, result["status"], sources)
+        await respond(call_id, SEARCH_TOOL, result)
+
+    async def cancel_search():
+        if search_task and not search_task.done() and search_info:
+            search_task.cancel()
+            await search_event(search_info[1], search_info[2], "cancelled", [])
 
     async def incoming():
         window, count, total = time.monotonic(), 0, 0
@@ -127,12 +166,15 @@ async def relay(
             await respond(*call, outcome)
 
     async def outgoing():
+        nonlocal search_task, search_info
         while True:
             async for message in provider.receive():
                 if message.go_away:
                     raise InvalidStream("session_ended")
                 if message.tool_call_cancellation:
                     ids = set(message.tool_call_cancellation.ids or [])
+                    if search_info and search_info[0] in ids:
+                        await cancel_search()
                     cancelled = [
                         key for key, value in pending.items() if value[0] in ids
                     ]
@@ -143,6 +185,7 @@ async def relay(
                 content = message.server_content
                 if content:
                     if content.interrupted:
+                        await cancel_search()
                         await send({"type": "interrupted"})
                     for role, transcript in (
                         ("user", content.input_transcription),
@@ -182,6 +225,39 @@ async def relay(
                             raise InvalidStream()
                         provider_calls.add(call.id)
                         await run_in_threadpool(conversation.authorize, authority)
+                        if call.name == SEARCH_TOOL and web_search:
+                            try:
+                                query = search_query(call.args)
+                            except ValueError:
+                                await respond(
+                                    call.id,
+                                    call.name,
+                                    {
+                                        "status": "unavailable",
+                                        "message": "Invalid search query; ask for clarification.",
+                                    },
+                                )
+                                continue
+                            if (
+                                search_task
+                                and search_task.done()
+                                and not search_task.cancelled()
+                            ):
+                                search_task.result()
+                            if pending or (search_task and not search_task.done()):
+                                await respond(
+                                    call.id,
+                                    call.name,
+                                    {
+                                        "status": "limited",
+                                        "message": "Another request is active. Reuse its result; do not retry automatically.",
+                                    },
+                                )
+                                continue
+                            search_info = (call.id, str(uuid.uuid4()), query)
+                            await search_event(search_info[1], query, "searching", [])
+                            search_task = asyncio.create_task(read_web(*search_info))
+                            continue
                         if (
                             authority.platform != "android"
                             or call.name not in DEVICE_TOOLS
@@ -193,7 +269,11 @@ async def relay(
                         except ValueError:
                             await respond(call.id, call.name, "failed")
                             continue
-                        if pending or len(seen) >= 64:
+                        if (
+                            pending
+                            or len(seen) >= 64
+                            or (search_task and not search_task.done())
+                        ):
                             await respond(call.id, call.name, "failed")
                             continue
                         key = str(uuid.uuid4())
@@ -213,6 +293,8 @@ async def relay(
     async def watch():
         while True:
             await asyncio.sleep(2)
+            if search_task and search_task.done() and not search_task.cancelled():
+                search_task.result()
             await run_in_threadpool(conversation.authorize, authority)
 
     await send(
@@ -221,6 +303,7 @@ async def relay(
             "protocol_version": 1,
             "session_id": authority.id,
             "expires_at": authority.expires_at,
+            "web_search": web_search,
         }
     )
     tasks = [
@@ -234,6 +317,9 @@ async def relay(
     finally:
         for task in tasks:
             task.cancel()
+        if search_task:
+            search_task.cancel()
+            tasks.append(search_task)
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
@@ -272,18 +358,28 @@ async def stream(socket: WebSocket):
         if not isinstance(raw, str) or len(raw) > 256:
             raise InvalidStream()
         value = json.loads(raw)
-        if not isinstance(value, dict) or set(value) != {"ticket"}:
+        if not isinstance(value, dict) or set(value) not in (
+            {"ticket"},
+            {"ticket", "web_search"},
+        ):
+            raise InvalidStream()
+        web_search = value.get("web_search", False)
+        if "web_search" in value and web_search is not True:
             raise InvalidStream()
         authority = await run_in_threadpool(
             conversation.claim_ticket, value["ticket"], origin
         )
         stage = "provider_setup"
         async with asyncio.timeout(15):
-            context = connect_live(authority.platform)
+            context = (
+                connect_live(authority.platform, web_search=True)
+                if web_search
+                else connect_live(authority.platform)
+            )
             provider = await context.__aenter__()
         try:
             stage = "streaming"
-            await relay(socket, provider, authority)
+            await relay(socket, provider, authority, web_search=web_search)
         finally:
             await context.__aexit__(None, None, None)
     except (

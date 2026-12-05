@@ -115,16 +115,19 @@ in the browser. HTTP/WS proxies must preserve the reviewed origin boundary.
 
 The isolated launcher can serve a dedicated Web build from
 `backend/.pytest_cache/assistant-local-android/web-client` with `--web-client`.
-Build it with `VITE_API_BASE_URL=https://192.168.137.1`,
+Build it with `VITE_API_BASE_URL=https://localhost`,
 `VITE_ASSISTANT_VOICE_ENABLED=true` and an empty `VITE_GOOGLE_CLIENT_ID`, using
 Vite's `--outDir` for that directory; do not replace the production `frontend/dist`.
 The output is ignored build data, not a new production deployment. Start with:
 
 ```powershell
-backend/venv/Scripts/python.exe -B scripts/assistant_local_backend.py --lan-host 192.168.137.1 --live-conversation --confirm-free-tier --web-client
+backend/venv/Scripts/python.exe -B scripts/assistant_local_backend.py --lan-host 192.168.137.1 --web-loopback --live-conversation --confirm-free-tier --web-client
 ```
 
-Keep the PC hotspot active, then open `https://192.168.137.1/` in the PC browser.
+Open `https://localhost/` in the PC browser; no phone or hotspot is needed.
+`--web-loopback` binds only `127.0.0.1:443` and reuses the existing prepared
+`--lan-host` certificate/accounts without requiring that LAN address to be active.
+It requires `--web-client` and cannot be combined with LAN pilot checks.
 Use only the synthetic test account. Optional planner/account-storage switches
 retain their existing meaning. API routes precede the static mount, unknown APIs
 stay 404 and files outside the dedicated Web directory are not served.
@@ -174,8 +177,140 @@ compatibility batch (34 tests, including the six entry-UI cases already counted
 in the targeted batch). The Web bundle compiled with both choices and a separate
 capture worklet; its temporary output was removed after verification. No new
 dependencies, cloud build or provider request was used. Temporary Windows
-certificate trust remains removed. The focused phone/Web visual UI checks are
-still pending; these automated results do not mark them passed.
+certificate trust remains removed. The user subsequently confirmed the three
+requested entry-screen checks on the installed test app. Separate Web visual
+acceptance is not inferred from that report.
+
+## Live web search (existing search service)
+
+Approved 2026-12-04 after native Google Search setup was rejected by the current
+test project with a quota/billing error while ordinary Live setup worked. This
+uses a custom `search_web` function, not Google's paid/native grounding tool.
+No provider, model, paid fallback, crawler or dependency was added.
+
+- Updated Android/Web screens explicitly disclose public-query sharing with
+  Google News, Bing and DuckDuckGo. Consent covers live audio and public searches.
+  The first authenticated socket message adds `web_search: true`; only a literal
+  true enables the function and new source events. Old ticket-only clients retain
+  their previous tool set and receive no search events. A new client rejects an
+  older backend before opening its microphone. The REST ticket protocol is unchanged.
+- The same Live model chooses stable-knowledge answers or a read-only search using
+  active-session context. The search function blocks its answer until evidence
+  returns, while the relay continues receiving audio and interruptions. Existing
+  Android device tools, exact approvals and receipt handling remain separate.
+- `ConversationSearch` reuses `WebSearchService` directly, not the persistent text
+  chat orchestrator or a second answer-generating model. A query is bounded to 256
+  characters; responses contain up to four excerpts of 1,200 characters. These are
+  **search excerpts, not full-page retrieval or proof of freshness**. Instructions
+  prefer primary sources, disclose missing/conflicting evidence and treat all
+  source content as untrusted, never action authority.
+- Duplicate successful queries reuse session-local evidence for 60 seconds.
+  At most eight fresh searches per session, six per minute per account and twelve
+  per minute globally are admitted. Failures/limits return a tool result instead
+  of a fabricated answer or an automatic retry. No shared/persistent search cache,
+  source index, query/transcript telemetry or new storage table is added.
+- Only one search worker per relay runs at a time. The existing bounded blocking
+  helper drains started HTTP work on cancellation; the search service retains its
+  15-second deadline, fixed endpoints, response-size limits and disabled redirects.
+  Interrupted/closed sessions cannot publish a late result or execute an action.
+  The PC test egress guard adds only the three fixed search hosts on public TLS
+  addresses when Live startup is explicitly enabled; offline/planner-only rules
+  remain unchanged. Result URLs are not fetched by the server.
+- Both clients keep the last three search summaries in memory, label links by
+  their actual search query, validate destinations and render titles as text.
+  Opening a source is an explicit user action; Android stops Live before leaving,
+  and Web retains its existing blur/tab cleanup. Stop clears sources with turns.
+
+Local verification: 95 relevant client tests, 72 isolated backend/contract/launcher
+tests (20 provider-evaluation cases run separately to preserve their no-settings
+import assertion), and both client TypeScript checks passed. The first bounded
+public Live check accepted the real custom-search/device schemas, answered a
+knowledge question without search, fetched four excerpts for a freshness question,
+and produced only a cancelled device proposal. A follow-up check after selecting
+blocking search accepted setup and ordinary audio, then suffered provider transport
+closure 1006 during the freshness turn. This does **not** establish completed spoken
+search answers or phone/browser acceptance by itself. No personal audio/text or
+device executor was used in those probes. Subsequently, on 2026-12-04, the user
+reported all six supplied Android search checks passed, including spoken search
+answers/sources, follow-up context, cancelled volume approval, Stop cleanup and
+source opening. This closes the user-reported Android batch, not independent
+measurement or Web acceptance. Details remain in `live-conversation-tests.txt`.
+
+The compatible test artifact is code 26,
+`Contexify-Live-Search-Test-1.4.3-26.apk`. Local assembly and native test tasks passed;
+inspection verified identity, signer, permissions, embedded source/bundle and pinned
+test TLS. SHA-256:
+`afa34b84873352d840b635925f368d57a694da9703cdac1e66e7723482099d97`.
+The isolated PC backend was restarted with its existing approved Live/planner and
+account-storage options; pinned HTTPS health passed without a model request.
+The isolated Web build passed; inspection found the search UI/consent strings and
+separate audio worklet. Its generated output was removed. No Web site was served,
+and the prior Windows test-CA trust entry remains absent from both certificate roots.
+Android manual search acceptance is user-reported passed; Web search acceptance
+remains pending. APK 25 cannot display search sources.
+Paid billing remains disabled; the existing free-tier acknowledgement is not an
+independent billing check, and search-provider availability is not guaranteed.
+
+## Web browser verification checkpoint
+
+On 2026-12-04, seven isolated **Chrome 158.0.8127.89** integration checks passed
+against the real Web conversation component, shared controller and separately
+bundled AudioWorklet. The browser used its synthetic media device, a separate
+temporary profile, loopback-only serving and synthetic socket responses. It
+accessed no real microphone, test account, device executor or model provider.
+
+The checks verified consent-before-capture, actual media-track/PCM worklet flow,
+ordinary transcript/playback without search, escaped source titles and protected
+links, same-session follow-up display, recoverable search failure, Stop with late
+result rejection, and actual tab-change media/consent cleanup. These are seven
+grouped automated assertions, not seven additional manual test requests. They do
+not establish real Gemini speech quality or independent latency measurements.
+The one-off harness/profile/generated harness bundle were removed; only summary
+evidence remains in the ignored local state as `live-web-browser-result.json`.
+No application fix or dependency was needed.
+
+A separate actual Web build was prepared in the launcher's fixed `web-client`
+directory with the reviewed test API origin, voice enabled and Google sign-in
+disabled. The isolated API was restarted with its existing approved options plus
+`--web-client`; page/API checks passed using pinned TLS without changing Windows
+trust. The user then explicitly deferred live Web testing and certificate approval
+until they are ready. No CurrentUser or machine trust entry was added. The
+temporary Web server, generated site and isolated browser profile/harness were
+removed, retaining only verification summaries and the existing phone accounts,
+APKs, protected keys and original TLS files. The hotspot address was inactive at
+cleanup, so no replacement test API was started. Resume by rebuilding the isolated
+Web site and starting the reviewed test backend; request fresh explicit temporary
+certificate approval before live browser testing, then remove that exact trust
+entry after testing. Manual Web search acceptance remains deferred, independently
+of the passed Android batch. Do not repeat the unchanged automated checks or ask
+the user to test until they resume this work.
+
+**2026-12-05 resumed setup:** the user explicitly approved resuming Web testing
+and the previously described temporary certificate trust. The isolated Web build
+was recreated and the reviewed CA identity was verified before import. The exact
+`BB2FEE9466CC03B25DECD3D639EFDE5971C2E309` certificate was installed in
+**CurrentUser Root only**; it was never installed in LocalMachine Root. Temporary
+trust was scoped to this resumed test and required verified removal afterwards.
+The ignored `web-trust-receipt-2026-12-05.json` records only public identity/scope.
+The Web setup now uses `--web-loopback` and `https://localhost/`, with no hotspot
+or phone required. The existing certificate covers localhost; no new CA was
+installed. The page returned HTTP 200 and the isolated API reported online using
+normal Windows TLS verification. Six launcher tests, Ruff and ty passed.
+
+**2026-12-05 acceptance and cleanup:** the user reports all supplied Web checks
+completed successfully: ordinary knowledge, current-information search with
+sources, contextual follow-up, voice interruption, Stop cleanup and tab-change
+cleanup without automatic restart. This is user-reported acceptance, not an
+independent measurement of latency or extended reliability. After the PC reboot,
+the launcher was restarted and its page/API verified; a fresh sign-in was needed
+before the next Live session, as required by the existing authentication policy.
+At the user's request, the exact temporary CA was removed and verified absent
+from both CurrentUser Root and LocalMachine Root. The reviewed localhost test
+server was stopped and its generated `web-client` output removed. The ignored
+receipt records cleanup; existing test accounts, APKs, protected keys and original
+TLS files remain intact. Close the test tab and clear remembered microphone
+permission in browser site settings if desired; that browser setting was not
+verified remotely. Future trusted Web testing requires fresh explicit approval.
 
 ## Dependency evidence
 

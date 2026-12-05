@@ -8,7 +8,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -46,6 +47,59 @@ class LocalBackendTests(unittest.TestCase):
             config = (local.STATE / ".env.test.local").read_text(encoding="utf-8")
             self.assertNotIn("KEYRING", config)
             self.assertNotIn("inherited-fixture", config)
+
+    def test_web_loopback_reuses_prepared_state_and_origin_without_a_lan_probe(self):
+        host = "192.168.137.1"
+        state = local.lan_state(host)
+        with self.assertRaises(ValueError):
+            local.web_loopback_state(host)
+        self.assertFalse(state.exists())
+        state.mkdir()
+        for name in (
+            "assistant-local-test-state",
+            "ca.pem",
+            "server.pem",
+            "server.key.pem",
+        ):
+            (state / name).write_text("synthetic fixture")
+        argv = [
+            "test",
+            "--lan-host",
+            host,
+            "--web-loopback",
+            "--web-client",
+            "--live-conversation",
+            "--confirm-free-tier",
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(local, "ORIGIN", local.ORIGIN),
+            patch.object(local, "serve") as serve,
+            patch.object(local, "pilot_backend_ready") as probe,
+        ):
+            local.main()
+            self.assertEqual(local.STATE, state)
+            self.assertEqual(local.ORIGIN, "https://localhost")
+            self.assertTrue(serve.call_args.args[0].web_loopback)
+            probe.assert_not_called()
+        run = Mock()
+        args = SimpleNamespace(
+            lan_host=host,
+            web_loopback=True,
+            live_conversation=False,
+            live_planner=False,
+            flash_lite_evaluation=False,
+            account_storage=False,
+            web_client=True,
+        )
+        with (
+            patch.object(local, "create_app", return_value=object()),
+            patch.dict(sys.modules, {"uvicorn": SimpleNamespace(run=run)}),
+        ):
+            local.serve(args)
+        self.assertEqual(run.call_args.kwargs["host"], "127.0.0.1")
+        self.assertEqual(run.call_args.kwargs["port"], 443)
+        self.assertFalse(run.call_args.kwargs["proxy_headers"])
 
     def test_missing_or_oversized_key_is_rejected_without_replacement(self):
         with self.assertRaises(RuntimeError):

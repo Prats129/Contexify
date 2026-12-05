@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AppState,
+  Linking,
   Modal,
   ScrollView,
   Text,
@@ -46,6 +47,7 @@ export function AssistantConversation({
     const session = createConversationSession({
       audio: createMobileConversationAudio(),
       connect: (signal) => controls.conversationContext!(userId, signal),
+      webSearch: true,
       async action(action, id, expiry, signal) {
         if (
           signal.aborted ||
@@ -163,7 +165,9 @@ export function AssistantConversation({
             used to improve its products: use non-sensitive test conversation
             only. No chat history is saved by Contexify. Stop clears session
             context. Each supported device action still requires Android
-            approval.
+            approval. When current information is needed, a short public query
+            may go to Google News, Bing and DuckDuckGo. Results are search
+            excerpts, not full pages; source links appear below.
           </Text>
           <TouchableOpacity
             accessibilityRole="checkbox"
@@ -173,7 +177,7 @@ export function AssistantConversation({
           >
             <Text style={{ color: theme.textMain }}>
               {consent ? "☑" : "☐"} Allow live microphone audio to Gemini for
-              this session.
+              this session, including public web searches.
             </Text>
           </TouchableOpacity>
           {button(
@@ -202,6 +206,52 @@ export function AssistantConversation({
             <Text key={index} style={{ color: theme.textMain }}>
               {turn.role === "user" ? "You" : "Assistant"}: {turn.text}
             </Text>
+          ))}
+          {state.searches?.map((search) => (
+            <View key={search.id} style={{ gap: 8 }}>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={{ color: theme.textMuted }}
+              >
+                {search.status === "searching"
+                  ? "Searching the web"
+                  : search.status === "complete"
+                    ? "Search excerpts"
+                    : search.status === "cancelled"
+                      ? "Search cancelled"
+                      : "Web information could not be verified"}
+                : {search.query}
+              </Text>
+              {search.sources.map((source) => (
+                <TouchableOpacity
+                  key={source.url}
+                  accessibilityRole="link"
+                  style={{ minHeight: 44, justifyContent: "center" }}
+                  onPress={() => {
+                    const epoch = ++permissionEpoch.current;
+                    ref.current?.stop();
+                    setConsent(false);
+                    void Linking.openURL(source.url).catch(() => {
+                      if (epoch === permissionEpoch.current)
+                        setState((current) => ({
+                          ...current,
+                          message:
+                            "The source could not be opened. Conversation stopped.",
+                        }));
+                    });
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: theme.textMain,
+                      textDecorationLine: "underline",
+                    }}
+                  >
+                    {source.title}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           ))}
           {button("Back to assistant", close)}
         </ScrollView>

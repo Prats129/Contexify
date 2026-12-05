@@ -92,8 +92,16 @@ function fixture(overrides = {}) {
     await session.start(true);
     const ws = sockets.at(-1);
     ws.onopen();
-    assert.deepEqual(JSON.parse(ws.sent[0]), { ticket: "a".repeat(43) });
-    ws.emit({ type: "ready", protocol_version: 1, session_id: id });
+    assert.deepEqual(JSON.parse(ws.sent[0]), {
+      ticket: "a".repeat(43),
+      ...(overrides.webSearch ? { web_search: true } : {}),
+    });
+    ws.emit({
+      type: "ready",
+      protocol_version: 1,
+      session_id: id,
+      web_search: !!overrides.webSearch,
+    });
     await tick();
     return ws;
   }
@@ -311,6 +319,224 @@ test("Stop releases partial recorder setup immediately and discards a late start
   assert.deepEqual(f.session.getSnapshot().turns, []);
   f.session.dispose();
 });
+
+test("web-search consent negotiates sources in the same voice session and clears them on Stop", async () => {
+  const f = fixture({ webSearch: true });
+  const ws = await f.ready();
+  try {
+    const event = {
+      type: "web_search",
+      id: f.id,
+      query: "public update",
+      status: "searching",
+      sources: [],
+    };
+    ws.emit(event);
+    f.capture(new ArrayBuffer(3200));
+    assert.equal(ws.sent.at(-1).byteLength, 3200);
+    ws.emit({
+      ...event,
+      status: "complete",
+      sources: [
+        { title: "Primary source", url: "https://source.example/update" },
+      ],
+    });
+    ws.emit({
+      type: "transcript",
+      role: "assistant",
+      text: "Based on the search excerpt.",
+    });
+    ws.emit({ type: "turn_complete" });
+    assert.equal(
+      f.session.getSnapshot().searches[0].sources[0].title,
+      "Primary source",
+    );
+    assert.equal(f.sockets.length, 1);
+    assert.equal(f.session.getSnapshot().phase, "listening");
+    f.session.stop();
+    assert.deepEqual(f.session.getSnapshot().searches, []);
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("interruption discards late search results; failed searches preserve ordinary conversation", async () => {
+  const f = fixture({ webSearch: true });
+  const ws = await f.ready();
+  try {
+    const event = {
+      type: "web_search",
+      id: f.id,
+      query: "public update",
+      status: "searching",
+      sources: [],
+    };
+    ws.emit(event);
+    ws.emit({ type: "interrupted" });
+    ws.emit({
+      ...event,
+      status: "complete",
+      sources: [{ title: "Late", url: "https://source.example/late" }],
+    });
+    assert.equal(f.session.getSnapshot().searches[0].status, "cancelled");
+    assert.deepEqual(f.session.getSnapshot().searches[0].sources, []);
+    const next = { ...event, id: "22345678-1234-4234-8234-123456789abc" };
+    ws.emit(next);
+    ws.emit({ ...next, status: "unavailable" });
+    ws.emit({
+      type: "transcript",
+      role: "assistant",
+      text: "I could not verify that online. What else would you like to discuss?",
+    });
+    assert.equal(f.session.getSnapshot().phase, "listening");
+    assert.equal(f.sockets.length, 1);
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("unnegotiated search and unsafe source links fail closed without opening a URL", async () => {
+  for (const url of [
+    "javascript:alert(1)",
+    "https://localhost/private",
+    "http://127.0.0.1",
+    "https://user:pass@source.example",
+    "https://192.168.1.1",
+    "https://source.example:1234",
+  ]) {
+    const f = fixture({ webSearch: true });
+    try {
+      const ws = await f.ready();
+      const event = {
+        type: "web_search",
+        id: f.id,
+        query: "public",
+        status: "searching",
+        sources: [],
+      };
+      ws.emit(event);
+      ws.emit({
+        ...event,
+        status: "complete",
+        sources: [{ title: "Unsafe", url }],
+      });
+      assert.equal(f.session.getSnapshot().phase, "error", url);
+      assert.deepEqual(f.session.getSnapshot().searches, []);
+    } finally {
+      f.session.dispose();
+    }
+  }
+  const f = fixture();
+  try {
+    const ws = await f.ready();
+    ws.emit({
+      type: "web_search",
+      id: f.id,
+      query: "public",
+      status: "searching",
+      sources: [],
+    });
+    assert.equal(f.session.getSnapshot().phase, "error");
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("search-enabled client refuses an older backend before microphone capture", async () => {
+  const f = fixture({ webSearch: true });
+  try {
+    await f.session.start(true);
+    const ws = f.sockets.at(-1);
+    ws.onopen();
+    ws.emit({ type: "ready", protocol_version: 1, session_id: f.id });
+    assert.equal(f.session.getSnapshot().phase, "error");
+    assert.match(
+      f.session.getSnapshot().message,
+      /backend needs the conversation search update/,
+    );
+    assert.equal(f.counters().closed, 1);
+  } finally {
+    f.session.dispose();
+  }
+});
+
+for (const platform of ["android", "web"]) {
+  test(
+    platform +
+      ": Live shows real search sources and opts in explicitly without an executor call",
+    () => {
+      const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
+      let options,
+        stopped = 0;
+      const opened = [];
+      const ui = assistantUI(
+        platform,
+        {
+          userId: "synthetic",
+          controls: {},
+          access: {},
+          theme: {},
+          onClose() {},
+        },
+        "AssistantConversation",
+        {
+          conversationAudio: {
+            createMobileConversationAudio: () => ({}),
+            createBrowserConversationAudio: () => ({}),
+          },
+          linking: {
+            async openURL(url) {
+              opened.push(url);
+            },
+          },
+          conversationFactory(value) {
+            options = value;
+            return {
+              getSnapshot: () => ({
+                phase: "listening",
+                message: "",
+                turns: [],
+                searches: [
+                  {
+                    id: "synthetic",
+                    query: "public update",
+                    status: "complete",
+                    sources: [
+                      {
+                        title: "Primary source",
+                        url: "https://source.example/update",
+                      },
+                    ],
+                  },
+                ],
+              }),
+              subscribe: () => () => {},
+              stop() {
+                stopped++;
+              },
+              dispose() {},
+            };
+          },
+        },
+      );
+      try {
+        assert.equal(options.webSearch, true);
+        assert.match(ui.text(), /Search excerpts\s*:\s*public update/);
+        if (platform === "web") {
+          const link = ui.find("a", "Primary source");
+          assert.equal(link.props.href, "https://source.example/update");
+          assert.equal(link.props.rel, "noopener noreferrer");
+        } else {
+          ui.find("TouchableOpacity", "Primary source").props.onPress();
+          assert.deepEqual(opened, ["https://source.example/update"]);
+          assert.equal(stopped, 1);
+        }
+      } finally {
+        ui.unmount();
+      }
+    },
+  );
+}
 
 test("Android Live action reaches the existing executor with a valid expiry and cancels on abort", async () => {
   const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");

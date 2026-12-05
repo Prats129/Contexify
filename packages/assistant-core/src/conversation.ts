@@ -42,6 +42,69 @@ export interface ConversationState {
     | "error";
   message: string;
   turns: readonly { role: "user" | "assistant"; text: string }[];
+  searches?: readonly ConversationSearch[];
+}
+
+export interface ConversationSearch {
+  id: string;
+  query: string;
+  status: "searching" | "complete" | "unavailable" | "limited" | "cancelled";
+  sources: readonly { title: string; url: string }[];
+}
+
+function searchEvent(value: unknown): ConversationSearch {
+  const item = dataRecord(
+    value,
+    ["type", "id", "query", "status", "sources"],
+    ["type", "id", "query", "status", "sources"],
+  );
+  if (
+    typeof item.id !== "string" ||
+    !/^[a-f0-9-]{36}$/.test(item.id) ||
+    typeof item.query !== "string" ||
+    !item.query.trim() ||
+    item.query.length > 256 ||
+    !["searching", "complete", "unavailable", "limited", "cancelled"].includes(
+      item.status as string,
+    ) ||
+    !Array.isArray(item.sources) ||
+    item.sources.length > 4 ||
+    (item.status !== "complete" && item.sources.length !== 0) ||
+    (item.status === "complete" && item.sources.length === 0)
+  )
+    throw Error("Invalid search evidence.");
+  const sources = item.sources.map((source: unknown) => {
+    const entry = dataRecord(source, ["title", "url"], ["title", "url"]);
+    if (
+      typeof entry.title !== "string" ||
+      !entry.title.trim() ||
+      entry.title.length > 300 ||
+      typeof entry.url !== "string" ||
+      entry.url.length > 2048 ||
+      /[\s\\\u0000-\u001f]/.test(entry.url)
+    )
+      throw Error("Invalid source link.");
+    const url = new URL(entry.url);
+    if (
+      !["http:", "https:"].includes(url.protocol) ||
+      url.username ||
+      url.password ||
+      (url.port && !["80", "443"].includes(url.port)) ||
+      !url.hostname.includes(".") ||
+      /(?:^|\.)(?:localhost|local|internal)$/.test(url.hostname) ||
+      /^(?:0|10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)\./.test(
+        url.hostname,
+      )
+    )
+      throw Error("Invalid source destination.");
+    return { title: entry.title, url: entry.url };
+  });
+  return {
+    id: item.id,
+    query: item.query,
+    status: item.status,
+    sources,
+  } as ConversationSearch;
 }
 
 export function conversationPath(path: string): string {
@@ -77,6 +140,7 @@ export function decodeConversationPCM(pcm: ArrayBuffer): Float32Array {
 export function createConversationSession(options: {
   connect(signal: AbortSignal): Promise<ConversationContext>;
   audio: ConversationAudio;
+  webSearch?: boolean;
   socket?: (url: string) => WebSocket;
   action?: (
     action: AssistantAction,
@@ -101,7 +165,8 @@ export function createConversationSession(options: {
     if (
       next.phase === state.phase &&
       next.message === state.message &&
-      next.turns === state.turns
+      next.turns === state.turns &&
+      next.searches === state.searches
     )
       return;
     state = next;
@@ -135,7 +200,12 @@ export function createConversationSession(options: {
       audioSetup,
       options.audio.close(),
     ]).then(() => {});
-    update({ phase: failed ? "error" : "idle", message, turns: [] });
+    update({
+      phase: failed ? "error" : "idle",
+      message,
+      turns: [],
+      searches: [],
+    });
   }
   function fail() {
     stop(
@@ -164,6 +234,7 @@ export function createConversationSession(options: {
         phase: "connecting",
         message: "Connecting live conversation…",
         turns: [],
+        searches: [],
       });
       timer = setTimeout(() => {
         if (valid()) fail();
@@ -236,7 +307,11 @@ export function createConversationSession(options: {
           if (valid() && ws.readyState === 1) ws.send(JSON.stringify(value));
         };
         ws.onopen = () => {
-          if (valid()) send({ ticket: ticket.ticket });
+          if (valid())
+            send({
+              ticket: ticket.ticket,
+              ...(options.webSearch ? { web_search: true } : {}),
+            });
         };
         ws.onclose = ws.onerror = () => {
           if (valid()) fail();
@@ -268,6 +343,13 @@ export function createConversationSession(options: {
                 value.session_id !== ticket.session_id
               )
                 throw Error("Invalid conversation session.");
+              if (options.webSearch && value.web_search !== true) {
+                stop(
+                  "This backend needs the conversation search update. No microphone was started.",
+                  true,
+                );
+                return;
+              }
               ready = true;
               clearTimeout(timer);
               timer = setTimeout(
@@ -333,7 +415,24 @@ export function createConversationSession(options: {
                   });
               }, 2000);
             } else if (!ready) throw Error("Live session is not ready.");
-            else if (value.type === "transcript") {
+            else if (value.type === "web_search") {
+              if (!options.webSearch)
+                throw Error("Search consent is unavailable.");
+              const event = searchEvent(value);
+              const searches = [...(state.searches ?? [])];
+              const index = searches.findIndex((item) => item.id === event.id);
+              if (index < 0) {
+                if (event.status !== "searching")
+                  throw Error("Search did not start.");
+                searches.push(event);
+              } else {
+                if (searches[index].query !== event.query)
+                  throw Error("Search changed.");
+                if (searches[index].status !== "searching") return;
+                searches[index] = event;
+              }
+              update({ searches: searches.slice(-3) });
+            } else if (value.type === "transcript") {
               if (
                 !["user", "assistant"].includes(value.role) ||
                 typeof value.text !== "string" ||
@@ -352,6 +451,11 @@ export function createConversationSession(options: {
               update({
                 phase: actionController ? "approval" : "listening",
                 message: "Listening…",
+                searches: state.searches?.map((item) =>
+                  item.status === "searching"
+                    ? { ...item, status: "cancelled", sources: [] }
+                    : item,
+                ),
               });
             } else if (value.type === "turn_complete") {
               responseComplete = true;

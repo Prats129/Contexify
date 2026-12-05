@@ -125,7 +125,9 @@ function assistantUI(
     "HandsFreeMode",
     "OpenSourceNotices",
   ].includes(component)
-    ? `mobile/src/components/${component}.tsx`
+    ? component === "AssistantConversation" && platform === "web"
+      ? "frontend/src/components/Modals/AssistantConversation.tsx"
+      : `mobile/src/components/${component}.tsx`
     : platform === "android" || platform === "ios"
       ? "mobile/src/components/AssistantPreview.tsx"
       : "frontend/src/components/Modals/AssistantPreview.tsx";
@@ -211,6 +213,7 @@ function assistantUI(
         return {
           Platform: { OS: platform, Version: ports.androidVersion },
           AppState: appState,
+          Linking: ports.linking ?? { openURL: async () => {} },
           PermissionsAndroid: ports.permissions ?? {
             PERMISSIONS: { RECORD_AUDIO: "android.permission.RECORD_AUDIO" },
             RESULTS: {

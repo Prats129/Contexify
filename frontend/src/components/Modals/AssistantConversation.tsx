@@ -30,6 +30,7 @@ export function AssistantConversation({
     const session = createConversationSession({
       audio: createBrowserConversationAudio(),
       connect: (signal) => access.conversationContext(userId, signal),
+      webSearch: true,
     });
     ref.current = session;
     setState(session.getSnapshot());
@@ -86,7 +87,10 @@ export function AssistantConversation({
         microphone audio. Free-tier data may be used to improve its products:
         use non-sensitive test conversation only. Contexify saves no chat
         history here. Stop or leaving this page clears session context. Device
-        actions remain unavailable in this browser.
+        actions remain unavailable in this browser. When current information is
+        needed, a short public query may go to our search providers (Google
+        News, Bing and DuckDuckGo). Results are excerpts, not full pages; source
+        links appear below.
       </p>
       <label className="block mb-4">
         <input
@@ -95,7 +99,7 @@ export function AssistantConversation({
           disabled={active}
           onChange={(event) => setConsent(event.target.checked)}
         />{" "}
-        Allow live audio to Gemini for this session.
+        Allow live audio to Gemini and public web searches for this session.
       </label>
       <div className="flex flex-wrap gap-3 mb-4">
         <button
@@ -128,6 +132,36 @@ export function AssistantConversation({
         <p key={index} className="mb-2 whitespace-pre-wrap">
           {turn.role === "user" ? "You" : "Assistant"}: {turn.text}
         </p>
+      ))}
+      {state.searches?.map((search) => (
+        <section
+          key={search.id}
+          className="mt-3 border-t border-(--border-subtle) pt-3"
+          aria-label="Web search sources"
+        >
+          <p className="text-sm" role="status">
+            {search.status === "searching"
+              ? "Searching the web"
+              : search.status === "complete"
+                ? "Search excerpts"
+                : search.status === "cancelled"
+                  ? "Search cancelled"
+                  : "Web information could not be verified"}
+            : {search.query}
+          </p>
+          {search.sources.map((source) => (
+            <a
+              key={source.url}
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              referrerPolicy="no-referrer"
+              className="block underline text-sm mt-2"
+            >
+              {source.title}
+            </a>
+          ))}
+        </section>
       ))}
     </dialog>
   );

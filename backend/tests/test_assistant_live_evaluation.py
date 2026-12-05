@@ -143,6 +143,37 @@ class PublicEvaluationTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(RuntimeError):
                 live.google_addresses()
 
+    async def test_live_search_egress_is_explicit_fixed_tls_and_public_only(self):
+        def search(host):
+            self.assertIn(host, live.SEARCH_HOSTS)
+            return frozenset({"8.8.4.4"})
+
+        guard = live.network_guard(
+            frozenset({"8.8.8.8"}),
+            resolve=lambda: frozenset({"8.8.8.8"}),
+            allow_search=True,
+            resolve_search=search,
+        )
+        for host in live.SEARCH_HOSTS:
+            guard("socket.getaddrinfo", (host, 443))
+        guard("socket.connect", (None, ("8.8.4.4", 443)))
+        for event, args in [
+            ("socket.getaddrinfo", ("evil.invalid", 443)),
+            ("socket.getaddrinfo", ("www.bing.com", 80)),
+            ("socket.connect", (None, ("8.8.4.4", 80))),
+            ("socket.connect", (None, ("192.168.1.1", 443))),
+        ]:
+            with self.assertRaises(PermissionError):
+                guard(event, args)
+        denied = live.network_guard(
+            frozenset({"8.8.8.8"}),
+            resolve=lambda: frozenset({"8.8.8.8"}),
+            allow_search=True,
+            resolve_search=lambda host: frozenset({"192.168.1.1"}),
+        )
+        with self.assertRaises(PermissionError):
+            denied("socket.connect", (None, ("192.168.1.1", 443)))
+
     async def test_rotated_google_dns_is_revalidated_without_widening_egress(self):
         resolve = Mock(return_value=frozenset({"8.8.4.4"}))
         guard = live.network_guard(frozenset({"8.8.8.8"}), resolve=resolve)

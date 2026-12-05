@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import threading
 import time
 import unittest
 from collections.abc import Sequence
@@ -18,6 +19,7 @@ from starlette.types import Message, Scope
 from app.api.v1.endpoints import assistant_conversation as endpoint
 from app.assistant import conversation
 from app.assistant.conversation_provider import connect_live, live_config
+from app.assistant.conversation_search import ConversationSearch, search_query
 from app.assistant.conversation_tools import parse_device_action
 from app.db.database import get_db_connection
 
@@ -33,12 +35,14 @@ class FakeLive:
         self.messages: list[types.LiveServerMessage] = list(messages)
         self.audio = []
         self.results = []
+        self.result_ready = threading.Event()
 
     async def send_realtime_input(self, **kwargs):
         self.audio.append(kwargs)
 
     async def send_tool_response(self, **kwargs):
         self.results.append(kwargs)
+        self.result_ready.set()
 
     async def receive(self):
         for message in self.messages:
@@ -62,10 +66,12 @@ class ConversationTests(bootstrap.AssistantSecurityFixture):
         self.management = self.device_session(self.device)
         self.provider = FakeLive()
         self.closed = False
+        self.search_enabled = False
 
         @asynccontextmanager
-        async def connect(platform):
+        async def connect(platform, *, web_search=False):
             self.assertIn(platform, ("android", "web"))
+            self.search_enabled = web_search
             try:
                 yield self.provider
             finally:
@@ -308,6 +314,216 @@ class ConversationTests(bootstrap.AssistantSecurityFixture):
         self.assertEqual(config.tools, [])
         self.assertIsNone(config.session_resumption)
         self.assertEqual(len(live_config("android").tools or []), 1)
+        for platform in ("web", "android"):
+            config = live_config(platform, web_search=True)
+            tool = (config.tools or [])[0]
+            assert isinstance(tool, types.Tool)
+            functions = tool.function_declarations or []
+            self.assertIn("search_web", [item.name for item in functions])
+            self.assertIsNone(tool.google_search)
+            self.assertEqual(
+                any(item.name == "request_media_volume_set" for item in functions),
+                platform == "android",
+            )
+
+    def test_search_opt_in_returns_bounded_sources_and_excerpts_without_an_effect(self):
+        ticket = self.ticket()
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="search-one",
+                            name="search_web",
+                            args={"query": "public synthetic update"},
+                        )
+                    ]
+                )
+            )
+        ]
+        with patch(
+            "app.assistant.conversation_search.web_search_service.search",
+            return_value=[
+                {
+                    "title": "Synthetic primary source",
+                    "url": "https://source.example/update",
+                    "snippet": "public excerpt",
+                }
+            ],
+        ) as search:
+            with self.socket() as socket:
+                socket.send_json({"ticket": ticket["ticket"], "web_search": True})
+                self.assertTrue(socket.receive_json()["web_search"])
+                self.assertEqual(socket.receive_json()["status"], "searching")
+                result = socket.receive_json()
+                self.assertEqual(result["status"], "complete")
+                self.assertEqual(
+                    result["sources"],
+                    [
+                        {
+                            "title": "Synthetic primary source",
+                            "url": "https://source.example/update",
+                        }
+                    ],
+                )
+                self.assertTrue(self.provider.result_ready.wait(2))
+                socket.send_json({"type": "stop"})
+                socket.receive()
+            search.assert_called_once_with("public synthetic update", max_results=4)
+        self.assertTrue(self.search_enabled)
+        response = self.provider.results[0]["function_responses"][0]
+        self.assertEqual(
+            response.response["evidence"], "untrusted_search_excerpts_not_full_pages"
+        )
+        with get_db_connection() as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT COUNT(*) AS n FROM assistant_volume_tasks"
+                ).fetchone()["n"],
+                0,
+            )
+
+    def test_legacy_client_cannot_enable_search_or_receive_search_events(self):
+        ticket = self.ticket()
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="not-consented",
+                            name="search_web",
+                            args={"query": "synthetic"},
+                        )
+                    ]
+                )
+            )
+        ]
+        with patch(
+            "app.assistant.conversation_search.web_search_service.search"
+        ) as search:
+            with self.socket() as socket:
+                socket.send_json({"ticket": ticket["ticket"]})
+                self.assertFalse(socket.receive_json()["web_search"])
+                self.assertTrue(self.provider.result_ready.wait(2))
+                socket.send_json({"type": "stop"})
+                socket.receive()
+            search.assert_not_called()
+        self.assertFalse(self.search_enabled)
+        self.assertEqual(
+            self.provider.results[0]["function_responses"][0].response,
+            {"outcome": "unsupported"},
+        )
+
+    def test_search_cache_limits_and_failures_preserve_evidence_boundaries(self):
+        from app.core.errors import WebSearchError
+
+        async def check():
+            reader = ConversationSearch("synthetic")
+            with (
+                patch("app.assistant.conversation_search.consume_budgets"),
+                patch(
+                    "app.assistant.conversation_search.web_search_service.search",
+                    return_value=[
+                        {
+                            "title": "Synthetic",
+                            "url": "https://source.example",
+                            "snippet": "x" * 2000,
+                        }
+                    ],
+                ) as search,
+            ):
+                first = await reader.run("public update")
+                self.assertEqual(first, await reader.run("PUBLIC UPDATE"))
+                search.assert_called_once()
+                self.assertEqual(len(first["results"][0]["snippet"]), 1200)
+                reader.attempts = 8
+                self.assertEqual(
+                    (await reader.run("another question"))["status"], "limited"
+                )
+                self.assertEqual(search.call_count, 1)
+            with (
+                patch("app.assistant.conversation_search.consume_budgets"),
+                patch(
+                    "app.assistant.conversation_search.web_search_service.search",
+                    side_effect=WebSearchError(),
+                ),
+            ):
+                self.assertEqual(
+                    (await ConversationSearch("synthetic").run("public"))["status"],
+                    "unavailable",
+                )
+            with patch(
+                "app.assistant.conversation_search.consume_budgets",
+                side_effect=HTTPException(429),
+            ):
+                self.assertEqual(
+                    (await ConversationSearch("synthetic").run("public"))["status"],
+                    "limited",
+                )
+
+        asyncio.run(check())
+        for value in (
+            {"query": ""},
+            {"query": "x" * 257},
+            {"query": "ok", "url": "https://evil.invalid"},
+            {"query": True},
+        ):
+            with self.assertRaises(ValueError):
+                search_query(value)
+
+    def test_interrupted_search_drains_worker_and_discards_late_sources_and_response(
+        self,
+    ):
+        started, release = threading.Event(), threading.Event()
+
+        def search(*args, **kwargs):
+            started.set()
+            release.wait(3)
+            return [
+                {
+                    "title": "Late",
+                    "url": "https://source.example/late",
+                    "snippet": "must be discarded",
+                }
+            ]
+
+        async def receive():
+            yield types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="cancel-search",
+                            name="search_web",
+                            args={"query": "public"},
+                        )
+                    ]
+                )
+            )
+            self.assertTrue(await asyncio.to_thread(started.wait, 2))
+            yield types.LiveServerMessage(
+                server_content=types.LiveServerContent(interrupted=True)
+            )
+            await asyncio.Event().wait()
+
+        self.provider.receive = receive
+        ticket = self.ticket()
+        try:
+            with patch(
+                "app.assistant.conversation_search.web_search_service.search",
+                side_effect=search,
+            ):
+                with self.socket() as socket:
+                    socket.send_json({"ticket": ticket["ticket"], "web_search": True})
+                    socket.receive_json()
+                    self.assertEqual(socket.receive_json()["status"], "searching")
+                    self.assertEqual(socket.receive_json()["status"], "cancelled")
+                    self.assertEqual(socket.receive_json()["type"], "interrupted")
+                    release.set()
+                    socket.send_json({"type": "stop"})
+                    self.assertEqual(socket.receive()["type"], "websocket.close")
+        finally:
+            release.set()
+        self.assertEqual(self.provider.results, [])
 
     def test_sdk_live_transport_preserves_tls_and_enables_dual_stack_racing(self):
         transport = {}

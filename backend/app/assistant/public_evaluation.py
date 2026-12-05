@@ -37,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[3]
 STATE = ROOT / "backend/.pytest_cache/assistant-local-android/live-planner"
 KEY_FILE = STATE / "gemini-key.dpapi"
 GOOGLE_HOST = "generativelanguage.googleapis.com"
+SEARCH_HOSTS = ("news.google.com", "www.bing.com", "html.duckduckgo.com")
 CORPUS_HASH = "2e090a21d5ed7b1e983ba014e6d03412ca803054c1778d006b9cffa49b9c5348"
 
 
@@ -144,12 +145,28 @@ def google_addresses() -> frozenset[str]:
     return addresses
 
 
+def search_addresses(host: str) -> frozenset[str]:
+    if host not in SEARCH_HOSTS:
+        raise RuntimeError("Unreviewed search destination.")
+    addresses = frozenset(
+        str(row[4][0]) for row in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    )
+    if not 0 < len(addresses) <= 64 or any(
+        not ipaddress.ip_address(value).is_global for value in addresses
+    ):
+        raise RuntimeError("Search destination did not resolve to public addresses.")
+    return addresses
+
+
 def network_guard(
     addresses: frozenset[str],
     *,
     resolve: Callable[[], frozenset[str]] = google_addresses,
+    allow_search: bool = False,
+    resolve_search: Callable[[str], frozenset[str]] = search_addresses,
 ):
     approved = addresses
+    search_approved: dict[str, frozenset[str]] = {}
 
     def guard(event, args):
         nonlocal approved
@@ -161,6 +178,8 @@ def network_guard(
             if host in (None, "localhost", "127.0.0.1", "::1"):
                 return
             if host == GOOGLE_HOST and args[1] == 443:
+                return
+            if allow_search and host in SEARCH_HOSTS and args[1] == 443:
                 return
             logging.getLogger(__name__).warning(
                 "Public evaluation network policy denied DNS resolution."
@@ -174,7 +193,10 @@ def network_guard(
                 return
             if (
                 isinstance(address, tuple)
-                and address[0] in approved
+                and (
+                    address[0] in approved
+                    or any(address[0] in values for values in search_approved.values())
+                )
                 and address[1] == 443
             ):
                 return
@@ -193,6 +215,18 @@ def network_guard(
                                 return
                 except (OSError, RuntimeError, ValueError, TypeError):
                     pass  # Resolution failure never grants broader egress.
+                if allow_search:
+                    for host in SEARCH_HOSTS:
+                        try:
+                            fresh = resolve_search(host)
+                            if 0 < len(fresh) <= 64 and all(
+                                ipaddress.ip_address(value).is_global for value in fresh
+                            ):
+                                search_approved[host] = fresh
+                                if address[0] in fresh:
+                                    return
+                        except (OSError, RuntimeError, ValueError, TypeError):
+                            continue
             logging.getLogger(__name__).warning(
                 "Public evaluation network policy denied a socket connection."
             )
