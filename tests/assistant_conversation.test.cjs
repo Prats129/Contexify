@@ -5,6 +5,7 @@ const {
   createConversationSession,
   encodeConversationPCM,
   decodeConversationPCM,
+  isPublicConversationUrl,
 } = createTypeScriptLoader()("packages/assistant-core/src/conversation.ts");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -101,6 +102,9 @@ function fixture(overrides = {}) {
       protocol_version: 1,
       session_id: id,
       web_search: !!overrides.webSearch,
+      ...(overrides.chatSessionId
+        ? { chat_session_id: overrides.chatSessionId }
+        : {}),
     });
     await tick();
     return ws;
@@ -133,6 +137,117 @@ test("no connection without explicit consent; PCM is little endian and clipped",
   assert.equal(decodeConversationPCM(pcm)[1], 0);
   assert.throws(() => decodeConversationPCM(new ArrayBuffer(3)));
   f.session.dispose();
+});
+
+test("saved chat admission requires explicit history consent and matching ready identity", async () => {
+  const f = fixture({ chatSessionId: "owned-chat" });
+  const request = f.context.request;
+  f.context.request = async (path, body) => {
+    assert.equal(body.chat_session_id, "owned-chat");
+    assert.equal(body.history_consent, true);
+    return request(path, body);
+  };
+  await f.ready();
+  f.session.dispose();
+  const wrong = fixture({ chatSessionId: "owned-chat" });
+  await wrong.session.start(true);
+  wrong.sockets[0].onopen();
+  wrong.sockets[0].emit({
+    type: "ready",
+    protocol_version: 1,
+    session_id: wrong.id,
+    chat_session_id: "another-chat",
+  });
+  assert.equal(wrong.session.getSnapshot().phase, "error");
+  wrong.session.dispose();
+});
+
+test("ending saved voice closes the microphone before waiting for server persistence", async () => {
+  let updates = 0;
+  const f = fixture({
+    chatSessionId: "owned-chat",
+    onHistoryChanged: () => updates++,
+  });
+  const ws = await f.ready();
+  const before = ws.sent.length;
+  const finished = f.session.finish();
+  assert.equal(f.session.finish(), finished);
+  f.capture(new ArrayBuffer(320));
+  assert.equal(ws.sent.length, before + 1);
+  assert.deepEqual(JSON.parse(ws.sent.at(-1)), { type: "stop" });
+  ws.emit(new ArrayBuffer(320));
+  assert.equal(f.played.length, 0);
+  await tick();
+  assert.equal(f.counters().closed, 1);
+  ws.emit({ type: "history_changed", chat_session_id: "owned-chat" });
+  ws.emit({ type: "saved", chat_session_id: "owned-chat" });
+  ws.onclose();
+  assert.equal(await finished, true);
+  assert.equal(f.session.getSnapshot().phase, "idle");
+  assert.match(f.session.getSnapshot().message, /Saved messages remain/);
+  assert.equal(updates, 2);
+  f.session.dispose();
+});
+
+test("saved transcript IDs restore logical order without merging adjacent turns", async () => {
+  const f = fixture({ chatSessionId: "owned-chat" });
+  const ws = await f.ready();
+  ws.emit({
+    type: "transcript",
+    role: "assistant",
+    text: "Four.",
+    message_id: "00000000-0000-4000-8000-000000000002",
+    created_at: "2026-12-05T00:00:00.000002",
+  });
+  ws.emit({
+    type: "transcript",
+    role: "user",
+    text: "Two plus two?",
+    message_id: "00000000-0000-4000-8000-000000000001",
+    created_at: "2026-12-05T00:00:00.000001",
+  });
+  ws.emit({
+    type: "transcript",
+    role: "user",
+    text: "And three?",
+    message_id: "00000000-0000-4000-8000-000000000003",
+    created_at: "2026-12-05T00:00:01.000001",
+  });
+  assert.deepEqual(
+    f.session.getSnapshot().turns.map((turn) => turn.text),
+    ["Two plus two?", "Four.", "And three?"],
+  );
+  f.session.dispose();
+});
+
+test("a closed connection without a saved acknowledgement does not claim successful saving", async () => {
+  const f = fixture({ chatSessionId: "owned-chat" });
+  const ws = await f.ready();
+  const finished = f.session.finish();
+  ws.onclose();
+  assert.equal(await finished, false);
+  assert.equal(f.session.getSnapshot().phase, "error");
+  assert.match(
+    f.session.getSnapshot().message,
+    /saving could not be confirmed/,
+  );
+  f.session.dispose();
+});
+
+test("saved sources permit public web links and reject private/deep-link destinations", () => {
+  assert.equal(isPublicConversationUrl("https://www.nasa.gov/"), true);
+  for (const url of [
+    "javascript:alert(1)",
+    "file:///etc/passwd",
+    "https://127.0.0.1/",
+    "https://10.0.0.1/",
+    "https://host.internal/",
+    "https://user:pass@example.com/",
+    "intent://app",
+    "https://example.com:9000/",
+  ]) {
+    assert.equal(isPublicConversationUrl(url), false);
+  }
 });
 
 test("duplex capture and playback, follow-up turns, interruption flush, stop clears context", async () => {

@@ -1,11 +1,13 @@
 import asyncio
 import json
 import re
+import uuid
 from contextlib import aclosing
 from contextvars import ContextVar
 from typing import Any, AsyncGenerator, Dict, List, Literal, Optional
 
 from anyio import CancelScope
+from fastapi import HTTPException
 
 from app.core.concurrency import run_blocking
 from app.core.errors import (
@@ -200,6 +202,80 @@ class ChatOrchestrator:
         yield f"data: {json.dumps({'event': 'done', 'data': '[DONE]'})}\n\n"
 
     async def route_and_stream(
+        self, request: ChatRequest, principal
+    ) -> AsyncGenerator[str, None]:
+        from app.services.conversation_history import (
+            begin_text,
+            current_run,
+            end_run,
+            heartbeat,
+        )
+
+        try:
+            run, replay = await run_blocking(begin_text, request)
+        except HTTPException as error:
+            # StreamingResponse has already sent its headers. Report admission
+            # failure using the existing SSE error contract, without a traceback.
+            yield f"data: {json.dumps({'event': 'error', 'data': error.detail})}\n\n"
+            return
+        if replay:
+            assistant_id = str(uuid.uuid5(uuid.NAMESPACE_URL, run.id + ":assistant"))
+            messages = await run_blocking(
+                chat_history_service.get_session_messages,
+                request.session_id,
+                limit=2,
+                through=assistant_id,
+            )
+            for message in messages:
+                if message.role not in ("user", "assistant"):
+                    continue
+                acknowledgement = MessageAcknowledgement(
+                    id=message.id,
+                    session_id=message.session_id,
+                    role=message.role,
+                    created_at=message.created_at,
+                )
+                yield f"data: {json.dumps({'event': 'message', 'data': '', 'message': acknowledgement.model_dump()})}\n\n"
+                if message.role == "assistant":
+                    if message.citations:
+                        yield f"data: {json.dumps({'event': 'citations', 'data': '', 'citations': [c.model_dump() for c in message.citations]})}\n\n"
+                    for attachment in message.attachments or []:
+                        yield f"data: {json.dumps({'event': 'media', 'data': '', 'media': attachment.model_dump()})}\n\n"
+                    yield f"data: {json.dumps({'event': 'token', 'data': message.content})}\n\n"
+            yield f"data: {json.dumps({'event': 'done', 'data': '[DONE]'})}\n\n"
+            return
+        pulse = asyncio.create_task(heartbeat(run))
+        stream = self._persisted_stream(request, principal)
+        state = "interrupted"
+        try:
+            while True:
+                token = current_run.set(run)
+                try:
+                    frame = await anext(stream)
+                except StopAsyncIteration:
+                    break
+                finally:
+                    current_run.reset(token)
+                if pulse.done():
+                    pulse.result()
+                event = json.loads(frame[6:])
+                if event.get("event") == "done":
+                    state = "complete"
+                elif event.get("event") == "error":
+                    state = "failed"
+                yield frame
+        finally:
+            pulse.cancel()
+            await asyncio.gather(pulse, return_exceptions=True)
+            token = current_run.set(run)
+            try:
+                with CancelScope(shield=True):
+                    await stream.aclose()
+                    await run_blocking(end_run, run, state)
+            finally:
+                current_run.reset(token)
+
+    async def _persisted_stream(
         self, request: ChatRequest, principal
     ) -> AsyncGenerator[str, None]:
         session_id = request.session_id
@@ -580,9 +656,7 @@ class ChatOrchestrator:
 
         # 1. Handle Conversational Greetings & Continuity Follow-ups directly
         if self.routing.is_conversational_query(query, chat_history):
-            logger.info(
-                "Routing web-search request to conversational assistant"
-            )
+            logger.info("Routing web-search request to conversational assistant")
             async with aclosing(
                 self._execute_conversational(
                     query, session_id, chat_history, reply_to=reply_to

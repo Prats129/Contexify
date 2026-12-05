@@ -6,6 +6,7 @@ import logging
 import time
 import uuid
 from contextlib import suppress
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from google.genai import errors, live, types
@@ -20,11 +21,18 @@ from app.assistant.conversation_search import (
     search_query,
 )
 from app.assistant.conversation_tools import DEVICE_TOOLS, parse_device_action
+from app.core.concurrency import run_blocking
 from app.core.config import settings
 from app.core.rate_limits import Budget, client_address, consume_budgets
 from app.schemas.assistant_conversation import (
     ConversationConsent,
     ConversationTicket,
+)
+from app.services.conversation_history import (
+    ChatRun,
+    TranscriptRecorder,
+    action_record,
+    end_run,
 )
 
 router = APIRouter()
@@ -34,7 +42,7 @@ logger = logging.getLogger(__name__)
 
 @router.post("/sessions", response_model=ConversationTicket)
 def create_session(payload: ConversationConsent, request: Request):
-    return conversation.create_ticket(request)
+    return conversation.create_ticket(request, payload.chat_session_id)
 
 
 class InvalidStream(ValueError):
@@ -55,6 +63,24 @@ async def relay(
     search = ConversationSearch(authority.session.user_id)
     search_task: asyncio.Task | None = None
     search_info: tuple[str, str, str] | None = None
+    recorder = (
+        TranscriptRecorder(
+            ChatRun(
+                authority.id, authority.chat_session_id, authority.history_version or 0
+            )
+        )
+        if authority.chat_session_id
+        else None
+    )
+    record_lock = asyncio.Lock()
+    capabilities: dict[str, str] = {}
+    action_turns: dict[str, str] = {}
+    search_turns: dict[str, str] = {}
+
+    async def record(method: str, *args):
+        if recorder:
+            async with record_lock:
+                await run_blocking(getattr(recorder, method), *args)
 
     async def send(value: dict | bytes):
         async with send_lock:
@@ -79,6 +105,19 @@ async def relay(
             )
 
     async def search_event(key: str, query: str, status: str, sources: list):
+        await record(
+            "search",
+            {
+                "id": key,
+                "query": query,
+                "status": status,
+                "sources": sources,
+                "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            },
+            search_turns.get(key),
+        )
+        if recorder and key not in search_turns:
+            search_turns[key] = recorder.turn_id
         await send(
             {
                 "type": "web_search",
@@ -163,12 +202,31 @@ async def relay(
                     continue
                 raise InvalidStream()
             await run_in_threadpool(conversation.authorize, authority)
+            capability = capabilities.pop(key, "unsupported")
+            if recorder:
+                evidence = await run_in_threadpool(
+                    action_record,
+                    authority.session.user_id,
+                    authority.session.device_id,
+                    key,
+                    capability,
+                    outcome,
+                )
+                await record("action", evidence, action_turns.pop(key, None))
+                outcome = evidence["outcome"]
             await respond(*call, outcome)
 
     async def outgoing():
         nonlocal search_task, search_info
         while True:
             async for message in provider.receive():
+                if (
+                    recorder
+                    and message.voice_activity
+                    and message.voice_activity.voice_activity_type
+                    == types.VoiceActivityType.ACTIVITY_START
+                ):
+                    await record("speech_started")
                 if message.go_away:
                     raise InvalidStream("session_ended")
                 if message.tool_call_cancellation:
@@ -186,19 +244,41 @@ async def relay(
                 if content:
                     if content.interrupted:
                         await cancel_search()
+                        await record("finish", "interrupted")
                         await send({"type": "interrupted"})
                     for role, transcript in (
                         ("user", content.input_transcription),
                         ("assistant", content.output_transcription),
                     ):
-                        if transcript and transcript.text:
-                            if len(transcript.text) > 4096:
+                        if transcript:
+                            if len(transcript.text or "") > 4096:
                                 raise InvalidStream()
+                            await record(
+                                "transcript",
+                                role,
+                                transcript.text or "",
+                                transcript.finished is True,
+                            )
+                            if not transcript.text:
+                                continue
                             await send(
                                 {
                                     "type": "transcript",
                                     "role": role,
                                     "text": transcript.text,
+                                    **(
+                                        {
+                                            "message_id": str(
+                                                uuid.uuid5(
+                                                    uuid.NAMESPACE_URL,
+                                                    recorder.turn_id + ":" + role,
+                                                )
+                                            ),
+                                            "created_at": recorder.timestamps[role],
+                                        }
+                                        if recorder
+                                        else {}
+                                    ),
                                 }
                             )
                     if content.model_turn and not content.interrupted:
@@ -214,7 +294,15 @@ async def relay(
                                 for index in range(0, len(blob.data), 9600):
                                     await send(blob.data[index : index + 9600])
                     if content.turn_complete:
+                        await record("complete")
                         await send({"type": "turn_complete"})
+                        if recorder:
+                            await send(
+                                {
+                                    "type": "history_changed",
+                                    "chat_session_id": authority.chat_session_id,
+                                }
+                            )
                 if message.tool_call:
                     for call in message.tool_call.function_calls or []:
                         if not call.id or not call.name or len(call.id) > 128:
@@ -264,6 +352,9 @@ async def relay(
                         ):
                             await respond(call.id, call.name, "unsupported")
                             continue
+                        if recorder and not recorder.texts["user"].strip():
+                            await respond(call.id, call.name, "unsupported")
+                            continue
                         try:
                             proposal = parse_device_action(call.name, call.args)
                         except ValueError:
@@ -279,6 +370,18 @@ async def relay(
                         key = str(uuid.uuid4())
                         seen.add(key)
                         pending[key] = (call.id, call.name)
+                        capabilities[key] = proposal.action.capability_id
+                        if recorder:
+                            await record(
+                                "action",
+                                {
+                                    "id": key,
+                                    "capability_id": proposal.action.capability_id,
+                                    "outcome": "outcome_unknown",
+                                    "evidence": "client_report",
+                                },
+                            )
+                            action_turns[key] = recorder.turn_id
                         await send(
                             {
                                 "type": "action",
@@ -304,6 +407,7 @@ async def relay(
             "session_id": authority.id,
             "expires_at": authority.expires_at,
             "web_search": web_search,
+            **({"chat_session_id": authority.chat_session_id} if recorder else {}),
         }
     )
     tasks = [
@@ -321,6 +425,30 @@ async def relay(
             search_task.cancel()
             tasks.append(search_task)
         await asyncio.gather(*tasks, return_exceptions=True)
+        if recorder:
+            # Complete synchronous checkpoint work before releasing the lease. A
+            # revoked/cleared chat rejects these writes rather than restoring it.
+            try:
+                for key in pending:
+                    evidence = await run_in_threadpool(
+                        action_record,
+                        authority.session.user_id,
+                        authority.session.device_id,
+                        key,
+                        capabilities.get(key, "unsupported"),
+                        "outcome_unknown",
+                    )
+                    await record("action", evidence, action_turns.get(key))
+                await record("finish", "interrupted")
+                await run_blocking(end_run, recorder.run)
+            except HTTPException:
+                with suppress(RuntimeError, WebSocketDisconnect, TimeoutError, OSError):
+                    await send({"type": "error", "code": "history_changed"})
+            else:
+                with suppress(RuntimeError, WebSocketDisconnect, TimeoutError, OSError):
+                    await send(
+                        {"type": "saved", "chat_session_id": authority.chat_session_id}
+                    )
 
 
 @router.websocket("/stream")
@@ -369,6 +497,12 @@ async def stream(socket: WebSocket):
         authority = await run_in_threadpool(
             conversation.claim_ticket, value["ticket"], origin
         )
+        history = []
+        if authority.chat_session_id:
+            from app.services.conversation_context import prepare_saved_context
+
+            history = await prepare_saved_context(authority.chat_session_id)
+            await run_in_threadpool(conversation.authorize, authority)
         stage = "provider_setup"
         async with asyncio.timeout(15):
             context = (
@@ -378,6 +512,23 @@ async def stream(socket: WebSocket):
             )
             provider = await context.__aenter__()
         try:
+            if authority.chat_session_id:
+                if history:
+                    async with asyncio.timeout(5):
+                        await provider.send_client_content(
+                            turns=[
+                                types.Content(
+                                    role="model"
+                                    if item["role"] == "assistant"
+                                    else "user",
+                                    parts=[types.Part(text=item["content"])],
+                                )
+                                for item in history
+                            ],
+                            turn_complete=False,
+                        )
+            if authority.chat_session_id:
+                await run_in_threadpool(conversation.authorize, authority)
             stage = "streaming"
             await relay(socket, provider, authority, web_search=web_search)
         finally:

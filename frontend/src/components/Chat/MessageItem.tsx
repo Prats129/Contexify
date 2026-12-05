@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from "react";
+import { isPublicConversationUrl } from "@contexify/assistant-core";
 import {
   LuTriangleAlert,
   LuCopy,
@@ -14,9 +15,13 @@ import type {
   Citation,
   MediaAttachment,
   MessageReplyReference,
+  Message,
 } from "../../types";
 
 interface MessageItemProps {
+  metadata?: Message["metadata"];
+  origin?: string;
+  state?: string;
   id?: string;
   role: "user" | "assistant";
   content: string;
@@ -43,6 +48,9 @@ interface MessageItemProps {
 
 export const MessageItem: React.FC<MessageItemProps> = React.memo(
   ({
+    metadata,
+    origin,
+    state,
     id,
     role,
     content,
@@ -527,6 +535,53 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             )}
           </div>
 
+          {origin === "voice" && (
+            <p className="mt-2 text-xs text-(--text-muted)">
+              Voice transcript
+              {state && state !== "complete" ? ` · ${state}` : ""}
+            </p>
+          )}
+          {metadata?.searches?.map((search) => (
+            <section
+              key={search.id}
+              className="mt-2 text-xs"
+              aria-label="Saved web sources"
+            >
+              <p>
+                {search.status === "complete"
+                  ? "Web sources"
+                  : "Web search " + search.status}{" "}
+                · {search.query}
+              </p>
+              {(search.sources ?? [])
+                .filter((source) => isPublicConversationUrl(source.url))
+                .map((source) => (
+                  <a
+                    key={source.url}
+                    href={source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
+                    className="block underline mt-1"
+                  >
+                    {source.title}
+                  </a>
+                ))}
+            </section>
+          ))}
+          {metadata?.actions?.map((action) => (
+            <p key={action.id} className="mt-2 text-xs text-(--text-muted)">
+              {action.capability_id === "media_volume.set"
+                ? "Media volume"
+                : action.capability_id === "brightness.set_app"
+                  ? "App brightness"
+                  : "Open app"}
+              : {action.outcome.replace(/_/g, " ")}
+              {action.evidence === "client_report"
+                ? " (device report; no recorded receipt)"
+                : ""}
+            </p>
+          ))}
           {/* Action toolbar (ChatGPT & Perplexity style) */}
           {content && !isStreaming && (
             <div

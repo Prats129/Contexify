@@ -27,6 +27,7 @@ import type {
 } from "../../types";
 
 interface ChatInputProps {
+  onTalk?: () => void;
   inputQuery: string;
   setInputQuery: (query: string) => void;
   onSubmit: (e?: React.FormEvent) => void;
@@ -48,6 +49,7 @@ interface ChatInputProps {
 }
 
 export const ChatInput: React.FC<ChatInputProps> = ({
+  onTalk,
   inputQuery,
   setInputQuery,
   onSubmit,
@@ -345,6 +347,16 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       )}
 
       <form onSubmit={onSubmit} className="w-full">
+        {onTalk && (
+          <button
+            type="button"
+            onClick={onTalk}
+            disabled={isSending || isBusy || isUploading}
+            className="mb-2 rounded-lg border border-(--border-subtle) px-3 py-2 text-sm disabled:opacity-50"
+          >
+            Talk
+          </button>
+        )}
         <div
           className={`bg-(--bg-input) border border-(--border-subtle) hover:border-(--border-hover) shadow-lg transition-[border-radius] duration-150 ease-out grid ${
             isExpanded

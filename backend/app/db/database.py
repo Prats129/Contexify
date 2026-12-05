@@ -513,4 +513,7 @@ def init_db():
             "CREATE INDEX IF NOT EXISTS idx_email_otps_email ON email_otps(email);"
         )
 
+        from app.db.conversation_migrations import migrate_conversation_history
+
+        migrate_conversation_history(conn)
         logger.info("Database schema initialized successfully.")

@@ -52,6 +52,7 @@ import { AssistantConversation } from "./AssistantConversation";
 import type { HandsFreeCommand } from "../../modules/assistant-wake";
 
 export function AssistantPreview({
+  onTalk,
   theme,
   onClose,
   voiceAllowed = false,
@@ -61,6 +62,7 @@ export function AssistantPreview({
   handsFreeCommand,
   onHandsFreeCommandComplete,
 }: {
+  onTalk?: () => void;
   theme: AppTheme;
   onClose: () => void;
   voiceAllowed?: boolean;
@@ -793,7 +795,8 @@ export function AssistantPreview({
                     "Talk naturally",
                     () => {
                       clearCommand();
-                      setConversationOpen(true);
+                      if (onTalk) onTalk();
+                      else setConversationOpen(true);
                     },
                     busy || capturing || handsFreeProcessing.current,
                   )}

@@ -2447,6 +2447,55 @@ test("mobile: credentials are included in native uploads and SSE", async () => {
 });
 
 // Execute the actual App callbacks with state/storage/provider effects isolated.
+for (const platform of ["frontend", "mobile"]) {
+  test(`${platform}: Talk reuses the selected chat and keeps the typed draft`, async () => {
+    let created = 0;
+    const fixture = appCallbacks(platform, {
+      createSession: async () => {
+        created++;
+      },
+    });
+    fixture.context.currentUser = { id: "signed-in-user" };
+    fixture.context.currentUserRef.current = fixture.context.currentUser;
+    fixture.state.inputQuery = "Keep this draft";
+    fixture.state.query = "Keep this draft";
+    fixture.state.isSending = false;
+    await fixture.callbacks.openVoiceChat();
+    assert.equal(created, 0);
+    assert.equal(fixture.context.liveChatId, "fixture-session");
+    assert.equal(
+      fixture.state[platform === "frontend" ? "inputQuery" : "query"],
+      "Keep this draft",
+    );
+    assert.equal(fixture.context.voicePreparing, false);
+  });
+
+  test(`${platform}: switching chats during voice preparation cannot open voice in the wrong chat`, async () => {
+    let complete;
+    const fixture = appCallbacks(platform, {
+      createSession: () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    });
+    fixture.context.currentUser = { id: "signed-in-user" };
+    fixture.context.currentUserRef.current = fixture.context.currentUser;
+    fixture.workspace.select(null);
+    fixture.state.isSending = false;
+    const pending = fixture.callbacks.openVoiceChat();
+    const destination = fixture.workspace.select("other-chat");
+    complete({
+      id: "created-voice-chat",
+      title: "New Conversation",
+      mode: "AUTO",
+    });
+    await pending;
+    assert.equal(fixture.workspace.active, destination);
+    assert.equal(fixture.context.liveChatId, null);
+    assert.equal(fixture.context.voicePreparing, false);
+  });
+}
+
 function appCallbacks(platform, apiService) {
   const filename = path.join(
     __dirname,
@@ -2472,6 +2521,7 @@ function appCallbacks(platform, apiService) {
           "handleDetachDocument",
           "handleAttachDocumentFromModal",
           "handleSendMessage",
+          "openVoiceChat",
           "handleReplyMessage",
           "handleStopGeneration",
           "handleNewSession",
@@ -2496,6 +2546,7 @@ function appCallbacks(platform, apiService) {
           "handleDetachDocument",
           "handleAttachDocumentFromModal",
           "handleSendMessage",
+          "openVoiceChat",
           "handleReplyMessage",
           "handleStopGeneration",
           "handleDeleteSession",
@@ -2534,6 +2585,9 @@ function appCallbacks(platform, apiService) {
     useCallback: (callback) => callback,
     apiService,
     isAuthReady: true,
+    stopHandsFree() {},
+    setHandsFreeCommand() {},
+    setBackgroundWakeOpen() {},
     isSending: false,
     isUploading: false,
     isTemporaryChat: false,
@@ -2601,6 +2655,15 @@ function appCallbacks(platform, apiService) {
     context[setter] = (value) => {
       state[key] = typeof value === "function" ? value(state[key]) : value;
     };
+  }
+  for (const field of ["liveChatId", "voicePreparing"]) {
+    Object.defineProperty(context, field, {
+      get: () => state[field] ?? (field === "liveChatId" ? null : false),
+      set: (value) => {
+        state[field] = value;
+      },
+      configurable: true,
+    });
   }
   const storeExports = {};
   const storeCode = ts.transpileModule(

@@ -17,11 +17,13 @@ export function AssistantPreview({
   voiceAllowed = false,
   planningAccess,
   planningUserId,
+  onTalk,
 }: {
   onClose: () => void;
   voiceAllowed?: boolean;
   planningAccess?: PlanningAccess & Partial<ConversationAccess>;
   planningUserId?: string;
+  onTalk?: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [conversationOpen, setConversationOpen] = useState(false);
@@ -133,7 +135,8 @@ export function AssistantPreview({
               disabled={busy}
               onClick={() => {
                 sessionRef.current?.clear();
-                setConversationOpen(true);
+                if (onTalk) onTalk();
+                else setConversationOpen(true);
               }}
             >
               Talk naturally

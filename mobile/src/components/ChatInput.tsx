@@ -25,6 +25,7 @@ import type {
 import { Image } from "react-native";
 
 interface ChatInputProps {
+  onTalk?: () => void;
   query: string;
   onChangeQuery: (text: string) => void;
   onSend: () => void;
@@ -47,6 +48,7 @@ interface ChatInputProps {
 }
 
 export const ChatInput: React.FC<ChatInputProps> = ({
+  onTalk,
   query,
   onChangeQuery,
   onSend,
@@ -252,6 +254,22 @@ export const ChatInput: React.FC<ChatInputProps> = ({
         </TouchableOpacity>
       )}
 
+      {onTalk && (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Talk in this chat"
+          onPress={onTalk}
+          disabled={isSending || isBusy || isUploading}
+          style={{
+            minHeight: 44,
+            minWidth: 44,
+            justifyContent: "center",
+            alignItems: "center",
+          }}
+        >
+          <Text style={{ color: theme.textMain }}>Talk</Text>
+        </TouchableOpacity>
+      )}
       {/* Action: Send or Stop Button */}
       {isSending ? (
         <TouchableOpacity

@@ -64,6 +64,7 @@ import { ProfileModal } from "./src/components/ProfileModal";
 import { ServerConfigModal } from "./src/components/ServerConfigModal";
 import { AttachmentsModal } from "./src/components/AttachmentsModal";
 import { AssistantPreview } from "./src/components/AssistantPreview";
+import { AssistantConversation } from "./src/components/AssistantConversation";
 import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
 import { WakePerformanceCheck } from "./src/components/WakePerformanceCheck";
 import { HandsFreeMode } from "./src/components/HandsFreeMode";
@@ -111,6 +112,11 @@ export default function App() {
   // Global State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [liveChatId, setLiveChatId] = useState<string | null>(null);
+  const [voicePreparing, setVoicePreparing] = useState(false);
+  useEffect(() => {
+    setLiveChatId(null);
+  }, [currentUser?.id]);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
   const [backgroundWakeOpen, setBackgroundWakeOpen] = useState(false);
@@ -772,12 +778,13 @@ export default function App() {
   const loadHistoryPage = async (
     direction: "older" | "newer" | "latest" | "target",
     targetId?: string,
+    force = false,
   ): Promise<boolean> => {
     const entry = conversationStore.active;
     if (
       !entry.sessionId ||
       entry.state.isSending ||
-      entry.state.isLoadingHistory ||
+      (entry.state.isLoadingHistory && !force) ||
       entry.preserveHistory
     )
       return false;
@@ -820,6 +827,15 @@ export default function App() {
             }
           : {}),
       });
+      if (force && history.session?.title) {
+        setSessions((previous) =>
+          previous.map((session) =>
+            session.id === entry.sessionId
+              ? { ...session, title: history.session.title }
+              : session,
+          ),
+        );
+      }
       return conversationStore.active === entry;
     } catch {
       if (
@@ -1154,7 +1170,66 @@ export default function App() {
     );
   };
 
+  const openVoiceChat = async () => {
+    const owner = currentUser;
+    const entry = conversationStore.active;
+    const authVersion = authVersionRef.current;
+    if (
+      !isAuthReady ||
+      !owner ||
+      owner.id.startsWith("guest_") ||
+      voicePreparing ||
+      liveChatId ||
+      entry.preparing ||
+      entry.state.isSending ||
+      entry.state.isUploading ||
+      entry.state.isClearingHistory ||
+      entry.state.isLoadingHistory
+    )
+      return;
+    entry.preparing = true;
+    setVoicePreparing(true);
+    try {
+      let chatId = entry.sessionId;
+      if (!chatId) {
+        const created = await apiService.createSession(
+          owner.id,
+          "New Conversation",
+          entry.state.currentMode,
+          entry.state.isTemporaryChat,
+        );
+        if (
+          authVersion !== authVersionRef.current ||
+          !conversationStore.live(entry)
+        )
+          return;
+        chatId = created.id;
+        conversationStore.adopt(entry, chatId);
+        if (!entry.state.isTemporaryChat) {
+          setSessions((previous) => [created, ...previous]);
+          setTotalSessions((previous) => previous + 1);
+        }
+      }
+      if (
+        authVersion !== authVersionRef.current ||
+        conversationStore.active !== entry
+      )
+        return;
+      setIsAssistantOpen(false);
+      setLiveChatId(chatId);
+    } catch {
+      conversationStore.patch(entry, {
+        operationError:
+          "Could not open voice in this chat. Check sign-in and connection.",
+      });
+    } finally {
+      entry.preparing = false;
+      setVoicePreparing(false);
+    }
+  };
+
   const handleSendMessage = async (customQuery?: string) => {
+    if (voicePreparing || liveChatId) return;
     const authVersion = authVersionRef.current;
     if (conversationStore.active !== conversation) return;
     const textToSend = (customQuery || query).trim();
@@ -1817,6 +1892,9 @@ export default function App() {
         id={item.id}
         role={item.role}
         content={item.content}
+        metadata={item.metadata}
+        origin={item.origin}
+        state={item.state}
         citations={item.citations}
         attachments={item.attachments}
         reply_to={item.reply_to}
@@ -2432,13 +2510,28 @@ export default function App() {
 
             {/* Bottom Chat Input Bar */}
             <ChatInput
+              onTalk={
+                isAuthReady &&
+                currentUser &&
+                !currentUser.id.startsWith("guest_") &&
+                process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true"
+                  ? () => {
+                      void openVoiceChat();
+                    }
+                  : undefined
+              }
               key={conversation.viewId}
               query={query}
               onChangeQuery={setQuery}
               onSend={() => handleSendMessage()}
               onStop={handleStopGeneration}
               isSending={isSending}
-              isBusy={isLoadingHistory || isClearingChat}
+              isBusy={
+                isLoadingHistory ||
+                isClearingChat ||
+                voicePreparing ||
+                Boolean(liveChatId)
+              }
               onAttachFile={handleAttachFile}
               isUploading={isUploading}
               documents={documents.filter((doc) =>
@@ -2540,6 +2633,13 @@ export default function App() {
               deviceChecksAllowed={isAuthReady && currentUser !== null}
               volumeControls={apiService.assistantSecurity}
               volumeUserId={isAuthReady ? currentUser?.id : undefined}
+              onTalk={
+                currentUser && !currentUser.id.startsWith("guest_")
+                  ? () => {
+                      void openVoiceChat();
+                    }
+                  : undefined
+              }
               handsFreeCommand={handsFreeCommand}
               onHandsFreeCommandComplete={(id) => {
                 handsFreeSubscription.current?.closeCommand(id);
@@ -2553,6 +2653,24 @@ export default function App() {
             <OpenSourceNotices
               theme={theme}
               onClose={() => setNoticesOpen(false)}
+            />
+          )}
+          {liveChatId && isAuthReady && currentUser && (
+            <AssistantConversation
+              key={`${currentUser.id}:${liveChatId}`}
+              userId={currentUser.id}
+              controls={apiService.assistantSecurity}
+              theme={theme}
+              chatSessionId={liveChatId}
+              onHistoryChanged={() => {
+                if (conversationStore.active.sessionId === liveChatId)
+                  void loadHistoryPage("latest", undefined, true);
+              }}
+              onClose={() => {
+                setLiveChatId(null);
+                if (conversationStore.active.sessionId === liveChatId)
+                  void loadHistoryPage("latest", undefined, true);
+              }}
             />
           )}
           {backgroundWakeOpen && isAuthReady && currentUser && (

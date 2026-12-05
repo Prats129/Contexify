@@ -36,6 +36,10 @@ class FakeLive:
         self.audio = []
         self.results = []
         self.result_ready = threading.Event()
+        self.context = []
+
+    async def send_client_content(self, **kwargs):
+        self.context.append(kwargs)
 
     async def send_realtime_input(self, **kwargs):
         self.audio.append(kwargs)
@@ -51,7 +55,32 @@ class FakeLive:
         await asyncio.Event().wait()
 
 
-class ConversationTests(bootstrap.AssistantSecurityFixture):
+class ConversationSocketFixture(bootstrap.AssistantSecurityFixture):
+    app: FastAPI
+    client: TestClient
+    management: str
+
+    def post(self, body=None, token=None):
+        async def send():
+            async with httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=self.app),
+                base_url="https://api.fixture.invalid",
+            ) as client:
+                return await client.post(
+                    "/api/v1/assistant/conversation/sessions",
+                    json=CONSENT if body is None else body,
+                    headers={"Authorization": "Bearer " + (token or self.management)},
+                )
+
+        return asyncio.run(send())
+
+    def socket(self):
+        return self.client.websocket_connect(
+            "wss://api.fixture.invalid/api/v1/assistant/conversation/stream"
+        )
+
+
+class ConversationTests(ConversationSocketFixture):
     def setUp(self):
         super().setUp()
         for name, value in {
@@ -91,29 +120,10 @@ class ConversationTests(bootstrap.AssistantSecurityFixture):
         )
         self.addCleanup(self.client.close)
 
-    def post(self, body=None, token=None):
-        async def send():
-            async with httpx.AsyncClient(
-                transport=httpx.ASGITransport(app=self.app),
-                base_url="https://api.fixture.invalid",
-            ) as client:
-                return await client.post(
-                    "/api/v1/assistant/conversation/sessions",
-                    json=CONSENT if body is None else body,
-                    headers={"Authorization": "Bearer " + (token or self.management)},
-                )
-
-        return asyncio.run(send())
-
     def ticket(self):
         response = self.post()
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
-
-    def socket(self):
-        return self.client.websocket_connect(
-            "wss://api.fixture.invalid/api/v1/assistant/conversation/stream"
-        )
 
     def test_explicit_consent_and_feature_billing_gates(self):
         for value in (False, 1, "true"):
@@ -694,6 +704,129 @@ class ConversationTests(bootstrap.AssistantSecurityFixture):
                         ).fetchone()["count"],
                         0,
                     )
+
+
+class SavedSocketTests(ConversationSocketFixture):
+    """Reuse the socket harness without rerunning its legacy test methods."""
+
+    def setUp(self):
+        super().setUp()
+        from app.core.security import ensure_session
+
+        self.chat_id = "saved-voice"
+        ensure_session(self.chat_id, self.principal)
+        for name, value in {
+            "ASSISTANT_CONVERSATION_ENABLED": True,
+            "ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED": True,
+            "GEMINI_API_KEY": "synthetic-not-a-key",
+        }.items():
+            item = patch.object(bootstrap.fixture.settings, name, value, create=True)
+            item.start()
+            self.addCleanup(item.stop)
+        self.device = self.enroll()
+        self.management = self.device_session(self.device)
+        self.provider = FakeLive()
+        self.closed = False
+
+        @asynccontextmanager
+        async def connect(platform, *, web_search=False):
+            try:
+                yield self.provider
+            finally:
+                self.closed = True
+
+        item = patch.object(endpoint, "connect_live", connect)
+        item.start()
+        self.addCleanup(item.stop)
+        self.app = FastAPI()
+        self.app.include_router(
+            endpoint.router, prefix="/api/v1/assistant/conversation"
+        )
+        self.client = TestClient(
+            self.app,
+            base_url="https://api.fixture.invalid",
+            client=("127.0.0.1", 50000),
+        )
+        self.addCleanup(self.client.close)
+
+    def saved_ticket(self, chat_id=None):
+        return self.post(
+            {
+                **CONSENT,
+                "chat_session_id": chat_id or self.chat_id,
+                "history_consent": True,
+            }
+        )
+
+    def test_saved_socket_prefills_context_and_keeps_messages_after_close(self):
+        from app.services.chat_history_service import chat_history_service as history
+
+        history.save_message(
+            self.chat_id, "user", "The public fixture project is Comet."
+        )
+        self.provider.messages = [
+            types.LiveServerMessage(
+                server_content=types.LiveServerContent(
+                    input_transcription=types.Transcription(
+                        text="What is its name?", finished=True
+                    ),
+                    output_transcription=types.Transcription(
+                        text="Comet.", finished=True
+                    ),
+                    turn_complete=True,
+                )
+            )
+        ]
+        response = self.saved_ticket()
+        self.assertEqual(response.status_code, 200)
+        with self.socket() as ws:
+            ws.send_json({"ticket": response.json()["ticket"]})
+            self.assertEqual(ws.receive_json()["chat_session_id"], self.chat_id)
+            for _ in range(4):
+                event = ws.receive_json()
+                if event["type"] == "history_changed":
+                    break
+            self.assertEqual(event["type"], "history_changed")
+            ws.send_json({"type": "stop"})
+            self.assertEqual(ws.receive_json()["type"], "saved")
+            with self.assertRaises(WebSocketDisconnect):
+                ws.receive_json()
+        self.assertFalse(self.provider.context[0]["turn_complete"])
+        self.assertIn("Comet", self.provider.context[0]["turns"][0].parts[0].text)
+        messages = history.get_session_messages(self.chat_id)
+        self.assertEqual(
+            [m.content for m in messages],
+            ["The public fixture project is Comet.", "What is its name?", "Comet."],
+        )
+        self.assertEqual([m.origin for m in messages], ["text", "voice", "voice"])
+        self.assertTrue(all(m.state == "complete" for m in messages))
+        self.assertTrue(self.closed)
+
+    def test_saved_chat_cannot_bind_to_another_owner_or_missing_consent(self):
+        from app.core.security import digest, ensure_session, resolve_principal
+
+        ensure_session("other-chat", resolve_principal(digest(self.other_token)))
+        self.assertEqual(self.saved_ticket("other-chat").status_code, 404)
+        self.assertEqual(
+            self.post({**CONSENT, "chat_session_id": self.chat_id}).status_code, 422
+        )
+        with get_db_connection() as conn:
+            self.assertEqual(
+                conn.execute(
+                    "SELECT COUNT(*) AS n FROM assistant_conversation_sessions"
+                ).fetchone()["n"],
+                0,
+            )
+
+    def test_clear_after_ticket_issue_rejects_socket_without_loading_history(self):
+        from app.services.chat_history_service import chat_history_service as history
+
+        response = self.saved_ticket()
+        history.clear_session_messages(self.chat_id)
+        with self.socket() as ws:
+            ws.send_json({"ticket": response.json()["ticket"]})
+            self.assertEqual(ws.receive_json()["type"], "error")
+        self.assertEqual(self.provider.context, [])
 
 
 if __name__ == "__main__":

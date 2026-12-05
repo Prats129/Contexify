@@ -10,14 +10,20 @@ export function AssistantConversation({
   access,
   userId,
   onClose,
+  chatSessionId,
+  onHistoryChanged,
 }: {
   access: ConversationAccess;
   userId: string;
   onClose(): void;
+  chatSessionId?: string;
+  onHistoryChanged?(): void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const ref = useRef<ReturnType<typeof createConversationSession> | null>(null);
   const [consent, setConsent] = useState(false);
+  const historyCallback = useRef(onHistoryChanged);
+  historyCallback.current = onHistoryChanged;
   const [state, setState] = useState<ConversationState>({
     phase: "idle",
     message: "",
@@ -31,6 +37,8 @@ export function AssistantConversation({
       audio: createBrowserConversationAudio(),
       connect: (signal) => access.conversationContext(userId, signal),
       webSearch: true,
+      chatSessionId,
+      onHistoryChanged: () => historyCallback.current?.(),
     });
     ref.current = session;
     setState(session.getSnapshot());
@@ -46,6 +54,7 @@ export function AssistantConversation({
     };
     const hidden = () => {
       if (document.visibilityState !== "visible") clear();
+      else historyCallback.current?.();
     };
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", clear);
@@ -61,11 +70,14 @@ export function AssistantConversation({
       window.removeEventListener("blur", blur);
       element.close();
     };
-  }, [access, userId]);
+  }, [access, userId, chatSessionId]);
   const active = !["idle", "error"].includes(state.phase);
   function close() {
-    ref.current?.stop();
-    onClose();
+    void (async () => {
+      const saved = await ref.current?.finish();
+      if (saved === false) return;
+      onClose();
+    })();
   }
   const buttonClass =
     "rounded-lg border border-(--border-subtle) px-3 py-2 disabled:opacity-50";
@@ -85,12 +97,14 @@ export function AssistantConversation({
       <p className="mb-4 text-sm text-(--text-muted)">
         Talk naturally, ask follow-ups or interrupt. Google receives live
         microphone audio. Free-tier data may be used to improve its products:
-        use non-sensitive test conversation only. Contexify saves no chat
-        history here. Stop or leaving this page clears session context. Device
-        actions remain unavailable in this browser. When current information is
-        needed, a short public query may go to our search providers (Google
-        News, Bing and DuckDuckGo). Results are excerpts, not full pages; source
-        links appear below.
+        use non-sensitive test conversation only. Contexify saves no
+        {chatSessionId
+          ? "recordings. Transcripts, search sources and permitted action summaries are saved in this chat. Selected chat history is sent to Gemini when you start. Confirm that this chat contains only non-sensitive test information."
+          : "chat history here. Stop or leaving this page clears session context."}{" "}
+        Device actions remain unavailable in this browser. When current
+        information is needed, a short public query may go to our search
+        providers (Google News, Bing and DuckDuckGo). Results are excerpts, not
+        full pages; source links appear below.
       </p>
       <label className="block mb-4">
         <input
@@ -99,7 +113,9 @@ export function AssistantConversation({
           disabled={active}
           onChange={(event) => setConsent(event.target.checked)}
         />{" "}
-        Allow live audio to Gemini and public web searches for this session.
+        {chatSessionId
+          ? "Allow Gemini to use this non-sensitive chat history and live audio, save transcripts, and search the public web."
+          : "Allow live audio to Gemini and public web searches for this session."}
       </label>
       <div className="flex flex-wrap gap-3 mb-4">
         <button
@@ -115,14 +131,13 @@ export function AssistantConversation({
           className={buttonClass}
           disabled={!active}
           onClick={() => {
-            ref.current?.stop();
-            setConsent(false);
+            void ref.current?.finish().then(() => setConsent(false));
           }}
         >
           Stop conversation
         </button>
         <button className={buttonClass} onClick={close}>
-          Back to assistant
+          {chatSessionId ? "Keyboard / End voice" : "Back to assistant"}
         </button>
       </div>
       <p role="status" className="mb-3">

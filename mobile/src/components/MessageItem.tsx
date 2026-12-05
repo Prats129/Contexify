@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo } from "react";
+import { isPublicConversationUrl } from "@contexify/assistant-core";
 import {
   View,
   Text,
@@ -23,9 +24,13 @@ import type {
   Citation,
   MediaAttachment,
   MessageReplyReference,
+  Message,
 } from "../types";
 
 interface MessageItemProps {
+  metadata?: Message["metadata"];
+  origin?: string;
+  state?: string;
   id?: string;
   role: "user" | "assistant";
   content: string;
@@ -48,6 +53,9 @@ interface MessageItemProps {
 
 export const MessageItem: React.FC<MessageItemProps> = React.memo(
   ({
+    metadata,
+    origin,
+    state,
     id,
     role,
     content,
@@ -557,6 +565,64 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             )}
           </View>
 
+          {origin === "voice" && (
+            <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+              Voice transcript
+              {state && state !== "complete" ? ` · ${state}` : ""}
+            </Text>
+          )}
+          {metadata?.searches?.map((search) => (
+            <View key={search.id} style={{ gap: 6, marginTop: 8 }}>
+              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                {search.status === "complete"
+                  ? "Web sources"
+                  : "Web search " + search.status}{" "}
+                · {search.query}
+              </Text>
+              {(search.sources ?? [])
+                .filter((source) => isPublicConversationUrl(source.url))
+                .map((source) => (
+                  <TouchableOpacity
+                    key={source.url}
+                    accessibilityRole="link"
+                    onPress={() => {
+                      void Linking.openURL(source.url).catch(() =>
+                        Alert.alert(
+                          "Source unavailable",
+                          "This source could not be opened.",
+                        ),
+                      );
+                    }}
+                    style={{ minHeight: 44, justifyContent: "center" }}
+                  >
+                    <Text
+                      style={{
+                        color: theme.primary,
+                        textDecorationLine: "underline",
+                      }}
+                    >
+                      {source.title}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+            </View>
+          ))}
+          {metadata?.actions?.map((action) => (
+            <Text
+              key={action.id}
+              style={{ color: theme.textMuted, fontSize: 12 }}
+            >
+              {action.capability_id === "media_volume.set"
+                ? "Media volume"
+                : action.capability_id === "brightness.set_app"
+                  ? "App brightness"
+                  : "Open app"}
+              : {action.outcome.replace(/_/g, " ")}
+              {action.evidence === "client_report"
+                ? " (device report; no recorded receipt)"
+                : ""}
+            </Text>
+          ))}
           {/* Action Toolbar for User message */}
           {isUser && content.length > 0 && (
             <View style={[styles.toolbarRow, styles.userToolbarRow]}>

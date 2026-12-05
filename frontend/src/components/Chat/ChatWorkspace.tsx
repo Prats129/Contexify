@@ -16,6 +16,7 @@ import type {
 } from "../../types";
 
 interface ChatWorkspaceProps {
+  onTalk?: () => void;
   historyLatestRevision?: number;
   hasOlderHistory?: boolean;
   hasNewerHistory?: boolean;
@@ -63,6 +64,7 @@ interface ChatWorkspaceProps {
 }
 
 export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
+  onTalk,
   historyLatestRevision,
   hasOlderHistory,
   hasNewerHistory,
@@ -370,6 +372,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
               className={`mx-auto ${activeSources ? "max-w-4xl lg:mr-auto lg:ml-4" : "max-w-3xl"}`}
             >
               <ChatInput
+                onTalk={onTalk}
                 inputQuery={inputQuery}
                 setInputQuery={setInputQuery}
                 onSubmit={onSendMessage}

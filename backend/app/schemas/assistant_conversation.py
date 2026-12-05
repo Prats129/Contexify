@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BeforeValidator
+from pydantic import BeforeValidator, Field, model_validator
 
 from app.schemas.assistant import ActionInput, VersionOne
 from app.schemas.assistant_security import SecurityModel
@@ -18,6 +18,18 @@ class ConversationConsent(SecurityModel):
     consent: Annotated[Literal[True], BeforeValidator(explicit_consent)]
     consent_policy_version: VersionOne
     data_scope: Literal["non_sensitive_live_audio"]
+    chat_session_id: str | None = Field(default=None, min_length=1, max_length=128)
+    history_consent: (
+        Annotated[Literal[True], BeforeValidator(explicit_consent)] | None
+    ) = None
+
+    @model_validator(mode="after")
+    def require_history_consent(self):
+        if (self.chat_session_id is None) != (self.history_consent is None):
+            raise ValueError(
+                "Saved conversation requires explicit non-sensitive history consent."
+            )
+        return self
 
 
 class ConversationTicket(SecurityModel):

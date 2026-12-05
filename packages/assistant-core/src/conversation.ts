@@ -41,7 +41,12 @@ export interface ConversationState {
     | "approval"
     | "error";
   message: string;
-  turns: readonly { role: "user" | "assistant"; text: string }[];
+  turns: readonly {
+    role: "user" | "assistant";
+    text: string;
+    id?: string;
+    created_at?: string;
+  }[];
   searches?: readonly ConversationSearch[];
 }
 
@@ -50,6 +55,28 @@ export interface ConversationSearch {
   query: string;
   status: "searching" | "complete" | "unavailable" | "limited" | "cancelled";
   sources: readonly { title: string; url: string }[];
+}
+
+/** Source links are display data, never arbitrary URL/deep-link commands. */
+export function isPublicConversationUrl(value: string): boolean {
+  try {
+    if (!value || value.length > 2048 || /[\s\\\u0000-\u001f]/.test(value))
+      return false;
+    const url = new URL(value);
+    return (
+      ["http:", "https:"].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      (!url.port || ["80", "443"].includes(url.port)) &&
+      url.hostname.includes(".") &&
+      !/(?:^|\.)(?:localhost|local|internal)$/.test(url.hostname) &&
+      !/^(?:0|10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)\./.test(
+        url.hostname,
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 function searchEvent(value: unknown): ConversationSearch {
@@ -84,18 +111,7 @@ function searchEvent(value: unknown): ConversationSearch {
       /[\s\\\u0000-\u001f]/.test(entry.url)
     )
       throw Error("Invalid source link.");
-    const url = new URL(entry.url);
-    if (
-      !["http:", "https:"].includes(url.protocol) ||
-      url.username ||
-      url.password ||
-      (url.port && !["80", "443"].includes(url.port)) ||
-      !url.hostname.includes(".") ||
-      /(?:^|\.)(?:localhost|local|internal)$/.test(url.hostname) ||
-      /^(?:0|10|127|169\.254|172\.(?:1[6-9]|2\d|3[01])|192\.168)\./.test(
-        url.hostname,
-      )
-    )
+    if (!isPublicConversationUrl(entry.url))
       throw Error("Invalid source destination.");
     return { title: entry.title, url: entry.url };
   });
@@ -136,11 +152,13 @@ export function decodeConversationPCM(pcm: ArrayBuffer): Float32Array {
   );
 }
 
-/** A distinct, memory-only session. Stale audio, actions and replies cannot cross sessions. */
+/** One Live connection; an optional owned chat survives connection cleanup. */
 export function createConversationSession(options: {
   connect(signal: AbortSignal): Promise<ConversationContext>;
   audio: ConversationAudio;
   webSearch?: boolean;
+  chatSessionId?: string;
+  onHistoryChanged?: () => void;
   socket?: (url: string) => WebSocket;
   action?: (
     action: AssistantAction,
@@ -159,6 +177,10 @@ export function createConversationSession(options: {
   let actionController: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let checkTimer: ReturnType<typeof setInterval> | undefined;
+  let finishResolve: ((saved: boolean) => void) | null = null;
+  let finishTimer: ReturnType<typeof setTimeout> | undefined;
+  let finishPromise: Promise<boolean> | null = null;
+  let saveAcknowledged = false;
   const listeners = new Set<() => void>();
   function update(patch: Partial<ConversationState>) {
     const next = { ...state, ...patch };
@@ -173,10 +195,16 @@ export function createConversationSession(options: {
     if (!disposed) for (const listener of listeners) listener();
   }
   function stop(
-    message = "Conversation ended. Session context cleared.",
+    message = options.chatSessionId
+      ? "Voice ended. Saved messages remain in this chat."
+      : "Conversation ended. Session context cleared.",
     failed = false,
   ) {
     generation++;
+    clearTimeout(finishTimer);
+    const completeFinish = finishResolve;
+    finishResolve = null;
+    finishPromise = null;
     clearTimeout(timer);
     clearInterval(checkTimer);
     controller?.abort();
@@ -206,6 +234,7 @@ export function createConversationSession(options: {
       turns: [],
       searches: [],
     });
+    completeFinish?.(!failed);
   }
   function fail() {
     stop(
@@ -236,9 +265,12 @@ export function createConversationSession(options: {
         turns: [],
         searches: [],
       });
-      timer = setTimeout(() => {
-        if (valid()) fail();
-      }, 25000);
+      timer = setTimeout(
+        () => {
+          if (valid()) fail();
+        },
+        options.chatSessionId ? 35000 : 25000,
+      );
       try {
         await cleanup;
         if (!valid()) return;
@@ -264,6 +296,12 @@ export function createConversationSession(options: {
               consent: true,
               consent_policy_version: 1,
               data_scope: "non_sensitive_live_audio",
+              ...(options.chatSessionId
+                ? {
+                    chat_session_id: options.chatSessionId,
+                    history_consent: true as const,
+                  }
+                : {}),
             } satisfies ConversationConsent,
             current.signal,
           ),
@@ -313,7 +351,19 @@ export function createConversationSession(options: {
               ...(options.webSearch ? { web_search: true } : {}),
             });
         };
-        ws.onclose = ws.onerror = () => {
+        ws.onclose = () => {
+          if (!valid()) return;
+          if (finishResolve) {
+            options.onHistoryChanged?.();
+            if (saveAcknowledged) stop();
+            else
+              stop(
+                "Voice ended, but saving could not be confirmed. Reload this chat to check its last saved turn.",
+                true,
+              );
+          } else fail();
+        };
+        ws.onerror = () => {
           if (valid()) fail();
         };
         ws.onmessage = (event) => {
@@ -321,6 +371,7 @@ export function createConversationSession(options: {
           try {
             if (event.data instanceof ArrayBuffer) {
               if (!ready) throw Error("Audio before consent readiness.");
+              if (finishResolve) return;
               if (!actionController) {
                 responseComplete = false;
                 options.audio.play(event.data);
@@ -337,6 +388,11 @@ export function createConversationSession(options: {
             if (!value || typeof value !== "object")
               throw Error("Invalid live event.");
             if (value.type === "ready") {
+              if (
+                options.chatSessionId &&
+                value.chat_session_id !== options.chatSessionId
+              )
+                throw Error("Live connection belongs to a different chat.");
               if (
                 ready ||
                 value.protocol_version !== 1 ||
@@ -360,7 +416,12 @@ export function createConversationSession(options: {
               );
               audioSetup = options.audio.start(
                 (pcm) => {
-                  if (!valid() || actionController || ws.readyState !== 1)
+                  if (
+                    !valid() ||
+                    finishResolve ||
+                    actionController ||
+                    ws.readyState !== 1
+                  )
                     return;
                   if (
                     ws.bufferedAmount > 64000 ||
@@ -415,7 +476,21 @@ export function createConversationSession(options: {
                   });
               }, 2000);
             } else if (!ready) throw Error("Live session is not ready.");
-            else if (value.type === "web_search") {
+            else if (value.type === "saved") {
+              if (
+                !options.chatSessionId ||
+                value.chat_session_id !== options.chatSessionId
+              )
+                throw Error("Invalid saved chat acknowledgement.");
+              saveAcknowledged = true;
+            } else if (value.type === "history_changed") {
+              if (
+                !options.chatSessionId ||
+                value.chat_session_id !== options.chatSessionId
+              )
+                throw Error("Invalid saved chat update.");
+              options.onHistoryChanged?.();
+            } else if (value.type === "web_search") {
               if (!options.webSearch)
                 throw Error("Search consent is unavailable.");
               const event = searchEvent(value);
@@ -440,6 +515,38 @@ export function createConversationSession(options: {
               )
                 throw Error("Invalid transcript.");
               const turns = state.turns.map((turn) => ({ ...turn }));
+              if (options.chatSessionId) {
+                if (
+                  typeof value.message_id !== "string" ||
+                  !/^[a-f0-9-]{36}$/.test(value.message_id) ||
+                  typeof value.created_at !== "string" ||
+                  !Number.isFinite(Date.parse(value.created_at))
+                )
+                  throw Error("Invalid saved transcript identity.");
+                const existing = turns.find(
+                  (turn) => turn.id === value.message_id,
+                );
+                if (existing) {
+                  if (
+                    existing.role !== value.role ||
+                    existing.created_at !== value.created_at ||
+                    existing.text.length + value.text.length > 32000
+                  )
+                    throw Error("Saved transcript changed.");
+                  existing.text += value.text;
+                } else
+                  turns.push({
+                    id: value.message_id,
+                    created_at: value.created_at,
+                    role: value.role,
+                    text: value.text,
+                  });
+                turns.sort((a, b) =>
+                  (a.created_at ?? "").localeCompare(b.created_at ?? ""),
+                );
+                update({ turns: turns.slice(-12) });
+                return;
+              }
               const last = turns[turns.length - 1];
               if (last?.role === value.role)
                 last.text = (last.text + value.text).slice(-4096);
@@ -465,6 +572,7 @@ export function createConversationSession(options: {
                   message: "Listening for your next turn…",
                 });
             } else if (value.type === "action") {
+              if (finishResolve) return;
               const action = validateAction(value.action);
               if (
                 actionController ||
@@ -541,6 +649,39 @@ export function createConversationSession(options: {
       }
     },
     stop: () => stop(),
+    finish(): Promise<boolean> {
+      if (finishPromise) return finishPromise;
+      if (!options.chatSessionId || !socket || socket.readyState !== 1) {
+        stop();
+        return cleanup.then(() => true);
+      }
+      const ws = socket;
+      saveAcknowledged = false;
+      const finished = new Promise<boolean>((resolve) => {
+        finishResolve = resolve;
+      });
+      options.audio.flush();
+      cleanup = Promise.allSettled([
+        cleanup,
+        audioSetup,
+        options.audio.close(),
+      ]).then(() => {});
+      actionController?.abort();
+      update({ message: "Ending voice and saving this chat…" });
+      ws.send(JSON.stringify({ type: "stop" }));
+      finishTimer = setTimeout(() => {
+        options.onHistoryChanged?.();
+        stop(
+          "Voice ended. Reload this chat to check its last saved turn.",
+          true,
+        );
+      }, 5000);
+      finishPromise = finished.then(async (saved) => {
+        await cleanup;
+        return saved;
+      });
+      return finishPromise;
+    },
     dispose() {
       disposed = true;
       stop();

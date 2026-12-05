@@ -25,16 +25,22 @@ export function AssistantConversation({
   controls,
   theme,
   onClose,
+  chatSessionId,
+  onHistoryChanged,
 }: {
   userId: string;
   controls: DeviceControls;
   theme: AppTheme;
   onClose(): void;
+  chatSessionId?: string;
+  onHistoryChanged?(): void;
 }) {
   const ref = useRef<ReturnType<typeof createConversationSession> | null>(null);
   const permissionEpoch = useRef(0);
   const [permissionBusy, setPermissionBusy] = useState(false);
   const [consent, setConsent] = useState(false);
+  const historyCallback = useRef(onHistoryChanged);
+  historyCallback.current = onHistoryChanged;
   const [state, setState] = useState<ConversationState>({
     phase: "idle",
     message: "",
@@ -48,6 +54,8 @@ export function AssistantConversation({
       audio: createMobileConversationAudio(),
       connect: (signal) => controls.conversationContext!(userId, signal),
       webSearch: true,
+      chatSessionId,
+      onHistoryChanged: () => historyCallback.current?.(),
       async action(action, id, expiry, signal) {
         if (
           signal.aborted ||
@@ -84,7 +92,7 @@ export function AssistantConversation({
         session.stop();
         setConsent(false);
         setPermissionBusy(false);
-      }
+      } else historyCallback.current?.();
     });
     return () => {
       permissionEpoch.current++;
@@ -93,12 +101,15 @@ export function AssistantConversation({
       session.dispose();
       ref.current = null;
     };
-  }, [userId, controls]);
+  }, [userId, controls, chatSessionId]);
   const active = !["idle", "error"].includes(state.phase);
   function close() {
-    ref.current?.stop();
-    setConsent(false);
-    onClose();
+    void (async () => {
+      const saved = await ref.current?.finish();
+      if (saved === false) return;
+      setConsent(false);
+      onClose();
+    })();
   }
   function button(text: string, press: () => void, disabled = false) {
     return (
@@ -163,11 +174,14 @@ export function AssistantConversation({
             Talk naturally, ask follow-up questions, or interrupt. Google
             receives live audio while this screen is open. Free-tier data may be
             used to improve its products: use non-sensitive test conversation
-            only. No chat history is saved by Contexify. Stop clears session
-            context. Each supported device action still requires Android
-            approval. When current information is needed, a short public query
-            may go to Google News, Bing and DuckDuckGo. Results are search
-            excerpts, not full pages; source links appear below.
+            only.{" "}
+            {chatSessionId
+              ? "Transcripts and search sources are saved in this chat; recordings are not. Selected chat history is sent to Gemini when you start. Confirm this chat contains only non-sensitive test information. Ending voice keeps saved messages."
+              : "No chat history is saved by Contexify. Stop clears session context."}{" "}
+            Each supported device action still requires Android approval. When
+            current information is needed, a short public query may go to Google
+            News, Bing and DuckDuckGo. Results are search excerpts, not full
+            pages; source links appear below.
           </Text>
           <TouchableOpacity
             accessibilityRole="checkbox"
@@ -178,6 +192,9 @@ export function AssistantConversation({
             <Text style={{ color: theme.textMain }}>
               {consent ? "☑" : "☐"} Allow live microphone audio to Gemini for
               this session, including public web searches.
+              {chatSessionId
+                ? " Also allow this non-sensitive chat history and saved transcripts."
+                : ""}
             </Text>
           </TouchableOpacity>
           {button(
@@ -191,8 +208,7 @@ export function AssistantConversation({
             "Stop conversation",
             () => {
               permissionEpoch.current++;
-              ref.current?.stop();
-              setConsent(false);
+              void ref.current?.finish().then(() => setConsent(false));
             },
             !active,
           )}
@@ -253,7 +269,10 @@ export function AssistantConversation({
               ))}
             </View>
           ))}
-          {button("Back to assistant", close)}
+          {button(
+            chatSessionId ? "Keyboard / End voice" : "Back to assistant",
+            close,
+          )}
         </ScrollView>
       </View>
     </Modal>

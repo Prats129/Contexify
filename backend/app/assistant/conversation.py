@@ -1,4 +1,4 @@
-"""One-use socket admission and cross-worker leases; no conversation persistence."""
+"""One-use Live admission, optionally bound to the user's saved chat."""
 
 import secrets
 import time
@@ -14,6 +14,13 @@ from app.core.security import digest
 from app.db.database import get_db_connection
 from app.schemas.assistant_conversation import ConversationTicket
 from app.services import assistant_security as security
+from app.services.conversation_history import (
+    ChatRun,
+    acquire_run,
+    touch_run,
+    validate_run,
+)
+from app.services.session_lifecycle import active_session
 
 SESSION_SECONDS = 600
 LEASE_SECONDS = 30
@@ -37,9 +44,13 @@ class ConversationAuthority:
     platform: str
     origin: str
     expires_at: float
+    chat_session_id: str | None = None
+    history_version: int | None = None
 
 
-def create_ticket(request: Request) -> ConversationTicket:
+def create_ticket(
+    request: Request, chat_session_id: str | None = None
+) -> ConversationTicket:
     require_configured()
     session = security.require_security_session(request)
     consume_budgets(
@@ -51,6 +62,14 @@ def create_ticket(request: Request) -> ConversationTicket:
     with get_db_connection(write=True) as conn:
         parent = _parent(conn, session)
         now = time.time()
+        history_version = None
+        if chat_session_id:
+            chat = active_session(conn, chat_session_id)
+            if chat["user_id"] != session.user_id or session.user_id.startswith(
+                "guest_"
+            ):
+                raise HTTPException(404, "Saved conversation not found.")
+            history_version = chat["history_version"]
         conn.execute(
             "DELETE FROM assistant_conversation_sessions WHERE expires_at<=? "
             "OR lease_expires_at<=? OR (claimed_at IS NULL AND ticket_expires_at<=?)",
@@ -76,7 +95,7 @@ def create_ticket(request: Request) -> ConversationTicket:
         conn.execute(
             "INSERT INTO assistant_conversation_sessions "
             "(id,ticket_hash,session_hash,user_id,device_id,platform,origin,api_origin,"
-            "ticket_expires_at,expires_at,lease_expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+            "ticket_expires_at,expires_at,lease_expires_at,chat_session_id,history_version) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 session_id,
                 digest(ticket),
@@ -89,6 +108,8 @@ def create_ticket(request: Request) -> ConversationTicket:
                 now + 30,
                 expiry,
                 now + LEASE_SECONDS,
+                chat_session_id,
+                history_version,
             ),
         )
     return ConversationTicket(
@@ -120,7 +141,11 @@ def claim_ticket(ticket: str, origin: str) -> ConversationAuthority:
             row["platform"],
             row["origin"],
             row["expires_at"],
+            row["chat_session_id"],
+            row["history_version"],
         )
+        if authority.chat_session_id:
+            acquire_run(conn, authority.chat_session_id, authority.id, "voice")
         _validate(conn, authority)
         conn.execute(
             "UPDATE assistant_conversation_sessions SET claimed_at=?,lease_expires_at=? WHERE id=?",
@@ -142,12 +167,34 @@ def _validate(conn, authority: ConversationAuthority) -> None:
         or parent["origin"] != (authority.origin or settings.ASSISTANT_API_ORIGIN)
     ):
         raise HTTPException(401, "Conversation sign-in expired or revoked.")
+    if authority.chat_session_id:
+        chat = active_session(conn, authority.chat_session_id)
+        if (
+            chat["user_id"] != authority.session.user_id
+            or chat["history_version"] != authority.history_version
+        ):
+            raise HTTPException(409, "Saved conversation was cleared or changed.")
+        validate_run(
+            conn,
+            ChatRun(
+                authority.id, authority.chat_session_id, authority.history_version or 0
+            ),
+        )
 
 
 def authorize(authority: ConversationAuthority) -> None:
     require_configured()
     with get_db_connection(write=True) as conn:
         _validate(conn, authority)
+        if authority.chat_session_id:
+            touch_run(
+                conn,
+                ChatRun(
+                    authority.id,
+                    authority.chat_session_id,
+                    authority.history_version or 0,
+                ),
+            )
         conn.execute(
             "UPDATE assistant_conversation_sessions SET lease_expires_at=? WHERE id=?",
             (min(authority.expires_at, time.time() + LEASE_SECONDS), authority.id),
@@ -156,6 +203,10 @@ def authorize(authority: ConversationAuthority) -> None:
 
 def release(session_id: str) -> None:
     with get_db_connection(write=True) as conn:
+        conn.execute(
+            "UPDATE conversation_runs SET state='incomplete' WHERE id=? AND state='active'",
+            (session_id,),
+        )
         conn.execute(
             "DELETE FROM assistant_conversation_sessions WHERE id=?", (session_id,)
         )

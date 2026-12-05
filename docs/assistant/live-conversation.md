@@ -20,10 +20,13 @@ classifier/planning model is added to the conversation path.
    at 16 kHz; output is mono PCM16 LE at 24 kHz. The FastAPI relay uses the existing
    Python `google-genai` SDK and the pinned `gemini-4-live` model. Server VAD handles
    turns and interruptions; the client flushes queued playback on interruption.
-4. Gemini keeps the conversation context for the current connection. Contexify
-   keeps at most 12 bounded display turns in memory, and stores **no audio,
-   transcripts or conversation messages** in chat, RAG, SQL, files or telemetry.
-   SQL stores only access/ticket/lease metadata. Provider data handling is separate:
+4. Gemini keeps context for the current connection. The signed-in chat's **Talk**
+   entry now optionally binds Live to that owned chat with separate history
+   consent. Transcripts, public search references and permitted action outcome
+   summaries then use the existing account SQL history; recordings are never
+   stored. The legacy unbound entry remains ephemeral, with no transcript history.
+   See [persistent conversations](persistent-conversations.md) for the new path.
+   Provider data handling is separate:
    free-tier content may be used for product improvement, so this evaluation is
    explicitly for **non-sensitive conversation**, not private or confidential data.
 5. A schema-validated device-action proposal reaches the existing native v2 plan
@@ -42,8 +45,10 @@ Do not replace those screens with model-generated private content.
 
 - Foreground conversation only. Stop, close, sign-out/account/host change, hiding
   the browser tab, phone lock/backgrounding, audio interruption or disconnection
-  end the session and clear its context. There is no automatic reconnect, context
-  resumption, restart, fallback provider or fallback model. Start again explicitly.
+  end the connection and clear its in-memory context. Saved chat messages remain;
+  starting again explicitly loads a bounded history into a new authorized Live
+  connection. Unbound sessions remain ephemeral. There is no automatic reconnect,
+  restart, fallback provider or fallback model.
 - Android stops the local hands-free recorder before claiming the duplex
   microphone; it does not automatically re-enable local wake afterward. Existing
   command sessions are cleared before entering live voice. Leaving for another app

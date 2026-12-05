@@ -220,6 +220,14 @@ def inspect(
         assert archive.read("res/raw/assistant_local_test_ca.pem") == ca
         assert host.encode() in archive.read("assets/index.android.bundle")
         bundle = archive.read("assets/index.android.bundle")
+        for marker in (
+            b"Keyboard / End voice",
+            b"chat_session_id",
+            b"history_consent",
+            b"history_changed",
+            b"Voice transcript",
+        ):
+            assert marker in bundle, "Missing shared text/voice chat integration."
         assert b"Hello world" in bundle and b"HELLO_WORLD" in bundle, (
             "Embedded JavaScript does not contain the reviewed wake phrase."
         )
@@ -412,6 +420,7 @@ def inspect(
         if previous_apk.is_file()
         else "not_checked",
         "embedded_bundle": True,
+        "saved_chat_client_integration": True,
         "native_volume_code": True,
         "native_brightness_code": True,
         "native_context_code": True,

@@ -274,6 +274,8 @@ def configure(live_planner: bool = False, live_conversation: bool = False) -> Pa
         "ASSISTANT_PLANNING_ENABLED": str(live_planner).lower(),
         "ASSISTANT_CONVERSATION_ENABLED": str(live_conversation).lower(),
         "ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED": str(live_conversation).lower(),
+        "DEFAULT_LLM_MODEL": "gemini-3.5-flash-lite",
+        "FALLBACK_LLM_MODELS": "[]",
         "ASSISTANT_API_ORIGIN": ORIGIN,
         "ASSISTANT_WEB_ORIGINS": json.dumps([ORIGIN]),
         "CORS_ORIGINS": json.dumps([ORIGIN]),
@@ -481,7 +483,7 @@ def create_app(
         return assistant_validation_error(request, error)
 
     app.add_exception_handler(RequestValidationError, validation_error)
-    # Reuse auth and assistant handlers; expose no general chat, mail, cloud or upload endpoints.
+    # Reuse auth/assistant handlers; no mail, cloud or upload endpoints.
     selected = APIRouter()
     selected.routes.extend(
         route
@@ -508,9 +510,55 @@ def create_app(
     app.include_router(
         assistant_conversation.router, prefix="/api/v1/assistant/conversation"
     )
+    if live_conversation:
+        mount_saved_text_chat(app)
     if web_client:
         mount_web_client(app)
     return app
+
+
+def mount_saved_text_chat(app) -> None:
+    """Public-text practice only, reusing canonical auth, SSE and persistence.
+
+    The live evaluation flag is the existing explicit provider authorization.
+    The ordinary offline host exposes no text-generation endpoint.
+    """
+    from fastapi import Depends, HTTPException
+
+    from app.api.v1.endpoints import chat
+    from app.core.concurrency import run_blocking
+    from app.core.rate_limits import Budget, consume_budgets, require_ai_budget
+    from app.core.security import Principal
+    from app.schemas.chat import ChatMode, ChatRequest
+    from app.services.chat_routing import ChatRoutingPolicy
+    from app.services.orchestrator import ChatOrchestrator
+
+    class TextOnlyRouting(ChatRoutingPolicy):
+        def choose_route(self, request, mode, document_ids, history):
+            return ChatMode.AUTO, None
+
+    # This process uses a disposable database and never hosts the production app.
+    chat.chat_orchestrator = ChatOrchestrator(TextOnlyRouting())
+
+    @app.post("/api/v1/chat/stream")
+    async def saved_text_chat(
+        request: ChatRequest, principal: Principal = Depends(require_ai_budget)
+    ):
+        if principal.user_id.startswith("guest_"):
+            raise HTTPException(403, "Sign into the isolated test account first.")
+        if (
+            request.attachments
+            or request.mode not in (None, ChatMode.AUTO)
+            or len(request.message or "") > 2000
+        ):
+            raise HTTPException(
+                422, "Use short public text in Auto mode for this evaluation."
+            )
+        await run_blocking(
+            consume_budgets,
+            [Budget("saved-chat-evaluation", "all", 30, 86400)],
+        )
+        return await chat.chat_stream(request, principal)
 
 
 def main():

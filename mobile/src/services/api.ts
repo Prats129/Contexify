@@ -1056,6 +1056,7 @@ export const apiService = {
         xhr.send(
           JSON.stringify({
             session_id: sessionId || `guest_${Date.now()}`,
+            request_id: `turn_${Date.now()}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`,
             user_id: userId || undefined,
             message: query || "",
             query: query || "",

@@ -1,0 +1,51 @@
+SHARED TEXT + VOICE HISTORY — NEW ACCEPTANCE CHECKS
+
+Status: pending manual Android/Web testing. Do not repeat old wake, alarm,
+reminder or general voice tests. Use a signed-in test account and public text only.
+Use an updated build and the separate test API; the installed older APK lacks
+this UI. For the PC test API, choose Auto mode with no attachments.
+
+Android: use Contexify-Shared-Chat-Test-1.4.3-27.apk from
+backend/.pytest_cache/assistant-local-android/. Install over the existing
+Contexify Volume Test; do not uninstall it. Keep the S25 on the PC hotspot.
+
+1. SAME CHAT, BOTH MODES
+Create a chat and type: "For this public test, our fictional project is Comet."
+After its reply, type an unsent draft, then select Talk, consent and start.
+Ask: "What is our project's name?" Expect Comet from the same chat context.
+Choose Keyboard / End voice. Expect the microphone to stop, your draft to remain,
+and both typed and voice messages to appear once in order in that same chat.
+Replace the draft with a follow-up, send it, then Talk again. Both modes should
+understand the prior turns; no extra sidebar chat should be created.
+
+2. REOPEN AND ISOLATE
+End voice, restart the app/browser, reopen that chat and check messages remain.
+Resume by text or Talk; context should be relevant. Create a different chat:
+it must not silently inherit Comet. After sign-out, saved chats must not remain
+accessible to a different account. No microphone should restart automatically.
+
+3. INTERRUPTED OR DISCONNECTED RESPONSE
+During a spoken reply, interrupt it, then end voice and reopen the chat.
+Keep the available transcript with an interrupted/incomplete label rather than
+showing it as a fully completed reply. Repeat once with the connection disabled
+during a reply, then restore it and reopen the chat. It must not auto-retry,
+duplicate messages or execute any action. The last uncheckpointed fragment can
+be missing; a failed save must not be reported as confirmed.
+
+4. SOURCES AND ACTION EVIDENCE
+In voice, ask a public current-information question and let its web search finish.
+Return to typing and reopen: the source links should remain attached to that
+reply, with safe public links opening correctly. On Android only, request one
+supported volume change and approve its usual native confirmation. Reopen:
+the saved outcome should match its recorded evidence. Reopening must never
+repeat the change. Web must still explain its device-control limitation.
+
+5. CLEAR WHILE VOICE IS ACTIVE
+Open the same chat in a second signed-in client/tab. While voice is active in
+the first, clear the chat in the second. The first must stop/reject stale writes;
+refreshing both must not resurrect its messages or summary. A later explicit
+new message/voice start should work. Also check that deleting a saved chat makes
+it unavailable to either client.
+
+Report only the step number, expected/actual behavior and any visible error.
+Do not share account credentials or private conversation content.

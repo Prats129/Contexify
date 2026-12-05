@@ -7,7 +7,13 @@ from fastapi import HTTPException
 
 from app.core.logging import logger
 from app.db.database import get_db_connection
-from app.schemas.chat import ChatMode, Citation, MediaAttachment, MessageReplyReference
+from app.schemas.chat import (
+    ChatMode,
+    Citation,
+    ConversationMetadata,
+    MediaAttachment,
+    MessageReplyReference,
+)
 from app.schemas.document import DocumentMetadata
 from app.schemas.session import (
     ChatSessionResponse,
@@ -234,6 +240,12 @@ class ChatHistoryService:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
             cursor.execute(
+                "DELETE FROM conversation_summaries WHERE session_id=?", (session_id,)
+            )
+            cursor.execute(
+                "DELETE FROM conversation_runs WHERE session_id=?", (session_id,)
+            )
+            cursor.execute(
                 "UPDATE chat_sessions SET updated_at = ?, history_version = ? WHERE id = ?",
                 (now, history_version, session_id),
             )
@@ -253,7 +265,18 @@ class ChatHistoryService:
         reply_to: Optional[Any] = None,
         expected_history_version: Optional[int] = None,
     ) -> MessageResponse:
-        message_id = str(uuid.uuid4())
+        from app.services.conversation_history import (
+            current_run,
+            next_message_time,
+            validate_run,
+        )
+
+        run = current_run.get()
+        message_id = (
+            str(uuid.uuid5(uuid.NAMESPACE_URL, run.id + ":" + role))
+            if run
+            else str(uuid.uuid4())
+        )
         now = datetime.now(timezone.utc).replace(tzinfo=None).isoformat()
         citations_json = json.dumps(citations) if citations else None
 
@@ -299,6 +322,15 @@ class ChatHistoryService:
 
         with get_db_connection(write=True) as conn:
             db_session = active_session(conn, session_id)
+            if run:
+                if run.session_id != session_id:
+                    raise HTTPException(
+                        409, "Message belongs to a different active chat."
+                    )
+                validate_run(conn, run)
+                now = next_message_time(conn, session_id).isoformat(
+                    timespec="microseconds"
+                )
             if (
                 expected_history_version is not None
                 and db_session["history_version"] != expected_history_version
@@ -330,8 +362,8 @@ class ChatHistoryService:
             cursor = conn.cursor()
             cursor.execute(
                 """
-                INSERT INTO messages (id, session_id, role, content, citations_json, attachments_json, reply_to_json, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO messages (id, session_id, role, content, citations_json, attachments_json, reply_to_json, created_at,turn_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     message_id,
@@ -342,6 +374,7 @@ class ChatHistoryService:
                     attachments_json,
                     reply_to_json,
                     now,
+                    run.id + ":text" if run else None,
                 ),
             )
             cursor.execute(
@@ -364,6 +397,7 @@ class ChatHistoryService:
             attachments=attachments_obj,
             reply_to=reply_to_obj,
             created_at=now,
+            turn_id=run.id + ":text" if run else None,
         )
 
     def get_session_messages(
@@ -401,7 +435,7 @@ class ChatHistoryService:
                 "content" if content_limit is None else "substr(content,1,?) AS content"
             )
             query = (
-                f"SELECT id, session_id, role, {content_column}, citations_json, attachments_json, reply_to_json, created_at "
+                f"SELECT id, session_id, role, {content_column}, citations_json, attachments_json, reply_to_json, created_at,origin,state,turn_id,metadata_json "
                 "FROM messages WHERE "
                 + " AND ".join(conditions)
                 + (
@@ -465,6 +499,14 @@ class ChatHistoryService:
                         attachments=attachments,
                         reply_to=reply_to,
                         created_at=row["created_at"],
+                        origin=row["origin"],
+                        state=row["state"],
+                        turn_id=row["turn_id"],
+                        metadata=ConversationMetadata.model_validate_json(
+                            row["metadata_json"]
+                        )
+                        if row["metadata_json"]
+                        else None,
                     )
                 )
             return messages

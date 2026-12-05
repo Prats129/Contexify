@@ -65,7 +65,10 @@ export function extractErrorMessage(
 
 const auth = createAuthTransport(async () => BACKEND_BASE);
 const { authenticatedFetch, acceptLogin } = auth;
-const assistantSecurity = createAssistantWebSecurity(async () => BACKEND_BASE, auth.authHeaders);
+const assistantSecurity = createAssistantWebSecurity(
+  async () => BACKEND_BASE,
+  auth.authHeaders,
+);
 
 export const apiService = {
   async getGoogleNonce(): Promise<string> {
@@ -84,7 +87,11 @@ export const apiService = {
   hasUserSession: auth.hasUserSession,
   assistantSecurity,
   async logout(): Promise<void> {
-    try { await assistantSecurity.disable(); } catch { /* Parent logout also revokes assistant authority. */ }
+    try {
+      await assistantSecurity.disable();
+    } catch {
+      /* Parent logout also revokes assistant authority. */
+    }
     await auth.logout();
   },
   // --- User Authentication Endpoints ---
@@ -711,6 +718,9 @@ export const apiService = {
         },
         body: JSON.stringify({
           session_id: sessionId,
+          request_id:
+            globalThis.crypto?.randomUUID?.() ??
+            `turn_${Date.now()}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`,
           user_id: userId || undefined,
           message,
           mode,

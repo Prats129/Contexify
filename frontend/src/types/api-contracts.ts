@@ -43,6 +43,7 @@ export type ChatMode =
 
 export type ChatRequest = {
   is_temporary?: boolean;
+  request_id?: string | null;
   session_id?: string;
   user_id?: string | null;
   message?: string | null;
@@ -174,6 +175,10 @@ export type MessageResponse = {
   attachments?: Array<MediaAttachment> | null;
   reply_to?: MessageReplyReference | null;
   created_at: string;
+  origin?: string;
+  state?: string;
+  turn_id?: string | null;
+  metadata?: ConversationMetadata | null;
 };
 
 export type ModeUpdatePayload = {
@@ -976,6 +981,8 @@ export type ConversationConsent = {
   consent: true;
   consent_policy_version: 1;
   data_scope: "non_sensitive_live_audio";
+  chat_session_id?: string | null;
+  history_consent?: true | null;
 };
 
 export type ConversationTicket = {
@@ -984,4 +991,36 @@ export type ConversationTicket = {
   expires_at: number;
   connect_before: number;
   protocol_version?: 1;
+};
+
+export type ConversationActionRecord = {
+  id: string;
+  capability_id: string;
+  outcome:
+    | "verified"
+    | "handoff_requested"
+    | "failed"
+    | "cancelled"
+    | "outcome_unknown"
+    | "unsupported";
+  evidence?: "client_report" | "device_receipt" | "task_record";
+  task_id?: string | null;
+};
+
+export type ConversationMetadata = {
+  searches?: Array<ConversationSearchRecord>;
+  actions?: Array<ConversationActionRecord>;
+};
+
+export type ConversationSearchRecord = {
+  id: string;
+  query: string;
+  status: "searching" | "complete" | "unavailable" | "limited" | "cancelled";
+  sources?: Array<ConversationSource>;
+  retrieved_at: string;
+};
+
+export type ConversationSource = {
+  title: string;
+  url: string;
 };

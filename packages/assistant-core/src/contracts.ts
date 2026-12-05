@@ -380,6 +380,8 @@ export type ConversationConsent = {
   consent: true;
   consent_policy_version: 1;
   data_scope: "non_sensitive_live_audio";
+  chat_session_id?: string | null;
+  history_consent?: true | null;
 };
 
 export type ConversationTicket = {
