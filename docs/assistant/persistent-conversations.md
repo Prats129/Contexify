@@ -1,7 +1,7 @@
 # Shared text and Live conversation history
 
 Implementation scope: signed-in Android and Web chats. Device and browser
-acceptance of this change remains pending; automated fixtures are not phone tests.
+acceptance is tracked below; automated fixtures are not phone/browser tests.
 
 ## User flow and privacy
 
@@ -94,8 +94,8 @@ Turso HTTP adapter), 21 Live protocol/socket tests, 36 affected chat security an
 streaming regression tests, six isolated-launcher tests, and 206 client/UI
 regression tests. Both client TypeScript checks, changed Python Ruff/ty checks,
 Python syntax parsing and generated API contract verification passed.
-These checks used fixtures and made no live Gemini requests. Android/Web manual
-acceptance of the new saved-chat flow is pending.
+These checks used fixtures and made no live Gemini requests. Manual acceptance
+was pending then; the final Android/Web results are recorded below.
 
 ## Android test build (2026-12-06)
 
@@ -114,3 +114,73 @@ isolated backend was updated and its saved-chat route, history-consent schema an
 saved-message metadata were verified over pinned HTTPS. Keep the S25 connected
 to the PC hotspot for manual testing. Build/inspection success does not mark the
 manual acceptance checklist passed.
+
+## Android acceptance and Web preparation (2026-12-06)
+
+The user reported the core Android flows passed: text/voice context switching,
+draft retention, ordered transcripts, new-chat isolation, interrupted-response
+history, retained web sources, a receipt-backed 70% volume result, no action replay
+on reopening, sign-out/in access and persistence, and clearing both messages and
+their subsequent model context. At that point the manual Web, transport-loss
+and active cross-client clear/delete checks remained pending; final results follow below.
+
+Web reuses the same committed conversation implementation. Its isolated Vite
+build was produced with dotenv loading disabled, the localhost API and voice
+enabled, and no Google OAuth client configured. The saved-chat protocol/UI and
+separate capture worklet were checked in the emitted build; the production API
+address was absent. No package/native dependency or second chat pipeline was added.
+
+A new Web disconnect fixture exposed an existing cancellation-cleanup gap: a
+cancelled ASGI request could leave its conversation admission slot reserved.
+Provider shutdown is now bounded and shielded from request cancellation; SQL
+admission release is shielded and drained using the existing concurrency helper.
+This backend-only fix needs no new APK. Twenty-three socket tests and twenty-three
+client tests passed, including explicit reconnect without duplicated transcripts,
+active Web clear/revocation, Keyboard waiting for a save acknowledgement, and
+refreshing saved history after returning to the page. The frontend TypeScript
+check and the changed Python Ruff/ty checks also passed. No fixture contacted Gemini.
+
+The prepared site is served only on `https://localhost/`; the Android test server
+remains on its existing LAN address. The original test CA identity, localhost SAN
+and validity were verified. On 2026-12-06 the user explicitly approved temporary
+trust for this Web test run. The exact CA was imported into CurrentUser Root only,
+and the site/API passed normal Windows TLS validation. LocalMachine Root remains
+unchanged. The ignored `web-trust-receipt-2026-12-06.json` records the public CA
+identity, user-only scope and completed removal after testing. Certificate
+verification was not disabled.
+The user runs the focused Web checks in `persistent-conversation-tests.txt`;
+ordinary PC tests need no phone/hotspot. Final manual acceptance is recorded below.
+
+### Web startup sign-in guidance
+
+A reported immediate Start failure was traced to the existing Web security
+bootstrap rejecting an older login with HTTP 401: the current test configuration
+requires a sign-in within the last five minutes before enabling assistant access.
+The microphone, localhost TLS and ordinary chat API were available. Live startup
+now maps that typed authentication failure to fixed sign-in guidance while closing
+audio and preserving saved chat, instead of displaying only the generic unavailable
+message. Fresh-authentication, cookie/CSRF and expiry checks remain enforced.
+Two regression cases cover both bootstrap and ticket rejection, including audio
+cleanup, no automatic retry and no raw error-body disclosure. The combined Live
+and security-client suite passed 39 tests. The Web build was refreshed without
+interrupting the test API or restoring microphone capture automatically.
+
+## Final acceptance and cleanup (2026-12-06)
+
+The user reports all supplied Web tests passed, completing the saved-conversation
+acceptance batch together with the earlier Android results. This includes the
+listed recovery and active cross-client clear/delete checks. These are
+user-reported manual results, not independently observed performance or resource
+measurements. No unrelated iOS or broader roadmap acceptance is implied.
+
+The exact temporary test CA was removed and verified absent from CurrentUser
+and LocalMachine Root. Only the verified temporary localhost Web server was
+stopped; the Android LAN API remained listening. Generated `web-client` and
+`web-client-next` builds and the temporary public `ca.cer` copy were removed.
+The test accounts/database, APKs, protected keys and original TLS PEM/key files
+were retained. The ignored trust receipt records the completed cleanup.
+
+Close the completed browser test tab. The temporary localhost site is now
+intentionally offline. A future Web run requires rebuilding its generated site
+and fresh explicit approval for any temporary certificate trust; trust must not
+be restored automatically.

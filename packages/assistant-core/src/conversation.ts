@@ -1,5 +1,5 @@
 import { dataRecord, validateAction, type AssistantAction } from "./validation";
-import type { PlanningContext } from "./planning";
+import { PlanningError, type PlanningContext } from "./planning";
 import type { ConversationConsent } from "./contracts";
 
 export interface ConversationContext extends PlanningContext {
@@ -644,8 +644,15 @@ export function createConversationSession(options: {
             fail();
           }
         };
-      } catch {
-        if (valid()) fail();
+      } catch (error) {
+        if (valid()) {
+          if (error instanceof PlanningError && error.status === 401) {
+            stop(
+              "Please sign in again, then start voice. Your saved chat will remain.",
+              true,
+            );
+          } else fail();
+        }
       }
     },
     stop: () => stop(),

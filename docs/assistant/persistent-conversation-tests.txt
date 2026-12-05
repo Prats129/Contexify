@@ -1,13 +1,24 @@
 SHARED TEXT + VOICE HISTORY — NEW ACCEPTANCE CHECKS
 
-Status: pending manual Android/Web testing. Do not repeat old wake, alarm,
+Status (2026-12-06): the user reports all supplied Android/Web checks passed,
+including the recovery and cross-client checks below. These are manual results
+reported by the user, not independently observed measurements. Do not repeat old wake, alarm,
 reminder or general voice tests. Use a signed-in test account and public text only.
-Use an updated build and the separate test API; the installed older APK lacks
-this UI. For the PC test API, choose Auto mode with no attachments.
+Use the updated build and the separate test API. For the PC test API, choose
+Auto mode with no attachments. Procedures below are retained for future regression checks.
 
 Android: use Contexify-Shared-Chat-Test-1.4.3-27.apk from
 backend/.pytest_cache/assistant-local-android/. Install over the existing
 Contexify Volume Test; do not uninstall it. Keep the S25 on the PC hotspot.
+
+Android results reported on 2026-12-06: shared text/voice context and ordering,
+unsent draft preservation, new-chat isolation, saved interrupted replies, saved
+NASA source links, a saved "Media volume: verified" result for 70%, no action
+replay after manually changing volume and reopening, sign-out access removal,
+history retained after signing back in, and single-client history/context clear.
+The user explicitly confirmed the cleared chat no longer remembered Comet.
+Transport-loss and active cross-client clear/delete were still pending at that
+point; the final all-tests-passed report closes the supplied Web batch too.
 
 1. SAME CHAT, BOTH MODES
 Create a chat and type: "For this public test, our fictional project is Comet."
@@ -49,3 +60,44 @@ it unavailable to either client.
 
 Report only the step number, expected/actual behavior and any visible error.
 Do not share account credentials or private conversation content.
+
+WEB — ONLY THE NEW PLATFORM/RECOVERY CHECKS
+
+Completed-run cleanup: the temporary CA trust was removed and verified absent
+from both Windows Root stores. The temporary localhost server, generated Web
+builds and public DER copy were removed; the Android API, APK and test data remain.
+A future Web run needs a rebuilt local site and fresh explicit certificate-trust
+approval where required. Close the completed test browser tab.
+
+Setup for a future run: https://localhost/ on the PC, with temporary test-CA trust
+explicitly approved for that run. The local Web build uses only the isolated
+test API. Ordinary Web testing needs no phone or PC hotspot. Use your existing
+test account, Auto mode, public text and the usual browser microphone permission.
+The test CA must be removed after this test run, as previously requested.
+If Start asks you to sign in again, sign out/in and start voice promptly: the
+current assistant bootstrap requires a fresh sign-in. Saved chats are retained.
+
+W1. Browser text/voice switch and persistence
+Type a new public fictional project name, leave an unsent draft, choose Talk,
+consent and start. Ask for the name. Use Keyboard / End voice; verify the draft,
+one chronological history and any source links remain. Reload the browser and
+resume that same chat. Do not repeat old general knowledge/wake/device tests.
+
+W2. Connection loss
+Coordinate one temporary restart of the isolated Web test server with the agent,
+leaving the voice page focused while a reply is in progress. After the backend
+recovers, reopen the chat. Expect no automatic microphone restart, duplicated
+turn or repeated action; interrupted content stays marked honestly. Uncheckpointed
+fragments can be lost. Start again explicitly only once the backend is ready.
+Changing tabs/settings first stops voice for privacy and does not isolate a
+transport-failure test.
+
+W3. Clear/delete from a second client while Web voice stays focused
+For this check only, an optional second device (the existing S25 test app) can
+open the same test account/chat against the shared isolated database. Keep Web
+voice focused on the PC while clearing that chat from the other device. Expect
+voice to end, old messages/summary not to return, and a later explicit new turn
+to work. Delete the throwaway chat and verify neither client can reopen it.
+Switching to a second tab on the same PC stops voice on blur, so it does not
+prove revocation of a still-active foreground voice session. The equivalent
+cookie/CSRF Web socket scenario is covered by an isolated automated test too.

@@ -1,12 +1,14 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { createTypeScriptLoader } = require("./helpers/typescript_modules.cjs");
+const loadCore = createTypeScriptLoader();
+const { PlanningError } = loadCore("packages/assistant-core/src/planning.ts");
 const {
   createConversationSession,
   encodeConversationPCM,
   decodeConversationPCM,
   isPublicConversationUrl,
-} = createTypeScriptLoader()("packages/assistant-core/src/conversation.ts");
+} = loadCore("packages/assistant-core/src/conversation.ts");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
 function fixture(overrides = {}) {
@@ -162,6 +164,36 @@ test("saved chat admission requires explicit history consent and matching ready 
   wrong.session.dispose();
 });
 
+for (const stage of ["bootstrap", "ticket"]) {
+  test(`Live startup ${stage} authentication failure asks for sign-in and releases audio`, async () => {
+    let attempts = 0;
+    const reject = async () => {
+      attempts++;
+      throw new PlanningError(
+        "private response body must not be displayed",
+        401,
+      );
+    };
+    const f = fixture(stage === "bootstrap" ? { connect: reject } : {});
+    if (stage === "ticket") f.context.request = reject;
+    try {
+      await f.session.start(true);
+      await tick();
+      assert.equal(f.session.getSnapshot().phase, "error");
+      assert.match(
+        f.session.getSnapshot().message,
+        /sign in again.*saved chat will remain/i,
+      );
+      assert.doesNotMatch(f.session.getSnapshot().message, /private response/);
+      assert.equal(f.counters().closed, 1);
+      assert.equal(f.sockets.length, 0);
+      assert.equal(attempts, 1);
+    } finally {
+      f.session.dispose();
+    }
+  });
+}
+
 test("ending saved voice closes the microphone before waiting for server persistence", async () => {
   let updates = 0;
   const f = fixture({
@@ -247,6 +279,100 @@ test("saved sources permit public web links and reject private/deep-link destina
     "https://example.com:9000/",
   ]) {
     assert.equal(isPublicConversationUrl(url), false);
+  }
+});
+
+for (const saved of [true, false]) {
+  test(`web: Keyboard waits for saved-chat finalization (${saved ? "confirmed" : "unconfirmed"})`, async () => {
+    const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
+    let finish,
+      options,
+      closed = 0;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const ui = assistantUI(
+      "web",
+      {
+        access: {},
+        userId: "synthetic",
+        chatSessionId: "owned-chat",
+        onClose() {
+          closed++;
+        },
+      },
+      "AssistantConversation",
+      {
+        conversationAudio: { createBrowserConversationAudio: () => ({}) },
+        conversationFactory(value) {
+          options = value;
+          return {
+            getSnapshot: () => ({ phase: "listening", message: "", turns: [] }),
+            subscribe: () => () => {},
+            finish: () => pending,
+            stop() {},
+            dispose() {},
+          };
+        },
+      },
+    );
+    try {
+      assert.equal(options.chatSessionId, "owned-chat");
+      assert.equal(options.action, undefined);
+      ui.find("button", "Keyboard / End voice").props.onClick();
+      await ui.flush();
+      assert.equal(closed, 0);
+      finish(saved);
+      await ui.flush();
+      assert.equal(closed, saved ? 1 : 0);
+    } finally {
+      ui.unmount();
+    }
+  });
+}
+
+test("web: leaving a saved voice page stops capture and returning refreshes history without restarting", () => {
+  const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
+  let stopped = 0,
+    refreshed = 0,
+    started = 0;
+  const ui = assistantUI(
+    "web",
+    {
+      access: {},
+      userId: "synthetic",
+      chatSessionId: "owned-chat",
+      onHistoryChanged() {
+        refreshed++;
+      },
+      onClose() {},
+    },
+    "AssistantConversation",
+    {
+      conversationAudio: { createBrowserConversationAudio: () => ({}) },
+      conversationFactory() {
+        return {
+          getSnapshot: () => ({ phase: "listening", message: "", turns: [] }),
+          subscribe: () => () => {},
+          stop() {
+            stopped++;
+          },
+          start() {
+            started++;
+          },
+          dispose() {},
+        };
+      },
+    },
+  );
+  try {
+    ui.emit("pagehide");
+    assert.equal(stopped, 1);
+    ui.emit("visibilitychange");
+    assert.equal(refreshed, 1);
+    assert.equal(started, 0);
+  } finally {
+    ui.unmount();
   }
 });
 

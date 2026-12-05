@@ -8,6 +8,7 @@ import uuid
 from contextlib import suppress
 from datetime import datetime, timezone
 
+from anyio import CancelScope
 from fastapi import APIRouter, HTTPException, Request, WebSocket, WebSocketDisconnect
 from google.genai import errors, live, types
 from starlette.concurrency import run_in_threadpool
@@ -532,7 +533,11 @@ async def stream(socket: WebSocket):
             stage = "streaming"
             await relay(socket, provider, authority, web_search=web_search)
         finally:
-            await context.__aexit__(None, None, None)
+            # A browser disconnect/server cancellation must not interrupt
+            # provider shutdown or keep its generation slot reserved.
+            with CancelScope(shield=True):
+                async with asyncio.timeout(IO_TIMEOUT):
+                    await context.__aexit__(None, None, None)
     except (
         HTTPException,
         InvalidStream,
@@ -566,8 +571,9 @@ async def stream(socket: WebSocket):
                 async with asyncio.timeout(IO_TIMEOUT):
                     await socket.send_json({"type": "error", "code": code})
     finally:
-        if authority:
-            await run_in_threadpool(conversation.release, authority.id)
-        with suppress(RuntimeError, WebSocketDisconnect, TimeoutError, OSError):
-            async with asyncio.timeout(IO_TIMEOUT):
-                await socket.close(code=1000 if authority else 1008)
+        with CancelScope(shield=True):
+            if authority:
+                await run_blocking(conversation.release, authority.id)
+            with suppress(RuntimeError, WebSocketDisconnect, TimeoutError, OSError):
+                async with asyncio.timeout(IO_TIMEOUT):
+                    await socket.close(code=1000 if authority else 1008)

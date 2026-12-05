@@ -828,6 +828,118 @@ class SavedSocketTests(ConversationSocketFixture):
             self.assertEqual(ws.receive_json()["type"], "error")
         self.assertEqual(self.provider.context, [])
 
+    def saved_web_socket(self):
+        cookie, csrf = self.web_session()
+        origin = "https://web.fixture.invalid"
+        response = self.client.post(
+            "/api/v1/assistant/conversation/sessions",
+            json={**CONSENT, "chat_session_id": self.chat_id, "history_consent": True},
+            headers={
+                "Origin": origin,
+                "X-Contexify-Assistant": "1",
+                "Cookie": bootstrap.service.COOKIE_NAME + "=" + cookie,
+                "X-CSRF-Token": csrf,
+            },
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["ticket"], self.client.websocket_connect(
+            "wss://api.fixture.invalid/api/v1/assistant/conversation/stream",
+            headers={"Origin": origin},
+        )
+
+    def partial_web_turn(self):
+        self.provider.messages = [
+            types.LiveServerMessage(
+                server_content=types.LiveServerContent(
+                    input_transcription=types.Transcription(
+                        text="Public browser question", finished=True
+                    ),
+                    output_transcription=types.Transcription(
+                        text="Partial browser answer"
+                    ),
+                )
+            )
+        ]
+
+    def test_web_disconnect_checkpoints_partial_turn_and_explicit_resume_does_not_duplicate_it(
+        self,
+    ):
+        from app.services.chat_history_service import chat_history_service as history
+
+        self.partial_web_turn()
+        ticket, connection = self.saved_web_socket()
+        with connection as socket:
+            socket.send_json({"ticket": ticket})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            self.assertEqual(socket.receive_json()["type"], "transcript")
+            self.assertEqual(socket.receive_json()["type"], "transcript")
+            socket.close()
+        messages = history.get_session_messages(self.chat_id)
+        self.assertEqual(
+            [m.content for m in messages],
+            ["Public browser question", "Partial browser answer"],
+        )
+        self.assertEqual(messages[-1].state, "interrupted")
+        ticket, connection = self.saved_web_socket()
+        with connection as socket:
+            socket.send_json({"ticket": ticket})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            socket.send_json({"type": "stop"})
+            self.assertEqual(socket.receive_json()["type"], "saved")
+        self.assertEqual(
+            [m.id for m in history.get_session_messages(self.chat_id)],
+            [m.id for m in messages],
+        )
+        seeded = [
+            part.text
+            for turn in self.provider.context[-1]["turns"]
+            for part in turn.parts
+        ]
+        self.assertTrue(
+            any(
+                "Partial browser answer" in text and "interrupted" in text
+                for text in seeded
+            )
+        )
+        self.assertEqual(self.provider.results, [])
+
+    def test_web_clear_from_another_client_revokes_active_voice_and_cannot_restore_messages(
+        self,
+    ):
+        from app.services.chat_history_service import chat_history_service as history
+
+        self.partial_web_turn()
+        ticket, connection = self.saved_web_socket()
+        events = []
+        watchdog_fired = threading.Event()
+        with connection as socket:
+            socket.send_json({"ticket": ticket})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            socket.receive_json()
+            socket.receive_json()
+            history.clear_session_messages(self.chat_id)
+
+            def abort_stalled_socket():
+                watchdog_fired.set()
+                socket.close()
+
+            watchdog = threading.Timer(5, abort_stalled_socket)
+            watchdog.daemon = True
+            watchdog.start()
+            try:
+                with self.assertRaises(WebSocketDisconnect):
+                    while True:
+                        events.append(socket.receive_json())
+            finally:
+                watchdog.cancel()
+        self.assertFalse(
+            watchdog_fired.is_set(), "Voice did not notice that the chat was cleared."
+        )
+        self.assertTrue(any(event.get("code") == "history_changed" for event in events))
+        self.assertFalse(any(event["type"] == "saved" for event in events))
+        self.assertEqual(history.get_session_messages(self.chat_id), [])
+        self.assertEqual(self.provider.results, [])
+
 
 if __name__ == "__main__":
     unittest.main()
