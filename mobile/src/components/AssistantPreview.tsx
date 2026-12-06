@@ -127,7 +127,8 @@ export function AssistantPreview({
   const liveAvailable = Boolean(
     voiceAllowed &&
     process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true" &&
-    volumeAllowed &&
+    Platform.OS === "android" &&
+    process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" &&
     Number(Platform.Version) >= 31 &&
     volumeControls?.conversationContext &&
     volumeUserId,
@@ -656,8 +657,9 @@ export function AssistantPreview({
   const deviceSetup = volumeAllowed && (
     <View style={{ gap: 8 }}>
       <Text style={{ color: theme.textMuted }}>
-        First time on this phone? Enable device controls once before live voice
-        or device commands. Each action still needs approval.
+        Enable device controls once if you want supported device commands.
+        Voice conversation handles its own secure phone setup. Each action still
+        needs approval.
       </Text>
       {button(
         "Enable device controls on this device",

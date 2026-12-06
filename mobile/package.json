@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "main": "index.ts",
   "dependencies": {
     "@contexify/assistant-core": "file:../packages/assistant-core",
@@ -31,6 +31,7 @@
   "scripts": {
     "native:check": "node scripts/check-native-dependencies.cjs",
     "eas-build-pre-install": "node scripts/check-native-dependencies.cjs --install-policy",
+    "eas-build-post-install": "node scripts/check-native-dependencies.cjs",
     "start": "expo start --go",
     "android": "expo start --android",
     "ios": "expo start --ios",

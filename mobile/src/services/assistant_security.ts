@@ -484,8 +484,14 @@ export function createAssistantDeviceSecurity(
     const selectedHost = await host();
     const parentUrl = `${selectedHost}/api/v1/assistant/security/device-session`;
     const authorization = (await authHeaders(parentUrl)).Authorization;
-    const binding = await readBinding(userId);
-    if (!binding || !authorization || signal.aborted || generation !== version)
+    let binding = await readBinding(userId);
+    if (
+      (!binding && !(live && Platform.OS === "android")) ||
+      !authorization ||
+      userId.startsWith("guest_") ||
+      signal.aborted ||
+      generation !== version
+    )
       throw new Error(
         "Enroll this account and device before using AI planning.",
       );
@@ -493,6 +499,16 @@ export function createAssistantDeviceSecurity(
     signal.addEventListener("abort", abort, { once: true });
     let management: DeviceSessionResponse;
     try {
+      // Explicit Live start can register a conversation-only phone without
+      // enabling native execution. Reuse the existing key/proof enrollment.
+      if (!binding) {
+        await api.enroll(userId);
+        if (signal.aborted || generation !== version)
+          throw new Error("Conversation setup was cancelled.");
+        binding = await readBinding(userId);
+        if (!binding || signal.aborted || generation !== version)
+          throw new Error("Conversation setup was cancelled.");
+      }
       management = await api.openSession(userId);
     } finally {
       signal.removeEventListener("abort", abort);
@@ -958,12 +974,23 @@ export function createAssistantDeviceSecurity(
         const enrollmentUrl = `${selectedHost}/api/v1/assistant/security/enrollment`;
         const parentAuthorization = (await authHeaders(enrollmentUrl))
           .Authorization;
+        if (!parentAuthorization || generation !== version)
+          throw new Error(
+            "Device enrollment was cancelled or sign-in is unavailable.",
+          );
         if (await SecureStore.getItemAsync(BINDING_KEY, storageOptions))
           throw new Error(
             "Disable the existing device binding before enrolling again.",
           );
         const key = await deviceSecurity().createKey(selectedHost, userId);
         created = key.installation_id;
+        if (
+          generation !== version ||
+          parentAuthorization !== (await authHeaders(enrollmentUrl)).Authorization
+        )
+          throw new Error(
+            "Device enrollment was cancelled or your sign-in changed.",
+          );
         const challenge = await post<ChallengeResponse>(
           selectedHost,
           "/enrollment/challenge",

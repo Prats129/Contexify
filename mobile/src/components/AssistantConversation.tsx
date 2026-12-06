@@ -181,7 +181,9 @@ export function AssistantConversation({
             Each supported device action still requires Android approval. When
             current information is needed, a short public query may go to Google
             News, Bing and DuckDuckGo. Results are search excerpts, not full
-            pages; source links appear below.
+            pages; source links appear below. Starting also securely registers
+            this phone with your account
+            if needed. Registration does not enable device actions.
           </Text>
           <TouchableOpacity
             accessibilityRole="checkbox"

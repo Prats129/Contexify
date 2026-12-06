@@ -25,6 +25,7 @@ module.exports = () => {
       disableStaticExternalLibs: true,
     }],
     "./plugins/with-assistant-live-audio",
+    ["./plugins/with-assistant-execution", { enabled: volumeTest && execution }],
     platformPlugin,
     [
       "./plugins/with-assistant-wake",
@@ -84,7 +85,6 @@ module.exports = () => {
             (Array.isArray(plugin) ? plugin[0] : plugin) !==
             "@react-native-google-signin/google-signin",
         ),
-        "./plugins/with-assistant-execution",
       ],
     };
   }

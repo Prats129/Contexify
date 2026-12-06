@@ -366,3 +366,144 @@ test("native discards a late response after the parent login changes", async () 
   );
   await assert.rejects(security.openSession("u1"), /sign-in changed/);
 });
+
+function nativeLiveFixture(options = {}) {
+  const saved = new Map(),
+    calls = [],
+    deleted = [];
+  const installation = "11111111-1111-4111-8111-111111111111";
+  const device = "22222222-2222-4222-8222-222222222222";
+  let account = "signed-in-fixture",
+    keys = 0;
+  const security = load("mobile/src/services/assistant_security.ts", {
+    "expo-secure-store": {
+      WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
+      getItemAsync: async (key) => saved.get(key) ?? null,
+      setItemAsync: async (key, value) => saved.set(key, value),
+      deleteItemAsync: async (key) => saved.delete(key),
+    },
+    "react-native": { Platform: { OS: "android" } },
+    "../../modules/assistant-device-security": {
+      deviceSecurity: () => ({
+        createKey: async () => {
+          keys++;
+          await options.beforeKey?.();
+          return { installation_id: installation, public_key: "synthetic-key" };
+        },
+        deleteKey: async (value) => deleted.push(value),
+        signChallenge: async () => "synthetic-proof",
+      }),
+    },
+  }, {
+    process: { env: { EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED: "false" } },
+    fetch: async (url) => {
+      const path = new URL(url).pathname;
+      calls.push(path);
+      return {
+        ok: true,
+        json: async () => path.endsWith("/challenge")
+          ? { challenge_id: "synthetic-challenge", payload: "synthetic-payload" }
+          : path.endsWith("/enrollment")
+            ? { device_id: device }
+            : {
+                scope: "security:manage",
+                access_token: "synthetic-token",
+                expires_at: Date.now() / 1000 + 600,
+              },
+      };
+    },
+  }).createAssistantDeviceSecurity(
+    async () => "https://api.fixture.invalid",
+    async () => account ? { Authorization: `Bearer ${account}` } : {},
+  );
+  return {
+    security, saved, calls, deleted,
+    keys: () => keys,
+    switchAccount(value = "another-login") {
+      account = value;
+    },
+  };
+}
+
+test("Android Live registers a conversation-only phone once without enabling device execution", async () => {
+  const f = nativeLiveFixture();
+  assert.equal(f.keys(), 0);
+  const signal = new AbortController().signal;
+  const first = await f.security.conversationContext("alice", signal);
+  assert.equal(first.deviceId, "22222222-2222-4222-8222-222222222222");
+  assert.equal(f.keys(), 1);
+  assert.equal(f.saved.size, 1);
+  assert.equal(f.calls.length, 4);
+  const second = await f.security.conversationContext("alice", signal);
+  await second.check(signal);
+  assert.equal(second.deviceId, first.deviceId);
+  assert.equal(f.keys(), 1);
+  assert.equal(f.calls.length, 6);
+  await assert.rejects(
+    f.security.enableVolume("alice"),
+    /explicitly enabled Android build/,
+  );
+});
+
+test("command planning still requires prior enrollment instead of silently registering a phone", async () => {
+  const f = nativeLiveFixture();
+  await assert.rejects(
+    f.security.planningContext("alice", new AbortController().signal),
+    /Enroll/,
+  );
+  assert.equal(f.keys(), 0);
+  assert.equal(f.calls.length, 0);
+});
+
+test("guest, signed-out and already-cancelled Live starts never register a phone", async () => {
+  for (const mode of ["guest", "signed-out", "cancelled"]) {
+    const f = nativeLiveFixture();
+    const abort = new AbortController();
+    if (mode === "signed-out") f.switchAccount("");
+    if (mode === "cancelled") abort.abort();
+    await assert.rejects(
+      f.security.conversationContext(
+        mode === "guest" ? "guest_alice" : "alice", abort.signal,
+      ),
+      /Enroll/,
+    );
+    assert.equal(f.keys(), 0, mode);
+    assert.equal(f.calls.length, 0, mode);
+  }
+});
+
+for (const mode of ["abort", "account-change"]) {
+  test(`Live setup ${mode} during key creation discards the key without opening a security session`, async () => {
+    let release;
+    const pending = new Promise((resolve) => {
+      release = resolve;
+    });
+    const f = nativeLiveFixture({ beforeKey: () => pending });
+    const abort = new AbortController();
+    const result = f.security.conversationContext("alice", abort.signal);
+    const rejected = assert.rejects(result, /cancelled|sign-in changed/);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.keys(), 1);
+    if (mode === "abort") abort.abort();
+    else f.switchAccount();
+    release();
+    await rejected;
+    assert.equal(f.calls.length, 0);
+    assert.equal(f.saved.size, 0);
+    assert.deepEqual(f.deleted, ["11111111-1111-4111-8111-111111111111"]);
+  });
+}
+
+test("Live setup does not replace another account's existing phone binding", async () => {
+  const f = nativeLiveFixture();
+  await f.security.conversationContext("alice", new AbortController().signal);
+  const before = [...f.saved];
+  const count = f.calls.length;
+  await assert.rejects(
+    f.security.conversationContext("bob", new AbortController().signal),
+    /binding differs/,
+  );
+  assert.deepEqual([...f.saved], before);
+  assert.equal(f.keys(), 1);
+  assert.equal(f.calls.length, count);
+});

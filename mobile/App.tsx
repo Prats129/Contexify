@@ -2511,6 +2511,8 @@ export default function App() {
             {/* Bottom Chat Input Bar */}
             <ChatInput
               onTalk={
+                Platform.OS === "android" &&
+                Number(Platform.Version) >= 31 &&
                 isAuthReady &&
                 currentUser &&
                 !currentUser.id.startsWith("guest_") &&

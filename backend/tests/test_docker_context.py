@@ -47,6 +47,9 @@ class DockerContextTests(unittest.TestCase):
                 "frontend/src/main.tsx",
                 "frontend/src/types/api-contracts.ts",
                 "frontend/public/fixture.svg",
+                "packages/assistant-core/package.json",
+                "packages/assistant-core/src/index.ts",
+                "packages/assistant-core/src/nested/fixture.ts",
             }
             excluded = {
                 "backend/.env",
@@ -54,6 +57,8 @@ class DockerContextTests(unittest.TestCase):
                 "mobile/.env",
                 "README.md",
                 "frontend/vite.config.js",
+                "packages/assistant-core/README.md",
+                "packages/unrelated/src/fixture.ts",
             }
             private_names = {
                 ".env",
@@ -93,6 +98,7 @@ class DockerContextTests(unittest.TestCase):
                 "backend/app/nested",
                 "frontend/src/nested",
                 "frontend/public/nested",
+                "packages/assistant-core/src/nested",
             ):
                 excluded.update(f"{parent}/{private}" for private in private_names)
             for relative in required | excluded:

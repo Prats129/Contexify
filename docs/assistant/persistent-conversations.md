@@ -184,3 +184,7 @@ Close the completed browser test tab. The temporary localhost site is now
 intentionally offline. A future Web run requires rebuilding its generated site
 and fresh explicit approval for any temporary certificate trust; trust must not
 be restored automatically.
+
+The next activity is [normal-app rollout preparation](normal-app-rollout.md),
+covering Android and Web against the existing hosted backend. Local acceptance
+does not itself enable that deployment or promote the test APK into the normal app.

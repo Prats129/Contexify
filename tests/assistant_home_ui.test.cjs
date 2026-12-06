@@ -2,13 +2,13 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
 
-function setup(t, platform, extra = {}) {
+function setup(t, platform, extra = {}, env = {}) {
   for (const name of [
     "EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED",
     "EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED",
   ]) {
     const previous = process.env[name];
-    process.env[name] = "true";
+    process.env[name] = env[name] ?? "true";
     t.after(() =>
       previous === undefined
         ? delete process.env[name]
@@ -165,5 +165,25 @@ test("signed-out web users retain typed preview without a misleading live-voice 
   await f.ui.flush();
   assert.equal(f.ui.find("button", "Talk naturally"), undefined);
   assert.ok(f.ui.find("textarea"));
+  assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
+});
+
+test("Android conversation-only builds offer Talk without enabling device controls", async (t) => {
+  const f = setup(
+    t,
+    "android",
+    {},
+    {
+      EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED: "false",
+    },
+  );
+  await f.ui.flush();
+  assert.ok(f.ui.find("TouchableOpacity", "Talk naturally"));
+  assert.equal(
+    f.ui.find("TouchableOpacity", "Enable device controls on this device"),
+    undefined,
+  );
+  f.click("Talk naturally");
+  assert.ok(f.ui.find("AssistantConversation"));
   assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
 });
