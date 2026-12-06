@@ -1,3 +1,10 @@
+import {
+  conversationConsentKey,
+  readConversationConsent,
+  writeConversationConsent,
+  projectConversationMessages,
+  type ConversationState,
+} from "@contexify/assistant-core";
 import { useConversationState } from "./src/hooks/useConversationState";
 import React, {
   useState,
@@ -40,7 +47,7 @@ import {
   type ThemeMode,
 } from "./src/theme/colors";
 import { mergeHistoryWindow } from "./src/services/conversation_store";
-import { apiService } from "./src/services/api";
+import { apiService, getApiBaseUrl } from "./src/services/api";
 import type {
   User,
   ChatSession,
@@ -114,8 +121,21 @@ export default function App() {
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [liveChatId, setLiveChatId] = useState<string | null>(null);
   const [voicePreparing, setVoicePreparing] = useState(false);
+  const [liveState, setLiveState] = useState<ConversationState>({
+    phase: "idle",
+    message: "",
+    turns: [],
+  });
+  const [voiceConsentKey, setVoiceConsentKey] = useState("");
+  const [voiceConsent, setVoiceConsent] = useState<{
+    background: boolean;
+  } | null>(null);
+
   useEffect(() => {
     setLiveChatId(null);
+    setLiveState({ phase: "idle", message: "", turns: [] });
+    setVoiceConsent(null);
+    setVoiceConsentKey("");
   }, [currentUser?.id]);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [performanceOpen, setPerformanceOpen] = useState(false);
@@ -128,11 +148,12 @@ export default function App() {
   const backgroundWakeAvailable = useMemo(handsFreeAvailable, []);
   const wakePerformanceAvailable = useMemo(() => mobileWakeAvailable(true), []);
   const openAssistant = useCallback(() => {
+    if (liveChatId) return;
     setBackgroundWakeOpen(false);
     setNoticesOpen(false);
     setPerformanceOpen(false);
     setIsAssistantOpen(true);
-  }, []);
+  }, [liveChatId]);
   useEffect(() => subscribeAssistantEntry(openAssistant), [openAssistant]);
   const currentUserRef = useRef<User | null>(null);
   const authVersionRef = useRef(0);
@@ -206,6 +227,13 @@ export default function App() {
     setOperationError,
     setQuery,
   } = useConversationState();
+
+  const displayedMessages =
+    liveChatId &&
+    liveChatId === activeSessionId &&
+    !conversation.state.hasNewerHistory
+      ? projectConversationMessages(messages, liveState.turns, liveChatId)
+      : messages;
 
   const [clearedChats, setClearedChats] = useState<Record<string, string>>({});
   const isClearingChat = conversation.state.isClearingHistory;
@@ -779,10 +807,12 @@ export default function App() {
     direction: "older" | "newer" | "latest" | "target",
     targetId?: string,
     force = false,
+    checkpoint = false,
   ): Promise<boolean> => {
     const entry = conversationStore.active;
     if (
       !entry.sessionId ||
+      (checkpoint && entry.state.hasNewerHistory) ||
       entry.state.isSending ||
       (entry.state.isLoadingHistory && !force) ||
       entry.preserveHistory
@@ -804,7 +834,7 @@ export default function App() {
             : {};
     conversationStore.patch(entry, {
       isLoadingHistory: true,
-      historyLoadingDirection: direction,
+      historyLoadingDirection: checkpoint ? null : direction,
       historyError: null,
     });
     try {
@@ -818,9 +848,19 @@ export default function App() {
         request !== entry.historyRequest
       )
         return false;
+      // A checkpoint updates the current contiguous window without resetting scroll intent.
+      // A cleared/replaced history has no overlap and must replace stale cached rows.
+      const loadedIds = new Set(current.map((message) => message.id));
+      const mergeCheckpoint =
+        checkpoint &&
+        history.messages.some((message) => loadedIds.has(message.id));
       conversationStore.patch(entry, {
-        ...mergeHistoryWindow(entry.state, history, direction),
-        ...(direction === "latest"
+        ...mergeHistoryWindow(
+          entry.state,
+          history,
+          mergeCheckpoint ? "newer" : direction,
+        ),
+        ...(direction === "latest" && !mergeCheckpoint
           ? {
               historyLatestRevision:
                 (entry.state.historyLatestRevision ?? 0) + 1,
@@ -1033,6 +1073,7 @@ export default function App() {
   const handleDeleteSession = async (sessionId: string) => {
     try {
       await apiService.deleteSession(sessionId);
+      if (liveChatId === sessionId) setLiveChatId(null);
       const currentList = Array.isArray(sessions) ? sessions : [];
       const updated = currentList.filter((s) => s.id !== sessionId);
       setSessions(updated);
@@ -1127,6 +1168,7 @@ export default function App() {
             conversationStore.patch(conversation, { isClearingHistory: true });
             try {
               await apiService.clearSessionMessages(sessionId);
+              if (liveChatId === sessionId) setLiveChatId(null);
               if (authVersion !== authVersionRef.current) return;
               setClearedChats((previous) => ({
                 ...previous,
@@ -1216,6 +1258,25 @@ export default function App() {
       )
         return;
       setIsAssistantOpen(false);
+      const scope = conversationConsentKey(
+        owner.id,
+        await getApiBaseUrl(),
+        chatId,
+      );
+      let remembered: { background: boolean } | null = null;
+      try {
+        remembered = readConversationConsent(await AsyncStorage.getItem(scope));
+      } catch {
+        /* Storage may be disabled. */
+      }
+      if (
+        authVersion !== authVersionRef.current ||
+        conversationStore.active !== entry
+      )
+        return;
+      setVoiceConsentKey(scope);
+      setVoiceConsent(remembered);
+      setLiveState({ phase: "idle", message: "", turns: [] });
       setLiveChatId(chatId);
     } catch {
       conversationStore.patch(entry, {
@@ -2063,7 +2124,7 @@ export default function App() {
                   </View>
                 )}
               {/* Welcome Screen or ChatGPT Temporary Chat Screen */}
-              {messages.length === 0 && !streamingMessage ? (
+              {displayedMessages.length === 0 && !streamingMessage ? (
                 isTempActive ? (
                   <View
                     style={styles.welcomeContainer}
@@ -2314,7 +2375,7 @@ export default function App() {
                 <FlatList
                   key={conversation.viewId}
                   ref={flatListRef}
-                  data={messages}
+                  data={displayedMessages}
                   keyExtractor={keyExtractor}
                   contentContainerStyle={styles.messageListContent}
                   keyboardDismissMode={
@@ -2374,7 +2435,7 @@ export default function App() {
                       !gesture.positioned ||
                       gesture.latestRevision !==
                         (conversation.state.historyLatestRevision ?? 0);
-                    if (!messages.length) return;
+                    if (!displayedMessages.length) return;
                     if (initial) {
                       historyGestureRef.current = {
                         viewId: conversation.viewId,
@@ -2508,52 +2569,90 @@ export default function App() {
               )}
             </View>
 
+            {liveChatId && isAuthReady && currentUser && (
+              <AssistantConversation
+                key={`${currentUser.id}:${liveChatId}`}
+                userId={currentUser.id}
+                controls={apiService.assistantSecurity}
+                theme={theme}
+                chatSessionId={liveChatId}
+                onStateChange={setLiveState}
+                initialConsent={voiceConsent}
+                onRemember={async (background) => {
+                  await AsyncStorage.setItem(
+                    voiceConsentKey,
+                    writeConversationConsent(background),
+                  );
+                }}
+                onForget={async () => {
+                  await AsyncStorage.removeItem(voiceConsentKey);
+                }}
+                onReturnToChat={
+                  activeSessionId !== liveChatId
+                    ? () => {
+                        void selectSession(liveChatId);
+                      }
+                    : undefined
+                }
+                onHistoryChanged={() => {
+                  if (conversationStore.active.sessionId === liveChatId)
+                    void loadHistoryPage("latest", undefined, false, true);
+                }}
+                onClose={() => {
+                  setLiveChatId(null);
+                  if (conversationStore.active.sessionId === liveChatId)
+                    void loadHistoryPage("latest", undefined, true);
+                }}
+              />
+            )}
             {/* Bottom Chat Input Bar */}
-            <ChatInput
-              onTalk={
-                Platform.OS === "android" &&
-                Number(Platform.Version) >= 31 &&
-                isAuthReady &&
-                currentUser &&
-                !currentUser.id.startsWith("guest_") &&
-                process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true"
-                  ? () => {
-                      void openVoiceChat();
-                    }
-                  : undefined
-              }
-              key={conversation.viewId}
-              query={query}
-              onChangeQuery={setQuery}
-              onSend={() => handleSendMessage()}
-              onStop={handleStopGeneration}
-              isSending={isSending}
-              isBusy={
-                isLoadingHistory ||
-                isClearingChat ||
-                voicePreparing ||
-                Boolean(liveChatId)
-              }
-              onAttachFile={handleAttachFile}
-              isUploading={isUploading}
-              documents={documents.filter((doc) =>
-                pendingDocumentIds.includes(doc.document_id),
-              )}
-              onDeleteDocument={handleDetachDocument}
-              attachedMedia={attachedMedia}
-              onDeleteMedia={handleDeleteMedia}
-              currentMode={currentMode}
-              onToggleMode={handleToggleMode}
-              isDark={isDark}
-              theme={theme}
-              replyingTo={replyingTo}
-              onCancelReply={() => setReplyingTo(null)}
-              onJumpToReply={
-                replyingTo?.id
-                  ? () => handleJumpToMessage(replyingTo.id)
-                  : undefined
-              }
-            />
+            {!liveChatId && (
+              <ChatInput
+                onTalk={
+                  Platform.OS === "android" &&
+                  Number(Platform.Version) >= 31 &&
+                  isAuthReady &&
+                  currentUser &&
+                  !currentUser.id.startsWith("guest_") &&
+                  process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true"
+                    ? () => {
+                        void openVoiceChat();
+                      }
+                    : undefined
+                }
+                key={conversation.viewId}
+                query={query}
+                onChangeQuery={setQuery}
+                onSend={() => handleSendMessage()}
+                onStop={handleStopGeneration}
+                isSending={isSending}
+                isBusy={
+                  isLoadingHistory ||
+                  isClearingChat ||
+                  voicePreparing ||
+                  Boolean(liveChatId)
+                }
+                onAttachFile={handleAttachFile}
+                isUploading={isUploading}
+                documents={documents.filter((doc) =>
+                  pendingDocumentIds.includes(doc.document_id),
+                )}
+                onDeleteDocument={handleDetachDocument}
+                attachedMedia={attachedMedia}
+                onDeleteMedia={handleDeleteMedia}
+                currentMode={currentMode}
+                onToggleMode={handleToggleMode}
+                isDark={isDark}
+                theme={theme}
+                replyingTo={replyingTo}
+                onCancelReply={() => setReplyingTo(null)}
+                onJumpToReply={
+                  replyingTo?.id
+                    ? () => handleJumpToMessage(replyingTo.id)
+                    : undefined
+                }
+              />
+            )}
           </View>
 
           {/* Drawer Menu Modal */}
@@ -2592,7 +2691,10 @@ export default function App() {
               setNoticesOpen(true);
             }}
             onOpenBackgroundWake={
-              backgroundWakeAvailable && isAuthReady && currentUser
+              backgroundWakeAvailable &&
+              isAuthReady &&
+              currentUser &&
+              !liveChatId
                 ? () => {
                     handsFreeSubscription.current?.closeCommand();
                     setHandsFreeCommand(null);
@@ -2604,7 +2706,7 @@ export default function App() {
                 : undefined
             }
             onOpenWakePerformance={
-              wakePerformanceAvailable
+              wakePerformanceAvailable && !liveChatId
                 ? () => {
                     setIsAssistantOpen(false);
                     setNoticesOpen(false);
@@ -2655,24 +2757,6 @@ export default function App() {
             <OpenSourceNotices
               theme={theme}
               onClose={() => setNoticesOpen(false)}
-            />
-          )}
-          {liveChatId && isAuthReady && currentUser && (
-            <AssistantConversation
-              key={`${currentUser.id}:${liveChatId}`}
-              userId={currentUser.id}
-              controls={apiService.assistantSecurity}
-              theme={theme}
-              chatSessionId={liveChatId}
-              onHistoryChanged={() => {
-                if (conversationStore.active.sessionId === liveChatId)
-                  void loadHistoryPage("latest", undefined, true);
-              }}
-              onClose={() => {
-                setLiveChatId(null);
-                if (conversationStore.active.sessionId === liveChatId)
-                  void loadHistoryPage("latest", undefined, true);
-              }}
             />
           )}
           {backgroundWakeOpen && isAuthReady && currentUser && (

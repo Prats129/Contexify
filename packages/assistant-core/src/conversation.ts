@@ -33,10 +33,12 @@ export interface ConversationAudio {
   close(): Promise<void>;
 }
 export interface ConversationState {
+  muted?: boolean;
   phase:
     | "idle"
     | "connecting"
     | "listening"
+    | "processing"
     | "responding"
     | "approval"
     | "error";
@@ -181,6 +183,19 @@ export function createConversationSession(options: {
   let finishTimer: ReturnType<typeof setTimeout> | undefined;
   let finishPromise: Promise<boolean> | null = null;
   let saveAcknowledged = false;
+  let captureChange: Promise<void> = Promise.resolve();
+  function syncCapture() {
+    const epoch = generation;
+    captureChange = captureChange
+      .catch(() => {})
+      .then(async () => {
+        if (epoch === generation && controller && !finishResolve)
+          await options.audio.pauseCapture(
+            Boolean(state.muted) || !!actionController,
+          );
+      });
+    return captureChange;
+  }
   const listeners = new Set<() => void>();
   function update(patch: Partial<ConversationState>) {
     const next = { ...state, ...patch };
@@ -188,7 +203,8 @@ export function createConversationSession(options: {
       next.phase === state.phase &&
       next.message === state.message &&
       next.turns === state.turns &&
-      next.searches === state.searches
+      next.searches === state.searches &&
+      next.muted === state.muted
     )
       return;
     state = next;
@@ -233,6 +249,7 @@ export function createConversationSession(options: {
       message,
       turns: [],
       searches: [],
+      muted: false,
     });
     completeFinish?.(!failed);
   }
@@ -249,6 +266,16 @@ export function createConversationSession(options: {
       return () => {
         listeners.delete(listener);
       };
+    },
+    async setMuted(muted: boolean) {
+      if (disposed || !controller || finishResolve) return;
+      const epoch = generation;
+      update({ muted });
+      try {
+        await syncCapture();
+      } catch {
+        if (controller && epoch === generation) fail();
+      }
     },
     async start(consent: boolean) {
       if (disposed || !consent || !["idle", "error"].includes(state.phase))
@@ -419,6 +446,7 @@ export function createConversationSession(options: {
                   if (
                     !valid() ||
                     finishResolve ||
+                    state.muted ||
                     actionController ||
                     ws.readyState !== 1
                   )
@@ -452,7 +480,10 @@ export function createConversationSession(options: {
               );
               void audioSetup
                 .then(() => {
-                  if (valid())
+                  if (valid() && state.muted) return syncCapture();
+                })
+                .then(() => {
+                  if (valid() && state.phase === "connecting")
                     update({
                       phase: "listening",
                       message:
@@ -544,14 +575,30 @@ export function createConversationSession(options: {
                 turns.sort((a, b) =>
                   (a.created_at ?? "").localeCompare(b.created_at ?? ""),
                 );
-                update({ turns: turns.slice(-12) });
+                update({
+                  turns: turns.slice(-12),
+                  ...(value.role === "user" && !actionController
+                    ? {
+                        phase: "processing" as const,
+                        message: "Thinking about your question...",
+                      }
+                    : {}),
+                });
                 return;
               }
               const last = turns[turns.length - 1];
               if (last?.role === value.role)
                 last.text = (last.text + value.text).slice(-4096);
               else turns.push({ role: value.role, text: value.text });
-              update({ turns: turns.slice(-12) });
+              update({
+                turns: turns.slice(-12),
+                ...(value.role === "user" && !actionController
+                  ? {
+                      phase: "processing" as const,
+                      message: "Thinking about your question...",
+                    }
+                  : {}),
+              });
             } else if (value.type === "interrupted") {
               responseComplete = true;
               options.audio.flush();
@@ -601,7 +648,7 @@ export function createConversationSession(options: {
               void (async () => {
                 let outcome: ConversationOutcome = "unsupported";
                 try {
-                  await options.audio.pauseCapture(true);
+                  await syncCapture();
                   await context.check(current.signal);
                   if (valid() && !pending.signal.aborted && options.action)
                     outcome = await options.action(
@@ -615,10 +662,11 @@ export function createConversationSession(options: {
                 } finally {
                   clearTimeout(deadline);
                 }
-                if (!valid() || actionController !== pending) return;
+                if (!valid() || actionController !== pending || finishResolve)
+                  return;
                 actionController = null;
                 send({ type: "action_result", id: value.id, outcome });
-                await options.audio.pauseCapture(false);
+                await syncCapture();
                 if (valid())
                   update({
                     phase: "listening",
@@ -667,7 +715,11 @@ export function createConversationSession(options: {
       const finished = new Promise<boolean>((resolve) => {
         finishResolve = resolve;
       });
-      options.audio.flush();
+      try {
+        options.audio.flush();
+      } catch {
+        /* The native output may already be gone; close still must release capture. */
+      }
       cleanup = Promise.allSettled([
         cleanup,
         audioSetup,
@@ -675,7 +727,19 @@ export function createConversationSession(options: {
       ]).then(() => {});
       actionController?.abort();
       update({ message: "Ending voice and saving this chat…" });
-      ws.send(JSON.stringify({ type: "stop" }));
+      try {
+        ws.send(JSON.stringify({ type: "stop" }));
+      } catch {
+        options.onHistoryChanged?.();
+        stop(
+          "Voice ended, but saving could not be confirmed. Reload this chat to check its last saved turn.",
+          true,
+        );
+        return finished.then(async () => {
+          await cleanup;
+          return false;
+        });
+      }
       finishTimer = setTimeout(() => {
         options.onHistoryChanged?.();
         stop(

@@ -205,6 +205,11 @@ function assistantUI(
       }
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+      if (name === "@expo/vector-icons/Feather") return { default: "Feather" };
+      if (name === "react-icons/lu")
+        return new Proxy({}, { get: (_, name) => String(name) });
+      if (name.endsWith("/assistant-voice"))
+        return { assistantVoice: () => ports.nativeVoice ?? null };
       if (name === "@contexify/assistant-core")
         return ports.conversationFactory
           ? { ...core, createConversationSession: ports.conversationFactory }

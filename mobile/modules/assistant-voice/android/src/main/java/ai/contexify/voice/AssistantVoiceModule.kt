@@ -11,6 +11,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.net.Uri
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -30,6 +32,10 @@ import java.util.Locale
 class AssistantVoiceModule : Module() {
   private class VoiceFailure(val reason: String) : IllegalStateException()
   private val handler = Handler(Looper.getMainLooper())
+  private var overlay: ConversationOverlay? = null
+  private fun conversationOverlay(): ConversationOverlay = overlay ?: ConversationOverlay(context()) {
+    sendEvent("onConversationOverlayOpen", emptyMap<String, Any>())
+  }.also { overlay = it }
   private var recognizer: SpeechRecognizer? = null
   private var speech: TextToSpeech? = null
   private var listening: Promise? = null
@@ -174,10 +180,23 @@ class AssistantVoiceModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AssistantVoice")
-    Events("onListening", "onPartial")
-    OnActivityEntersBackground { handler.post { cancelAll("ERR_VOICE_FOREGROUND") } }
-    OnActivityDestroys { handler.post { cancelAll("ERR_VOICE_FOREGROUND") } }
-    OnDestroy { handler.post { cancelAll("ERR_VOICE_FOREGROUND") } }
+    Events("onListening", "onPartial", "onConversationOverlayOpen")
+    OnActivityEntersForeground { handler.post { overlay?.background(false) } }
+    OnActivityEntersBackground { handler.post {
+      cancelAll("ERR_VOICE_FOREGROUND")
+      overlay?.background(true)
+    } }
+    OnActivityDestroys { handler.post { cancelAll("ERR_VOICE_FOREGROUND"); overlay?.close() } }
+    OnDestroy { handler.post { cancelAll("ERR_VOICE_FOREGROUND"); overlay?.close(); overlay = null } }
+    AsyncFunction("canShowConversationOverlay") { conversationOverlay().permitted() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("requestConversationOverlay") {
+      foreground()
+      appContext.currentActivity?.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+        Uri.parse("package:${context().packageName}")))
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("setConversationOverlay") { active: Boolean, muted: Boolean ->
+      conversationOverlay().update(active, muted)
+    }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("availability") {
       val recognition = available()

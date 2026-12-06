@@ -8,8 +8,10 @@ classifier/planning model is added to the conversation path.
 
 ## Data flow and boundaries
 
-1. A signed-in user opens **Assistant → Live conversation** and separately consents
-   to sending non-sensitive live microphone audio to Gemini.
+1. A signed-in user chooses **Talk** in the existing chat and separately consents
+   to sending non-sensitive live microphone audio, selected history and public
+   searches to Gemini. Explicitly remembered choices are scoped to that account,
+   backend and chat; the first Talk tap still requests any missing consent.
 2. The existing assistant device/cookie session creates a one-use, 30-second
    connection ticket over HTTPS. The ticket is sent in the first WSS message,
    never a URL, log, persistent client store or model prompt. Browser origins are
@@ -43,18 +45,27 @@ Do not replace those screens with model-generated private content.
 
 ## Lifetime, capacity and failures
 
-- Foreground conversation only. Stop, close, sign-out/account/host change, hiding
-  the browser tab, phone lock/backgrounding, audio interruption or disconnection
-  end the connection and clear its in-memory context. Saved chat messages remain;
-  starting again explicitly loads a bounded history into a new authorized Live
-  connection. Unbound sessions remain ephemeral. There is no automatic reconnect,
-  restart, fallback provider or fallback model.
-- Android stops the local hands-free recorder before claiming the duplex
-  microphone; it does not automatically re-enable local wake afterward. Existing
-  command sessions are cleared before entering live voice. Leaving for another app
-  (including an approved app-launch action) ends this foreground conversation.
+- Live is owned by the signed-in app, independently of the chat controls. Minimize,
+  reading another chat and ordinary browser blur/visibility changes keep the same
+  connection. Android background/locked-screen conversation requires a separate
+  explicit opt-in, runtime microphone/notification permission and the existing
+  audio library's microphone foreground service. It must begin with a visible app.
+  Without that opt-in, backgrounding stops voice. A start still connecting is
+  cancelled if Android leaves the foreground.
+- Stop, sign-out/account/host change, Android task dismissal/service termination,
+  browser pagehide/freeze, audio interruption, quota/expiry or transport failure end
+  the connection. There is no automatic reconnect or microphone restart. Mobile
+  browsers and OEM power managers can suspend capture despite application policy.
+  Saved messages remain; an explicit later start loads bounded saved context.
+- Android stops local hands-free/wake capture before claiming duplex audio. Its
+  wake-test entry points are unavailable while Live owns the microphone. No local
+  wake restart is automatic. An action proposed in the background pauses capture
+  and waits for foreground review within its original expiry; the native executor
+  still requires an unlocked foreground activity. Notification Unmute cannot
+  override approval's capture pause. End closes capture/playback and the service.
 - A session lasts at most 10 minutes or the remaining parent-session lifetime.
-  Starting a fresh session does not preserve context. This bounded connection is
+  A fresh connection restores only the selected chat's bounded saved context;
+  unbound sessions remain ephemeral. This bounded connection is
   not a daily free-use allowance. Available free service is determined by the
   project's actual Gemini quota/capacity, including usage by other project features.
 - SQL admission permits one conversation per account and two globally across
@@ -406,3 +417,125 @@ request correctly received a response explaining that system control was unavail
 for unreported individual checks such as denied microphone permission.** The earlier
 three deferred hands-free checks and iOS work
 remain separate; this feature does not mark them passed or reopen completed M8 work.
+
+## Voice UI follow-up (2026-12-06)
+
+Android and Web use a compact icon control row with a central voice indicator.
+Mute, End, Keyboard and Minimize remain separately accessible; consent reset is
+in Voice options. The first-use summary keeps Google's free-tier data use,
+saved transcripts, public search and non-sensitive scope visible. Provider and
+background details are expandable. These changes do not broaden provider scope.
+
+On Android, a permission popup while idle no longer cancels the pending start.
+Startup waits for the permission activity to return to the foreground, and the
+audio adapter waits for PCM callbacks before publishing Listening. End/unmount
+cancels that wait; no automatic retry or second recorder is introduced.
+
+The newly approved optional floating return button uses the existing AssistantVoice
+module and Android's SYSTEM_ALERT_WINDOW permission. This is a specific exception
+to the earlier no-overlay manifest policy, only in Live-enabled builds. Broad
+storage remains blocked, as does overlay access in the offline verification build. The local APK preparation helper applies the same Live flag to both Android
+source manifests, preventing an older cached removal directive from undoing it.
+The user enables it through Android's display-over-other-apps settings; denial
+leaves background voice and notification controls usable. It needs neither the
+default-assistant role nor accessibility access, and adds no service/dependency.
+The bubble has no transcript or approval controls, appears only for a live,
+background-enabled session outside the app, hides while locked, and is removed
+on End, consent reset, sign-out, task/activity destruction or module cleanup.
+A direct tap returns to the same conversation; it never executes an action. The native return uses a direct activity launch from the visible overlay, following
+[Android background-launch rules](https://developer.android.com/guide/components/activities/secure-bal),
+rather than granting additional PendingIntent background-launch privileges.
+
+APK 28 does not contain these native changes. Use the subsequent inspected APK
+and the four follow-up cases in [the focused checklist](unified-voice-ui-tests.txt).
+Device acceptance of these fixes remains pending.
+
+Follow-up verification: the focused client checks, both client TypeScript checks,
+16 offline artifact checks, four Android native test tasks and a fixture-only Web
+production bundle passed. The final local APK 29 compiled successfully and passed
+identity, signing, permission, execution-gate, embedded-bundle, source-snapshot and
+pinned-TLS inspection. The permission regression test covers repeated preparation
+with Live enabled and disabled; broad storage remains blocked. No new dependencies,
+provider requests, cloud builds, deployment, certificate trust changes or phone
+access were used. APK SHA-256:
+`d8ed4ff13fd26595fe01677cfda86038287ccaea3e311e3cbf9431f50811093b`.
+The four S25 follow-up acceptance cases remain pending.
+
+## Cold playback and menu follow-up (2026-12-06)
+
+APK 29 phone feedback separated a remaining playback problem from microphone
+startup: the user confirmed that assistant text replies appear during the first
+silent conversation, while restarting voice restores audible playback.
+
+The Android adapter now warms capture, verifies the selected built-in speaker
+(with a bounded, cancellable startup wait), explicitly awaits AudioContext.resume,
+and starts the playback queue before forwarding microphone PCM. It does not
+change system volume, create a warm-up conversation or retry a failed session.
+Previously, queue.start relied on an implicit driver start whose asynchronous
+failure was not awaited. The library recommends explicit playback resumption and
+verification of the selected route: [full-duplex audio guidance](https://docs.swmansion.com/react-native-audio-api/docs/next/guides/building-a-full-duplex-voice-ai-assistant/).
+This corrects verified startup weaknesses; actual S25 cold-start audibility still
+requires the focused phone check below.
+
+Voice options is hidden when it has no actions. Available menu actions now show
+visible text beside the shield/external-link icons. The compact bottom control
+row is preserved. Reset closes the menu so an empty options panel cannot remain.
+No new dependency, native module or permission is added in this follow-up.
+
+56 focused audio/session/UI tests and both client TypeScript checks passed.
+Phone acceptance remains pending; use the APK 30 section of the focused checklist.
+
+APK 30 build handoff: the interrupted incremental build was resumed using cached
+native outputs. The final build and APK inspection passed, including version,
+signature, permissions, execution gate, embedded bundle, pinned TLS and current
+source snapshot. APK SHA-256:
+`23d8070e03b50380172a52fc017582709781c47a49d2e4bec9a7f4b6b1870418`.
+No implementation was duplicated, no dependency was added, and no cloud build,
+phone access, deployment or Windows certificate trust change was used.
+The user subsequently confirmed that all three APK 30 playback/menu cases work.
+
+## Search timeout follow-up (2026-12-07)
+
+The reported unavailable search was reproduced with a public NASA query: the
+first Requests adapter exhausted the shared 15-second budget (about 17 seconds
+observed), leaving no time for Bing or DuckDuckGo. Bing returned usable results
+when tested separately. No missing client search flag was found.
+
+The shared search service now uses the existing HTTPX async transport inside its
+bounded worker, with a four-second complete-attempt timeout so fallback retains
+time. HTTPX/AnyIO races IPv4/IPv6 connection attempts instead of waiting on each
+address sequentially ([AnyIO connection behavior](https://anyio.readthedocs.io/en/latest/api.html#anyio.connect_tcp),
+[HTTPX async streaming](https://www.python-httpx.org/async/)). Clients, streams and
+timers close on success, timeout and failure. TLS verification, blocked redirects,
+body limits, fixed endpoints, source filtering and search rate limits are retained.
+No dependency or client/API change is needed. The Live instructions distinguish a
+temporary search failure from having no real-time search capability.
+
+Verification: 9 search tests, 23 isolated conversation tests and 20 evaluation
+boundary tests passed. Public search returned four usable sources in about four
+seconds, including through the bounded worker under the test network guard.
+The isolated Android test API was restarted and its pinned HTTPS check passed.
+The user subsequently confirmed that the search issue is fixed on Android.
+
+## Consolidated review (2026-12-07)
+
+Reviewed the combined staged changes across the shared session, both clients,
+Android overlay/service configuration, search transport and artifact safeguards.
+No unrelated production changes or new dependencies were identified. Existing
+action approval and account/chat boundaries are retained. Test build scripts
+remain necessary to package and inspect this separate test application.
+
+275 client/configuration checks and 68 backend/artifact checks passed (343 total),
+along with both client TypeScript checks, parsing 98 backend Python files and a
+fixture-configured Web production build. Real Chromium with synthetic microphone input and synthetic server
+responses exercised the actual Web controls and browser audio adapter: cold
+capture/playback, projected transcripts, source expansion, minimize/expand,
+mute/unmute, labelled options, save/End cleanup, remembered startup, consent reset
+and narrow-screen overflow. No browser exceptions were observed. These checks
+used a temporary browser profile and localhost; Windows certificate trust was
+not changed and no account or model request was used.
+
+These are synthetic browser checks, not manual Live-provider, audible-speaker or
+browser/OS background acceptance. That final Web check remains pending in the
+[focused checklist](unified-voice-ui-tests.txt); Android user-confirmed results
+are recorded separately.

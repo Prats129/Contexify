@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, useState } from "react";
 import {
   LuPlus,
+  LuAudioLines,
   LuFileText,
   LuFileCode,
   LuFileImage,
@@ -347,16 +348,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       )}
 
       <form onSubmit={onSubmit} className="w-full">
-        {onTalk && (
-          <button
-            type="button"
-            onClick={onTalk}
-            disabled={isSending || isBusy || isUploading}
-            className="mb-2 rounded-lg border border-(--border-subtle) px-3 py-2 text-sm disabled:opacity-50"
-          >
-            Talk
-          </button>
-        )}
         <div
           className={`bg-(--bg-input) border border-(--border-subtle) hover:border-(--border-hover) shadow-lg transition-[border-radius] duration-150 ease-out grid ${
             isExpanded
@@ -500,6 +491,18 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 : "col-start-3 row-start-1"
             }`}
           >
+            {onTalk && (
+              <button
+                type="button"
+                onClick={onTalk}
+                disabled={isSending || isBusy || isUploading}
+                aria-label="Start live voice conversation"
+                title="Talk naturally"
+                className="min-h-11 min-w-11 rounded-full text-primary-theme hover:bg-(--border-subtle) disabled:opacity-50 flex items-center justify-center"
+              >
+                <LuAudioLines size={22} aria-hidden="true" />
+              </button>
+            )}
             {/* Mode Dropdown Selector */}
             <div className="relative" ref={dropdownRef}>
               <button

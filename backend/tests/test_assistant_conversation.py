@@ -331,6 +331,11 @@ class ConversationTests(ConversationSocketFixture):
             functions = tool.function_declarations or []
             self.assertIn("search_web", [item.name for item in functions])
             self.assertIsNone(tool.google_search)
+            self.assertIn(
+                "You have real-time web access through search_web",
+                str(config.system_instruction),
+            )
+            self.assertIn("temporary retrieval failure", str(config.system_instruction))
             self.assertEqual(
                 any(item.name == "request_media_volume_set" for item in functions),
                 platform == "android",

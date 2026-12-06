@@ -1,3 +1,12 @@
+import { createBrowserConversationAudio } from "./services/assistant_conversation_audio";
+import {
+  conversationConsentKey,
+  readConversationConsent,
+  writeConversationConsent,
+  projectConversationMessages,
+  type ConversationState,
+  type ConversationAudio,
+} from "@contexify/assistant-core";
 import { useConversationState } from "./hooks/useConversationState";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { mergeHistoryWindow } from "./services/conversation_store";
@@ -166,9 +175,32 @@ export const App: React.FC = () => {
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
   const [liveChatId, setLiveChatId] = useState<string | null>(null);
   const [voicePreparing, setVoicePreparing] = useState(false);
+  const [liveState, setLiveState] = useState<ConversationState>({
+    phase: "idle",
+    message: "",
+    turns: [],
+  });
+  const [voiceConsentKey, setVoiceConsentKey] = useState("");
+  const [voiceConsent, setVoiceConsent] = useState<{
+    background: boolean;
+  } | null>(null);
+  const [voiceAudio, setVoiceAudio] = useState<ConversationAudio>();
+  const [voiceHeight, setVoiceHeight] = useState(160);
+
   useEffect(() => {
     setLiveChatId(null);
+    setLiveState({ phase: "idle", message: "", turns: [] });
+    setVoiceConsent(null);
+    setVoiceConsentKey("");
+    setVoiceAudio(undefined);
   }, [currentUser?.id]);
+  const displayedMessages =
+    liveChatId &&
+    liveChatId === activeSessionId &&
+    !conversation.state.hasNewerHistory
+      ? projectConversationMessages(messages, liveState.turns, liveChatId)
+      : messages;
+
   const [userModalTab, setUserModalTab] = useState<"login" | "register">(
     "login",
   );
@@ -355,10 +387,12 @@ export const App: React.FC = () => {
     direction: "older" | "newer" | "latest" | "target",
     targetId?: string,
     force = false,
+    checkpoint = false,
   ): Promise<boolean> => {
     const entry = conversationStore.active;
     if (
       !entry.sessionId ||
+      (checkpoint && entry.state.hasNewerHistory) ||
       entry.state.isSending ||
       (entry.state.isLoadingHistory && !force) ||
       entry.preserveHistory
@@ -380,7 +414,7 @@ export const App: React.FC = () => {
             : {};
     conversationStore.patch(entry, {
       isLoadingHistory: true,
-      historyLoadingDirection: direction,
+      historyLoadingDirection: checkpoint ? null : direction,
       historyError: null,
     });
     try {
@@ -394,9 +428,19 @@ export const App: React.FC = () => {
         request !== entry.historyRequest
       )
         return false;
+      // A checkpoint updates the current contiguous window without resetting scroll intent.
+      // A cleared/replaced history has no overlap and must replace stale cached rows.
+      const loadedIds = new Set(current.map((message) => message.id));
+      const mergeCheckpoint =
+        checkpoint &&
+        history.messages.some((message) => loadedIds.has(message.id));
       conversationStore.patch(entry, {
-        ...mergeHistoryWindow(entry.state, history, direction),
-        ...(direction === "latest"
+        ...mergeHistoryWindow(
+          entry.state,
+          history,
+          mergeCheckpoint ? "newer" : direction,
+        ),
+        ...(direction === "latest" && !mergeCheckpoint
           ? {
               historyLatestRevision:
                 (entry.state.historyLatestRevision ?? 0) + 1,
@@ -616,6 +660,7 @@ export const App: React.FC = () => {
 
     try {
       await apiService.deleteSession(sessionId);
+      if (liveChatId === sessionId) setLiveChatId(null);
       removeSession(sessionId);
 
       const wasActive = activeSessionIdRef.current === sessionId;
@@ -872,6 +917,7 @@ export const App: React.FC = () => {
     conversationStore.patch(conversation, { isClearingHistory: true });
     try {
       await apiService.clearSessionMessages(sessionId);
+      if (liveChatId === sessionId) setLiveChatId(null);
       if (authVersion !== authVersionRef.current) return;
       setClearedChats((previous) => ({
         ...previous,
@@ -975,6 +1021,22 @@ export const App: React.FC = () => {
       entry.state.isLoadingHistory
     )
       return;
+    const scope = conversationConsentKey(
+      owner.id,
+      import.meta.env.VITE_API_BASE_URL || window.location.origin,
+      entry.sessionId ?? undefined,
+    );
+    let remembered: { background: boolean } | null = null;
+    try {
+      remembered = readConversationConsent(localStorage.getItem(scope));
+    } catch {
+      /* Storage may be disabled. */
+    }
+    const audio = remembered ? createBrowserConversationAudio() : undefined;
+    const preparingAudio = audio?.prepare?.();
+    // Handle denial immediately, even while chat creation is in flight.
+    void preparingAudio?.catch(() => {});
+    let adoptedAudio = false;
     entry.preparing = true;
     setVoicePreparing(true);
     try {
@@ -1003,6 +1065,17 @@ export const App: React.FC = () => {
       )
         return;
       setIsAssistantOpen(false);
+      setVoiceConsentKey(
+        conversationConsentKey(
+          owner.id,
+          import.meta.env.VITE_API_BASE_URL || window.location.origin,
+          chatId,
+        ),
+      );
+      setVoiceConsent(remembered);
+      setVoiceAudio(audio);
+      adoptedAudio = true;
+      setLiveState({ phase: "idle", message: "", turns: [] });
       setLiveChatId(chatId);
     } catch {
       conversationStore.patch(entry, {
@@ -1010,6 +1083,7 @@ export const App: React.FC = () => {
           "Could not open voice in this chat. Check sign-in and connection.",
       });
     } finally {
+      if (!adoptedAudio) await audio?.close();
       entry.preparing = false;
       setVoicePreparing(false);
     }
@@ -1544,7 +1618,7 @@ export const App: React.FC = () => {
         onNewSession={handleNewSession}
         onOpenAssistant={() => {
           if (window.innerWidth < 768) setIsSidebarOpen(false);
-          setIsAssistantOpen(true);
+          if (!liveChatId) setIsAssistantOpen(true);
         }}
         onDeleteSession={handleDeleteSession}
         onRenameSession={handleRenameSession}
@@ -1554,6 +1628,7 @@ export const App: React.FC = () => {
       />
 
       <ChatWorkspace
+        voiceControlsHeight={liveChatId ? voiceHeight + 24 : 0}
         onTalk={
           isAuthReady &&
           currentUser &&
@@ -1586,7 +1661,7 @@ export const App: React.FC = () => {
         onOpenUserModal={handleOpenUserModal}
         currentMode={currentMode}
         onModeChange={handleModeChange}
-        messages={messages}
+        messages={displayedMessages}
         streamingMessage={streamingMessage}
         onSelectPrompt={handleSelectPrompt}
         inputQuery={inputQuery}
@@ -1648,9 +1723,29 @@ export const App: React.FC = () => {
           access={apiService.assistantSecurity}
           userId={currentUser.id}
           chatSessionId={liveChatId}
+          onStateChange={setLiveState}
+          initialConsent={voiceConsent}
+          onRemember={async (background) => {
+            localStorage.setItem(
+              voiceConsentKey,
+              writeConversationConsent(background),
+            );
+          }}
+          onForget={async () => {
+            localStorage.removeItem(voiceConsentKey);
+          }}
+          onReturnToChat={
+            activeSessionId !== liveChatId
+              ? () => {
+                  void selectSession(liveChatId);
+                }
+              : undefined
+          }
+          preparedAudio={voiceAudio}
+          onHeight={setVoiceHeight}
           onHistoryChanged={() => {
             if (conversationStore.active.sessionId === liveChatId)
-              void loadHistoryPage("latest", undefined, true);
+              void loadHistoryPage("latest", undefined, false, true);
           }}
           onClose={() => {
             setLiveChatId(null);

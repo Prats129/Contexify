@@ -11,22 +11,58 @@ import {
 } from "@contexify/assistant-core";
 import { assistantWake } from "../../modules/assistant-wake";
 
-export async function requestConversationMicrophone(): Promise<boolean> {
+export async function requestConversationMicrophone(
+  background = false,
+  signal?: AbortSignal,
+): Promise<boolean> {
   if (
     Platform.OS !== "android" ||
     Number(Platform.Version) < 31 ||
+    signal?.aborted ||
     AppState.currentState !== "active"
   )
     return false;
-  return (
+  const microphone =
     (await PermissionsAndroid.request(
       PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
-    )) === PermissionsAndroid.RESULTS.GRANTED
-  );
+    )) === PermissionsAndroid.RESULTS.GRANTED;
+  if (!microphone || signal?.aborted) return false;
+  if (
+    background &&
+    Number(Platform.Version) >= 33 &&
+    (await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS,
+    )) !== PermissionsAndroid.RESULTS.GRANTED
+  )
+    return false;
+  if (signal?.aborted) return false;
+  // Android permission dialogs can resolve before React Native reports active.
+  // Do not interpret that temporary inactive state as a user leaving voice.
+  if (AppState.currentState === "active") return true;
+  return new Promise<boolean>((resolve) => {
+    const finish = (allowed: boolean) => {
+      clearTimeout(timeout);
+      subscription.remove();
+      signal?.removeEventListener("abort", cancel);
+      resolve(allowed);
+    };
+    const cancel = () => finish(false);
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") finish(!signal?.aborted);
+    });
+    const timeout = setTimeout(cancel, 5000);
+    signal?.addEventListener("abort", cancel, { once: true });
+    if (signal?.aborted) cancel();
+    else if (AppState.currentState === "active") finish(true);
+  });
 }
 
-/** Foreground Android full duplex; no recording file, background service or auto-restart. */
-export function createMobileConversationAudio(): ConversationAudio {
+/** One duplex recorder. Background use is explicitly opted in; no files or automatic restart. */
+export function createMobileConversationAudio(options?: {
+  background(): boolean;
+  onMute(muted: boolean): void;
+  onStop(): void;
+}): ConversationAudio {
   let epoch = 0;
   let recorder: AudioRecorder | null = null;
   let context: AudioContext | null = null;
@@ -34,6 +70,61 @@ export function createMobileConversationAudio(): ConversationAudio {
   let queuedFrames = 0;
   let audio: typeof import("react-native-audio-api") | null = null;
   let events: { remove(): void }[] = [];
+  let notificationWork: Promise<void> = Promise.resolve();
+  let cancelReadiness: (() => void) | undefined;
+  let playbackReady = false;
+  async function waitForSpeaker(
+    module: typeof import("react-native-audio-api"),
+    generation: number,
+  ): Promise<boolean> {
+    const deadline = Date.now() + 2000;
+    let requested = false;
+    while (generation === epoch) {
+      const device = await module.AudioManager.getCommunicationDevice();
+      if (generation !== epoch) return false;
+      if (device?.category === "Built-in Speaker") return true;
+      if (Date.now() >= deadline)
+        throw Error("Conversation speaker route unavailable.");
+      if (!requested) {
+        requested = true;
+        await module.AudioManager.setCommunicationDevice("speaker");
+        if (generation !== epoch) return false;
+      }
+      // Route selection is asynchronous on Android. Wait only during startup,
+      // without raising volume or restarting a conversation to warm the device.
+      await new Promise<void>((resolve) => {
+        const done = () => {
+          clearTimeout(timer);
+          cancelReadiness = undefined;
+          resolve();
+        };
+        const timer = setTimeout(done, 50);
+        cancelReadiness = done;
+      });
+    }
+    return false;
+  }
+  function showNotification(paused = false) {
+    const generation = epoch;
+    notificationWork = notificationWork
+      .catch(() => {})
+      .then(async () => {
+        if (generation !== epoch || !audio) return;
+        await audio.RecordingNotificationManager.show({
+          title: "Contexify voice conversation",
+          contentText: paused
+            ? "Microphone paused. Tap to open Contexify."
+            : "Microphone on. Tap to open Contexify; End stops voice.",
+          paused,
+          showStopAction: true,
+          stopActionTitle: "End",
+          pauseActionTitle: "Mute",
+          resumeActionTitle: "Unmute",
+          dismissible: true,
+        });
+      });
+    return notificationWork;
+  }
   const buffers = new Map<string, number>();
   const flush = () => {
     queue?.clearBuffers();
@@ -59,6 +150,27 @@ export function createMobileConversationAudio(): ConversationAudio {
       const module = await import("react-native-audio-api");
       if (generation !== epoch) return;
       audio = module;
+      if (options?.background()) {
+        events.push(
+          module.RecordingNotificationManager.addEventListener(
+            "recordingNotificationPause",
+            () => options.onMute(true),
+          ),
+          module.RecordingNotificationManager.addEventListener(
+            "recordingNotificationResume",
+            () => options.onMute(false),
+          ),
+          module.RecordingNotificationManager.addEventListener(
+            "recordingNotificationStop",
+            () => options.onStop(),
+          ),
+        );
+        await showNotification();
+        if (generation !== epoch) {
+          await module.RecordingNotificationManager.hide();
+          return;
+        }
+      }
       module.AudioManager.setSystemOptions({
         android: { mode: "inCommunication", communicationDevice: "speaker" },
       });
@@ -67,10 +179,11 @@ export function createMobileConversationAudio(): ConversationAudio {
         await module.AudioManager.setAudioSessionActivity(false);
         return;
       }
-      context = new module.AudioContext({
+      const output = new module.AudioContext({
         sampleRate: 24000,
         androidOutputProfile: "voiceCommunication",
       });
+      context = output;
       context.onerror = onError;
       queue = context.createBufferQueueSource();
       queue.connect(context.destination);
@@ -81,11 +194,12 @@ export function createMobileConversationAudio(): ConversationAudio {
         queuedFrames = Math.max(0, queuedFrames - count);
         if (queuedFrames === 0) onPlaybackIdle();
       };
-      queue.start();
       recorder = new module.AudioRecorder({
         androidInputPreset: "voiceCommunication",
       });
       recorder.onError(onError);
+      let receivedAudio = false;
+      let firstFrame: (() => void) | undefined;
       const callbacks = recorder.onAudioReady(
         { sampleRate: 16000, bufferLength: 1600, channelCount: 1 },
         ({ buffer }) => {
@@ -95,6 +209,11 @@ export function createMobileConversationAudio(): ConversationAudio {
             return;
           }
           const samples = buffer.getChannelData(0);
+          if (samples.length) {
+            receivedAudio = true;
+            firstFrame?.();
+          }
+          if (!playbackReady) return;
           for (let index = 0; index < samples.length; index += 1600)
             onPCM(encodeConversationPCM(samples.subarray(index, index + 1600)));
         },
@@ -102,7 +221,7 @@ export function createMobileConversationAudio(): ConversationAudio {
       if (callbacks.status !== "success")
         throw Error("Audio callbacks unavailable.");
       module.AudioManager.observeAudioInterruptions(true);
-      events = [
+      events.push(
         module.AudioManager.addSystemEventListener(
           "interruption",
           ({ type }) => {
@@ -119,7 +238,7 @@ export function createMobileConversationAudio(): ConversationAudio {
               onError();
           },
         ),
-      ];
+      );
       const activeRecorder = recorder;
       const result = await activeRecorder.start();
       if (generation !== epoch) {
@@ -128,9 +247,36 @@ export function createMobileConversationAudio(): ConversationAudio {
       }
       if (result.status !== "success")
         throw Error("Conversation microphone unavailable.");
+      // A successful native start is not proof callbacks are delivering audio.
+      // Never show Listening while a first-time microphone setup is still cold.
+      if (!receivedAudio)
+        await new Promise<void>((resolve, reject) => {
+          const settle = (failed: boolean) => {
+            clearTimeout(timeout);
+            firstFrame = undefined;
+            cancelReadiness = undefined;
+            if (failed) reject(Error("Microphone did not deliver audio."));
+            else resolve();
+          };
+          const timeout = setTimeout(() => settle(true), 5000);
+          firstFrame = () => settle(false);
+          cancelReadiness = () => settle(true);
+          if (generation !== epoch) settle(true);
+        });
+      if (!(await waitForSpeaker(module, generation))) return;
+      // Source.start() can start the native driver implicitly but cannot report
+      // asynchronous failure. Await the playback engine before accepting speech.
+      await output.resume();
+      if (generation !== epoch) return;
+      if (output.state !== "running")
+        throw Error("Conversation playback engine unavailable.");
+      queue?.start();
+      playbackReady = true;
     },
     play(pcm) {
       if (!context || !queue) throw Error("Conversation audio is closed.");
+      if (playbackReady && context.state !== "running")
+        throw Error("Conversation playback stopped.");
       const samples = decodeConversationPCM(pcm);
       if (queuedFrames + samples.length > 24000 * 30)
         throw Error("Playback exceeded its buffer limit.");
@@ -144,11 +290,17 @@ export function createMobileConversationAudio(): ConversationAudio {
     isPlaying: () => queuedFrames > 0,
     async pauseCapture(paused) {
       if (!recorder) return;
+      const generation = epoch;
       if (paused) await recorder.pause();
-      else if (AppState.currentState === "active") await recorder.resume();
+      else if (AppState.currentState === "active" || options?.background())
+        await recorder.resume();
+      if (generation === epoch && options?.background())
+        await showNotification(paused);
     },
     async close() {
       epoch++;
+      playbackReady = false;
+      cancelReadiness?.();
       for (const event of events) {
         try {
           event.remove();
@@ -193,7 +345,13 @@ export function createMobileConversationAudio(): ConversationAudio {
         try {
           if (oldContext?.state !== "closed") await oldContext?.close();
         } finally {
-          await oldAudio?.AudioManager.setAudioSessionActivity(false);
+          try {
+            await oldAudio?.AudioManager.setAudioSessionActivity(false);
+          } finally {
+            await notificationWork.catch(() => {});
+            if (options?.background())
+              await oldAudio?.RecordingNotificationManager.hide();
+          }
         }
       }
     },

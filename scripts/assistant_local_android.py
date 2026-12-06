@@ -7,6 +7,7 @@ Run after Expo prebuild with the isolated assistant-volume-test configuration.
 import argparse
 import ipaddress
 import json
+import os
 import re
 import shutil
 import xml.etree.ElementTree as ET
@@ -51,6 +52,13 @@ def prepare(host: str):
         or any(not isinstance(name, str) or not name.strip() for name in blocked)
     ):
         raise RuntimeError("The reviewed Android blocked-permission policy is missing.")
+    # Match app.config.js: Live alone permits the optional floating return button.
+    # Keep the base/offline policy and all broad-storage blocks unchanged.
+    live_voice = os.environ.get("EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED") == "true"
+    if live_voice:
+        blocked = [
+            name for name in blocked if name != "android.permission.SYSTEM_ALERT_WINDOW"
+        ]
     gradle = project / "build.gradle"
     content = gradle.read_text(encoding="utf-8")
     if f"applicationId '{PACKAGE}'" not in content:
@@ -174,12 +182,17 @@ android.defaultConfig.externalNativeBuild.cmake.arguments.addAll([
             "FOREGROUND_SERVICE",
             "FOREGROUND_SERVICE_MICROPHONE",
             "WAKE_LOCK",
+            *(("SYSTEM_ALERT_WINDOW",) if live_voice else ()),
         ):
             name = "android.permission." + permission
-            if not any(
-                node.get(f"{{{ANDROID}}}name") == name
+            existing = [
+                node
                 for node in root.findall("uses-permission")
-            ):
+                if node.get(f"{{{ANDROID}}}name") == name
+            ]
+            for node in existing:
+                node.attrib.pop(f"{{{TOOLS}}}node", None)
+            if not existing:
                 ET.SubElement(root, "uses-permission", {f"{{{ANDROID}}}name": name})
         for node in list(root):
             if (

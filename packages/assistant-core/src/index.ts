@@ -5,6 +5,7 @@ export * from "./simulation";
 export * from "./transport";
 export * from "./voice";
 export * from "./conversation";
+export * from "./conversation-presentation";
 export * from "./voice-errors";
 export * from "./planning";
 export * from "./clarification";

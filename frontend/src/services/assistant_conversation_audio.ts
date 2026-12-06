@@ -14,6 +14,7 @@ export function createBrowserConversationAudio(): ConversationAudio {
   let nextTime = 0;
   const playing = new Set<AudioBufferSourceNode>();
   let playbackIdle = () => {};
+  let preparing: Promise<void> | null = null;
   function flush() {
     for (const node of playing) {
       node.onended = null;
@@ -28,50 +29,50 @@ export function createBrowserConversationAudio(): ConversationAudio {
     nextTime = context?.currentTime ?? 0;
   }
   return {
-    async prepare() {
-      const version = ++epoch;
-      if (
-        !window.isSecureContext ||
-        !navigator.mediaDevices?.getUserMedia ||
-        !window.AudioWorkletNode
-      )
-        throw Error(
-          "Live voice requires a secure browser with microphone support.",
+    prepare() {
+      return (preparing ??= (async () => {
+        const version = ++epoch;
+        if (
+          !window.isSecureContext ||
+          !navigator.mediaDevices?.getUserMedia ||
+          !window.AudioWorkletNode
+        )
+          throw Error(
+            "Live voice requires a secure browser with microphone support.",
+          );
+        context = new AudioContext({
+          sampleRate: 16000,
+          latencyHint: "interactive",
+        });
+        // Called directly from the user's Start gesture, before networking awaits.
+        await context.resume();
+        if (version !== epoch) return;
+        const selected = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            channelCount: 1,
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: true,
+          },
+        });
+        if (version !== epoch) {
+          selected.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = selected;
+        if (context.sampleRate !== 16000)
+          throw Error("The browser did not provide the required capture rate.");
+        await context.audioWorklet.addModule(
+          new URL(
+            "../audio/conversation-worklet.js?no-inline",
+            import.meta.url,
+          ),
         );
-      context = new AudioContext({
-        sampleRate: 16000,
-        latencyHint: "interactive",
-      });
-      // Called directly from the user's Start gesture, before networking awaits.
-      await context.resume();
-      if (version !== epoch) return;
-      const selected = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
-      if (version !== epoch) {
-        selected.getTracks().forEach((track) => track.stop());
-        return;
-      }
-      stream = selected;
-      if (context.sampleRate !== 16000)
-        throw Error("The browser did not provide the required capture rate.");
-      await context.audioWorklet.addModule(
-        new URL("../audio/conversation-worklet.js?no-inline", import.meta.url),
-      );
+      })());
     },
     async start(onPCM, onError, onPlaybackIdle) {
       playbackIdle = onPlaybackIdle;
-      if (
-        !context ||
-        !stream ||
-        document.visibilityState !== "visible" ||
-        !document.hasFocus()
-      )
+      if (!context || !stream)
         throw Error("Foreground microphone permission required.");
       context.onstatechange = () => {
         if (context?.state === "suspended") onError();
@@ -82,10 +83,6 @@ export function createBrowserConversationAudio(): ConversationAudio {
       capture = new AudioWorkletNode(context, "contexify-conversation-capture");
       capture.onprocessorerror = onError;
       capture.port.onmessage = ({ data }) => {
-        if (document.visibilityState !== "visible" || !document.hasFocus()) {
-          onError();
-          return;
-        }
         if (!(data instanceof ArrayBuffer) || data.byteLength !== 6400) {
           onError();
           return;
@@ -127,6 +124,7 @@ export function createBrowserConversationAudio(): ConversationAudio {
     },
     async close() {
       epoch++;
+      preparing = null;
       stream?.getTracks().forEach((track) => {
         track.onended = null;
         track.stop();

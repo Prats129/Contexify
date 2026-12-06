@@ -1,4 +1,7 @@
-const { withProjectBuildGradle } = require("expo/config-plugins");
+const {
+  withProjectBuildGradle,
+  withAndroidManifest,
+} = require("expo/config-plugins");
 
 // RNAA 1.0.2 requests AGP 7.2.2 in its own buildscript. Resolve that request to
 // Expo's already-loaded AGP, without modifying the dependency or app toolchain.
@@ -38,7 +41,26 @@ subprojects { audioProject ->
 }
 `;
 
-module.exports = function withAssistantLiveAudio(config) {
+module.exports = function withAssistantLiveAudio(
+  config,
+  { enabled = false } = {},
+) {
+  if (enabled)
+    config = withAndroidManifest(config, (mod) => {
+      const permissions = (mod.modResults.manifest["uses-permission"] ??= []);
+      const existing = permissions.find(
+        (entry) =>
+          entry.$?.["android:name"] ===
+          "android.permission.SYSTEM_ALERT_WINDOW",
+      );
+      // A previous non-Live prebuild may have left a merger removal directive.
+      if (existing) delete existing.$["tools:node"];
+      else
+        permissions.push({
+          $: { "android:name": "android.permission.SYSTEM_ALERT_WINDOW" },
+        });
+      return mod;
+    });
   return withProjectBuildGradle(config, (mod) => {
     if (mod.modResults.language !== "groovy")
       throw Error("Unsupported Android Gradle language for live audio.");

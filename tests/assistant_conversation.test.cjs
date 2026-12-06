@@ -369,7 +369,7 @@ test("web: leaving a saved voice page stops capture and returning refreshes hist
     ui.emit("pagehide");
     assert.equal(stopped, 1);
     ui.emit("visibilitychange");
-    assert.equal(refreshed, 1);
+    assert.equal(refreshed, 2);
     assert.equal(started, 0);
   } finally {
     ui.unmount();
@@ -704,11 +704,12 @@ test("search-enabled client refuses an older backend before microphone capture",
 for (const platform of ["android", "web"]) {
   test(
     platform +
-      ": Live shows real search sources and opts in explicitly without an executor call",
+      ": Live publishes source state to the unified chat without duplicating links in controls",
     () => {
       const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
       let options,
         stopped = 0;
+      let published;
       const opened = [];
       const ui = assistantUI(
         platform,
@@ -718,6 +719,9 @@ for (const platform of ["android", "web"]) {
           access: {},
           theme: {},
           onClose() {},
+          onStateChange(state) {
+            published = state;
+          },
         },
         "AssistantConversation",
         {
@@ -762,16 +766,14 @@ for (const platform of ["android", "web"]) {
       );
       try {
         assert.equal(options.webSearch, true);
-        assert.match(ui.text(), /Search excerpts\s*:\s*public update/);
-        if (platform === "web") {
-          const link = ui.find("a", "Primary source");
-          assert.equal(link.props.href, "https://source.example/update");
-          assert.equal(link.props.rel, "noopener noreferrer");
-        } else {
-          ui.find("TouchableOpacity", "Primary source").props.onPress();
-          assert.deepEqual(opened, ["https://source.example/update"]);
-          assert.equal(stopped, 1);
-        }
+        assert.equal(
+          published.searches[0].sources[0].url,
+          "https://source.example/update",
+        );
+        assert.equal(ui.find("a"), undefined);
+        assert.equal(ui.find("Modal"), undefined);
+        assert.deepEqual(opened, []);
+        assert.equal(stopped, 0);
       } finally {
         ui.unmount();
       }
@@ -839,5 +841,166 @@ test("Android Live action reaches the existing executor with a valid expiry and 
     assert.equal(await result, "cancelled");
   } finally {
     ui.unmount();
+  }
+});
+
+test("user mute gates PCM immediately and survives approval and interruption", async () => {
+  let resolveAction;
+  const f = fixture({
+    action: () =>
+      new Promise((resolve) => {
+        resolveAction = resolve;
+      }),
+  });
+  try {
+    const ws = await f.ready();
+    await f.session.setMuted(true);
+    const before = ws.sent.length;
+    f.capture(new ArrayBuffer(3200));
+    assert.equal(ws.sent.length, before);
+    ws.emit({
+      type: "action",
+      id: f.id,
+      expires_at: Date.now() / 1000 + 60,
+      action: { capability_id: "media_volume.set", percent: 40 },
+    });
+    await tick();
+    resolveAction("cancelled");
+    await tick();
+    assert.equal(f.session.getSnapshot().muted, true);
+    assert.equal(f.pauses.at(-1), true);
+    ws.emit({ type: "interrupted" });
+    assert.equal(f.session.getSnapshot().muted, true);
+    await f.session.setMuted(false);
+    f.capture(new ArrayBuffer(3200));
+    assert.ok(ws.sent.at(-1) instanceof ArrayBuffer);
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("unmuting during native approval cannot resume microphone transmission", async () => {
+  let finish;
+  const f = fixture({
+    action: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
+  try {
+    const ws = await f.ready();
+    ws.emit({
+      type: "action",
+      id: f.id,
+      expires_at: Date.now() / 1000 + 60,
+      action: { capability_id: "media_volume.set", percent: 40 },
+    });
+    await tick();
+    await f.session.setMuted(false);
+    assert.equal(f.pauses.at(-1), true);
+    const count = ws.sent.length;
+    f.capture(new ArrayBuffer(3200));
+    assert.equal(ws.sent.length, count);
+    finish("cancelled");
+    await tick();
+    assert.equal(f.pauses.at(-1), false);
+  } finally {
+    f.session.dispose();
+  }
+});
+
+test("a socket closing during End releases audio and reports unconfirmed saving", async () => {
+  const f = fixture({ chatSessionId: "owned-chat" });
+  try {
+    const ws = await f.ready();
+    ws.send = () => {
+      throw Error("Socket closed");
+    };
+    assert.equal(await f.session.finish(), false);
+    assert.match(
+      f.session.getSnapshot().message,
+      /saving could not be confirmed/,
+    );
+    assert.equal(f.session.getSnapshot().phase, "error");
+  } finally {
+    f.session.dispose();
+  }
+});
+
+for (const platform of ["web", "android"])
+  test(
+    platform + ": late End acknowledgement cannot close a new voice owner",
+    async () => {
+      const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
+      let resolveEnd,
+        closed = 0;
+      const pending = new Promise((resolve) => {
+        resolveEnd = resolve;
+      });
+      const ui = assistantUI(
+        platform,
+        {
+          access: {},
+          controls: {},
+          theme: {},
+          userId: "synthetic",
+          chatSessionId: "chat",
+          onClose() {
+            closed++;
+          },
+        },
+        "AssistantConversation",
+        {
+          conversationAudio: {
+            createBrowserConversationAudio: () => ({}),
+            createMobileConversationAudio: () => ({}),
+          },
+          conversationFactory: () => ({
+            getSnapshot: () => ({ phase: "listening", message: "", turns: [] }),
+            subscribe: () => () => {},
+            finish: () => pending,
+            stop() {},
+            dispose() {},
+          }),
+        },
+      );
+      const button = ui.find(
+        platform === "web" ? "button" : "TouchableOpacity",
+        "Keyboard / End voice",
+      );
+      (button.props.onClick ?? button.props.onPress)();
+      ui.unmount();
+      resolveEnd(true);
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(closed, 0);
+    },
+  );
+
+test("End still releases capture when Android has already removed its playback queue", async () => {
+  let closed = 0;
+  const f = fixture({
+    chatSessionId: "owned-chat",
+    audio: {
+      start: async () => {},
+      play() {},
+      flush() {
+        throw Error("Output already closed");
+      },
+      pauseCapture: async () => {},
+      isPlaying: () => false,
+      close: async () => {
+        closed++;
+      },
+    },
+  });
+  try {
+    const ws = await f.ready();
+    const ending = f.session.finish();
+    assert.ok(closed > 0);
+    ws.emit({ type: "saved", chat_session_id: "owned-chat" });
+    ws.onclose();
+    assert.equal(await ending, true);
+  } finally {
+    f.session.dispose();
   }
 });

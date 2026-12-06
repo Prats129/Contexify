@@ -3,6 +3,7 @@
 import copy
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -192,7 +193,11 @@ class ArtifactTests(ArtifactFixture):
                 + '<uses-permission-sdk-23 android:name="android.permission.READ_EXTERNAL_STORAGE"/>'
                 + "<application/></manifest>"
             )
-        with patch.object(android, "ROOT", self.root), redirect_stdout(io.StringIO()):
+        with (
+            patch.object(android, "ROOT", self.root),
+            patch.dict(os.environ, {"EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED": "false"}),
+            redirect_stdout(io.StringIO()),
+        ):
             android.prepare("192.168.137.1")
             android.prepare("192.168.137.1")
         for folder in (main, debug):
@@ -214,6 +219,27 @@ class ArtifactTests(ArtifactFixture):
             ]
             self.assertEqual(len(microphone), 1)
             self.assertIsNone(microphone[0].get(f"{{{android.TOOLS}}}node"))
+        # The packaging helper must not undo Expo's Live overlay exception.
+        with (
+            patch.object(android, "ROOT", self.root),
+            patch.dict(os.environ, {"EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED": "true"}),
+            redirect_stdout(io.StringIO()),
+        ):
+            android.prepare("192.168.137.1")
+            android.prepare("192.168.137.1")
+        for folder in (main, debug):
+            root = ET.parse(folder / "AndroidManifest.xml").getroot()
+            for name in blocked:
+                entries = [
+                    node
+                    for node in root.findall("uses-permission")
+                    if node.get(f"{{{android.ANDROID}}}name") == name
+                ]
+                self.assertEqual(len(entries), 1)
+                self.assertEqual(
+                    entries[0].get(f"{{{android.TOOLS}}}node"),
+                    None if name.endswith("SYSTEM_ALERT_WINDOW") else "remove",
+                )
         content = (project / "build.gradle").read_text()
         self.assertIn(f'versionName "{artifacts.VERSION_NAME}"', content)
         self.assertIn(f"versionCode {artifacts.VERSION_CODE}", content)

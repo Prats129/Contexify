@@ -16,6 +16,7 @@ import type {
 } from "../../types";
 
 interface ChatWorkspaceProps {
+  voiceControlsHeight?: number;
   onTalk?: () => void;
   historyLatestRevision?: number;
   hasOlderHistory?: boolean;
@@ -64,6 +65,7 @@ interface ChatWorkspaceProps {
 }
 
 export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
+  voiceControlsHeight = 0,
   onTalk,
   historyLatestRevision,
   hasOlderHistory,
@@ -321,7 +323,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         }`}
       >
         {/* Main Conversation Column: MessageList + ChatInput */}
-        <div className="flex-1 flex flex-col h-full min-w-0 w-full">
+        <div
+          className="flex-1 flex flex-col h-full min-w-0 w-full"
+          style={{ paddingBottom: voiceControlsHeight }}
+        >
           {conversationError && (
             <p
               role="alert"
@@ -367,33 +372,35 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             onJumpToMessage={handleJumpToMessage}
           />
 
-          <div className="w-full shrink-0 px-2 sm:px-6 pb-3.5 sm:pb-4 pb-safe">
-            <div
-              className={`mx-auto ${activeSources ? "max-w-4xl lg:mr-auto lg:ml-4" : "max-w-3xl"}`}
-            >
-              <ChatInput
-                onTalk={onTalk}
-                inputQuery={inputQuery}
-                setInputQuery={setInputQuery}
-                onSubmit={onSendMessage}
-                onStopGeneration={onStopGeneration}
-                isSending={isSending}
-                isBusy={isBusy}
-                currentMode={currentMode}
-                onModeChange={onModeChange}
-                onFileUpload={onFileUpload}
-                isUploading={isUploading}
-                uploadStatusText={uploadStatusText}
-                documents={documents}
-                onDeleteDocument={onDeleteDocument}
-                attachedMedia={attachedMedia}
-                onDeleteMedia={onDeleteMedia}
-                replyingTo={replyingTo}
-                onCancelReply={onCancelReply}
-                onJumpToReply={replyingTo?.id ? handleJumpToReply : undefined}
-              />
+          {!voiceControlsHeight && (
+            <div className="w-full shrink-0 px-2 sm:px-6 pb-3.5 sm:pb-4 pb-safe">
+              <div
+                className={`mx-auto ${activeSources ? "max-w-4xl lg:mr-auto lg:ml-4" : "max-w-3xl"}`}
+              >
+                <ChatInput
+                  onTalk={onTalk}
+                  inputQuery={inputQuery}
+                  setInputQuery={setInputQuery}
+                  onSubmit={onSendMessage}
+                  onStopGeneration={onStopGeneration}
+                  isSending={isSending}
+                  isBusy={isBusy}
+                  currentMode={currentMode}
+                  onModeChange={onModeChange}
+                  onFileUpload={onFileUpload}
+                  isUploading={isUploading}
+                  uploadStatusText={uploadStatusText}
+                  documents={documents}
+                  onDeleteDocument={onDeleteDocument}
+                  attachedMedia={attachedMedia}
+                  onDeleteMedia={onDeleteMedia}
+                  replyingTo={replyingTo}
+                  onCancelReply={onCancelReply}
+                  onJumpToReply={replyingTo?.id ? handleJumpToReply : undefined}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Perplexity Sources Panel (Desktop side panel + Mobile bottom sheet handled internally) */}

@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   AppState,
-  Linking,
-  Modal,
   ScrollView,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import Feather from "@expo/vector-icons/Feather";
+import { assistantVoice } from "../../modules/assistant-voice";
 import {
   createConversationSession,
   operationPlan,
@@ -27,6 +28,11 @@ export function AssistantConversation({
   onClose,
   chatSessionId,
   onHistoryChanged,
+  onStateChange,
+  initialConsent,
+  onRemember,
+  onForget,
+  onReturnToChat,
 }: {
   userId: string;
   controls: DeviceControls;
@@ -34,249 +40,569 @@ export function AssistantConversation({
   onClose(): void;
   chatSessionId?: string;
   onHistoryChanged?(): void;
+  onStateChange?(state: ConversationState): void;
+  initialConsent?: { background: boolean } | null;
+  onRemember?(background: boolean): Promise<void>;
+  onForget?(): Promise<void>;
+  onReturnToChat?(): void;
 }) {
   const ref = useRef<ReturnType<typeof createConversationSession> | null>(null);
-  const permissionEpoch = useRef(0);
-  const [permissionBusy, setPermissionBusy] = useState(false);
-  const [consent, setConsent] = useState(false);
-  const historyCallback = useRef(onHistoryChanged);
-  historyCallback.current = onHistoryChanged;
+  const callbacks = useRef({
+    onHistoryChanged,
+    onStateChange,
+    onClose,
+    onRemember,
+    onForget,
+    onReturnToChat,
+  });
+  callbacks.current = {
+    onHistoryChanged,
+    onStateChange,
+    onClose,
+    onRemember,
+    onForget,
+    onReturnToChat,
+  };
+  const epoch = useRef(0);
+  const permissionRequest = useRef<AbortController | null>(null);
+  const starting = useRef<ReturnType<typeof createConversationSession> | null>(
+    null,
+  );
+  const backgroundRef = useRef(initialConsent?.background ?? false);
+  const [background, setBackground] = useState(backgroundRef.current);
+  const [consent, setConsent] = useState(Boolean(initialConsent));
+  const [remember, setRemember] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [floating, setFloating] = useState(false);
   const [state, setState] = useState<ConversationState>({
     phase: "idle",
     message: "",
     turns: [],
   });
-  useEffect(() => {
-    if (state.phase === "idle" || state.phase === "error") setConsent(false);
-  }, [state.phase]);
+  const active = !["idle", "error"].includes(state.phase);
+  async function start(session = ref.current) {
+    if (!session || !consent || starting.current === session) return;
+    starting.current = session;
+    const version = ++epoch.current;
+    setBusy(true);
+    backgroundRef.current = background;
+    const permission = new AbortController();
+    permissionRequest.current = permission;
+    try {
+      const allowed = await requestConversationMicrophone(
+        background,
+        permission.signal,
+      );
+      if (version !== epoch.current) return;
+      if (!allowed) {
+        setState((current) => ({
+          ...current,
+          message:
+            "Allow microphone access and, for background voice, notifications in Android settings.",
+        }));
+        return;
+      }
+      if (remember) {
+        try {
+          await callbacks.current.onRemember?.(background);
+        } catch {
+          /* Consent still applies to this explicit start only. */
+        }
+      }
+      if (version === epoch.current) await session.start(true);
+    } finally {
+      if (permissionRequest.current === permission)
+        permissionRequest.current = null;
+      if (starting.current === session) starting.current = null;
+      if (version === epoch.current) setBusy(false);
+    }
+  }
   useEffect(() => {
     const session = createConversationSession({
-      audio: createMobileConversationAudio(),
+      audio: createMobileConversationAudio({
+        background: () => backgroundRef.current,
+        onMute: (muted) => {
+          void session.setMuted(muted);
+        },
+        onStop: () => {
+          const version = epoch.current;
+          void session.finish().then((saved) => {
+            if (version !== epoch.current) return;
+            callbacks.current.onHistoryChanged?.();
+            if (saved) callbacks.current.onClose();
+          });
+        },
+      }),
       connect: (signal) => controls.conversationContext!(userId, signal),
       webSearch: true,
       chatSessionId,
-      onHistoryChanged: () => historyCallback.current?.(),
+      onHistoryChanged: () => callbacks.current.onHistoryChanged?.(),
       async action(action, id, expiry, signal) {
+        // A background proposal never launches approval UI over another app or a lock screen.
+        if (AppState.currentState !== "active") {
+          await new Promise<void>((resolve) => {
+            const done = () => {
+              listener.remove();
+              signal.removeEventListener("abort", done);
+              resolve();
+            };
+            const listener = AppState.addEventListener("change", (next) => {
+              if (next === "active") done();
+            });
+            signal.addEventListener("abort", done, { once: true });
+            if (signal.aborted || AppState.currentState === "active") done();
+          });
+        }
         if (
           signal.aborted ||
           AppState.currentState !== "active" ||
           !controls.executePlan
         )
-          return "unsupported";
+          return "cancelled";
         const plan = operationPlan(id, 1, expiry * 1000, [{ action }]);
         if (!controls.supportsPlan?.(plan)) return "unsupported";
         const cancel = () => controls.cancel();
         signal.addEventListener("abort", cancel, { once: true });
         try {
           if (signal.aborted) return "cancelled";
-          // The existing native coordinator owns enrollment, exact approval, one-use
-          // permits, journal and receipts. No transcript is treated as authorization.
           const result = await controls.executePlan(userId, plan);
-          return result.steps[0]?.state === "pending" ||
-            result.steps[0]?.state === "skipped"
+          const outcome = result.steps[0]?.state;
+          return outcome === "pending" || outcome === "skipped"
             ? "failed"
-            : (result.steps[0]?.state ?? "outcome_unknown");
+            : (outcome ?? "outcome_unknown");
         } finally {
           signal.removeEventListener("abort", cancel);
         }
       },
     });
     ref.current = session;
-    setState(session.getSnapshot());
-    const unsubscribe = session.subscribe(() =>
-      setState(session.getSnapshot()),
-    );
+    const publish = () => {
+      const next = session.getSnapshot();
+      setState(next);
+      callbacks.current.onStateChange?.(next);
+    };
+    publish();
+    const unsubscribe = session.subscribe(publish);
     const lifecycle = AppState.addEventListener("change", (next) => {
-      if (next !== "active") {
-        permissionEpoch.current++;
+      if (
+        next !== "active" &&
+        !["idle", "error"].includes(session.getSnapshot().phase) &&
+        (!backgroundRef.current || session.getSnapshot().phase === "connecting")
+      ) {
+        epoch.current++;
         session.stop();
-        setConsent(false);
-        setPermissionBusy(false);
-      } else historyCallback.current?.();
+        setBusy(false);
+        callbacks.current.onHistoryChanged?.();
+      } else if (next === "active") callbacks.current.onHistoryChanged?.();
     });
+    if (initialConsent) void start(session);
     return () => {
-      permissionEpoch.current++;
+      epoch.current++;
+      permissionRequest.current?.abort();
       unsubscribe();
       lifecycle.remove();
       session.dispose();
       ref.current = null;
     };
   }, [userId, controls, chatSessionId]);
-  const active = !["idle", "error"].includes(state.phase);
-  function close() {
-    void (async () => {
-      const saved = await ref.current?.finish();
-      if (saved === false) return;
-      setConsent(false);
-      onClose();
-    })();
-  }
-  function button(text: string, press: () => void, disabled = false) {
-    return (
-      <TouchableOpacity
-        accessibilityRole="button"
-        disabled={disabled}
-        onPress={press}
-        style={{
-          padding: 14,
-          borderWidth: 1,
-          borderRadius: 10,
-          borderColor: theme.borderSubtle,
-          opacity: disabled ? 0.45 : 1,
-        }}
-      >
-        <Text style={{ color: theme.textMain }}>{text}</Text>
-      </TouchableOpacity>
-    );
-  }
-  async function start() {
-    const epoch = ++permissionEpoch.current;
-    setPermissionBusy(true);
+  async function finish(reset = false) {
+    const version = ++epoch.current;
+    permissionRequest.current?.abort();
+    setBusy(true);
     try {
-      const allowed = await requestConversationMicrophone();
-      if (epoch !== permissionEpoch.current) return;
-      if (allowed && consent) await ref.current?.start(true);
-      else
-        setState((current) => ({
-          ...current,
-          message:
-            "Allow microphone access in Android app settings before starting live voice.",
-        }));
+      void assistantVoice()
+        ?.setConversationOverlay?.(false, false)
+        .catch(() => {});
+      const saved = await ref.current?.finish();
+      if (version !== epoch.current) return;
+      callbacks.current.onHistoryChanged?.();
+      if (reset) {
+        await callbacks.current.onForget?.();
+        if (version !== epoch.current) return;
+        setConsent(false);
+        setMinimized(false);
+        setMenu(false);
+      } else if (saved !== false) callbacks.current.onClose();
+    } catch {
+      setState((current) => ({
+        ...current,
+        message:
+          "Could not update saved voice choices. Try Reset consent again.",
+      }));
     } finally {
-      if (epoch === permissionEpoch.current) setPermissionBusy(false);
+      setBusy(false);
     }
   }
-  return (
-    <Modal visible transparent onRequestClose={close}>
-      <View
-        style={{
-          flex: 1,
-          justifyContent: "center",
-          padding: 20,
-          backgroundColor: "#0008",
-        }}
-      >
-        <ScrollView
-          style={{
-            maxHeight: "90%",
-            backgroundColor: theme.bgApp,
-            borderRadius: 16,
-          }}
-          contentContainerStyle={{ padding: 20, gap: 14 }}
+  useEffect(() => {
+    const native = assistantVoice();
+    let mounted = true;
+    const refresh = () => {
+      void native
+        ?.canShowConversationOverlay?.()
+        .then((allowed) => {
+          if (mounted) setFloating(allowed);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const lifecycle = AppState.addEventListener("change", (next) => {
+      if (next === "active") refresh();
+    });
+    const open = native?.setConversationOverlay
+      ? native.addListener("onConversationOverlayOpen", () => {
+          setMinimized(false);
+          callbacks.current.onReturnToChat?.();
+        })
+      : undefined;
+    return () => {
+      mounted = false;
+      lifecycle.remove();
+      open?.remove();
+      void native?.setConversationOverlay?.(false, false).catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
+    void assistantVoice()
+      ?.setConversationOverlay?.(
+        floating &&
+          backgroundRef.current &&
+          active &&
+          state.phase !== "connecting",
+        Boolean(state.muted) || state.phase === "approval",
+      )
+      .catch(() => {});
+  }, [floating, active, state.phase, state.muted]);
+
+  function configureFloating() {
+    const native = assistantVoice();
+    if (!native?.requestConversationOverlay) {
+      setState((current) => ({
+        ...current,
+        message: "Install the updated APK to enable the floating control.",
+      }));
+      return;
+    }
+    void native.requestConversationOverlay().catch(() => {
+      setState((current) => ({
+        ...current,
+        message:
+          "Allow display over other apps in Android settings. Notification controls remain available.",
+      }));
+    });
+  }
+  const button = (
+    label: string,
+    action: () => void,
+    disabled = false,
+    icon?: React.ComponentProps<typeof Feather>["name"],
+    appearance: { danger?: boolean; label?: boolean; expanded?: boolean } = {},
+  ) => (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{
+        disabled,
+        ...(appearance.expanded === undefined
+          ? {}
+          : { expanded: appearance.expanded }),
+      }}
+      disabled={disabled}
+      onPress={action}
+      style={{
+        minHeight: 48,
+        minWidth: 48,
+        paddingHorizontal: appearance.label ? 16 : icon ? 12 : 18,
+        flexDirection: "row",
+        gap: 10,
+        alignItems: "center",
+        justifyContent: appearance.label ? "flex-start" : "center",
+        borderRadius: 28,
+        backgroundColor: appearance.danger ? "#9f2538" : theme.bgCard,
+        opacity: disabled ? 0.4 : 1,
+      }}
+    >
+      {icon && (
+        <Feather
+          name={icon}
+          size={22}
+          color={appearance.danger ? "#fff" : theme.textMain}
+        />
+      )}
+      {(!icon || appearance.label) && (
+        <Text
+          style={{ color: theme.textMain, fontSize: 14, fontWeight: "600" }}
         >
+          {label}
+        </Text>
+      )}
+    </TouchableOpacity>
+  );
+  const check = (label: string, value: boolean, change: () => void) => (
+    <TouchableOpacity
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: value, disabled: busy || active }}
+      disabled={busy || active}
+      onPress={change}
+      style={{
+        minHeight: 44,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 10,
+      }}
+    >
+      <Feather
+        name={value ? "check-square" : "square"}
+        size={20}
+        color={theme.textMain}
+      />
+      <Text style={{ color: theme.textMain, fontSize: 14, flex: 1 }}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+  const status = state.muted
+    ? "Microphone muted"
+    : state.phase === "approval"
+      ? "Approve in Contexify - Mic paused"
+      : state.phase === "connecting"
+        ? "Connecting..."
+        : state.phase === "responding"
+          ? "Speaking - You can interrupt"
+          : state.phase === "processing"
+            ? "Thinking..."
+            : state.phase === "listening"
+              ? "Listening"
+              : state.message || "Ready to talk";
+  return (
+    <View
+      style={{
+        paddingHorizontal: 16,
+        paddingVertical: 10,
+        gap: 8,
+        borderTopWidth: 1,
+        borderColor: theme.borderSubtle,
+        backgroundColor: theme.bgApp,
+      }}
+    >
+      {!active && !minimized && (
+        <ScrollView style={{ maxHeight: 300 }}>
           <Text
             accessibilityRole="header"
-            style={{ color: theme.textMain, fontSize: 22, fontWeight: "700" }}
+            style={{ color: theme.textMain, fontSize: 19, fontWeight: "700" }}
           >
-            Live conversation
+            Talk with Contexify
           </Text>
-          <Text style={{ color: theme.textMuted }}>
-            Talk naturally, ask follow-up questions, or interrupt. Google
-            receives live audio while this screen is open. Free-tier data may be
-            used to improve its products: use non-sensitive test conversation
-            only.{" "}
-            {chatSessionId
-              ? "Transcripts and search sources are saved in this chat; recordings are not. Selected chat history is sent to Gemini when you start. Confirm this chat contains only non-sensitive test information. Ending voice keeps saved messages."
-              : "No chat history is saved by Contexify. Stop clears session context."}{" "}
-            Each supported device action still requires Android approval. When
-            current information is needed, a short public query may go to Google
-            News, Bing and DuckDuckGo. Results are search excerpts, not full
-            pages; source links appear below. Starting also securely registers
-            this phone with your account
-            if needed. Registration does not enable device actions.
-          </Text>
+          {!consent && (
+            <>
+              <Text
+                style={{
+                  color: theme.textMuted,
+                  fontSize: 13,
+                  lineHeight: 19,
+                  marginVertical: 6,
+                }}
+              >
+                Google processes live audio and selected chat history; free-tier
+                data may improve its products. Text is saved, recordings are
+                not. Includes public web search. Non-sensitive use only.
+              </Text>
+              {check("Allow voice, saved chat and public search", consent, () =>
+                setConsent(!consent),
+              )}
+            </>
+          )}
+          {check("Continue outside the app and while locked", background, () =>
+            setBackground(!background),
+          )}
+          {background && (
+            <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+              Up to 10 minutes - Uses microphone, data and battery.
+            </Text>
+          )}
+          {background && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Floating button settings"
+              disabled={busy}
+              onPress={configureFloating}
+              style={{ minHeight: 40, justifyContent: "center" }}
+            >
+              <Text style={{ color: theme.textMain, fontSize: 13 }}>
+                {floating
+                  ? "Floating button enabled - Settings"
+                  : "Show a floating button - Set up"}
+              </Text>
+            </TouchableOpacity>
+          )}
+          {check("Remember for this chat", remember, () =>
+            setRemember(!remember),
+          )}
           <TouchableOpacity
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: consent, disabled: active }}
-            disabled={active || permissionBusy}
-            onPress={() => setConsent(!consent)}
+            accessibilityRole="button"
+            accessibilityLabel="Privacy details"
+            accessibilityState={{ expanded: details }}
+            onPress={() => setDetails(!details)}
+            style={{ minHeight: 36, justifyContent: "center" }}
           >
-            <Text style={{ color: theme.textMain }}>
-              {consent ? "☑" : "☐"} Allow live microphone audio to Gemini for
-              this session, including public web searches.
-              {chatSessionId
-                ? " Also allow this non-sensitive chat history and saved transcripts."
-                : ""}
+            <Text style={{ color: theme.textMuted, fontSize: 13 }}>
+              {details ? "Hide details" : "Privacy details"}
             </Text>
           </TouchableOpacity>
-          {button(
-            "Start conversation",
-            () => {
-              void start();
-            },
-            !consent || active || permissionBusy,
-          )}
-          {button(
-            "Stop conversation",
-            () => {
-              permissionEpoch.current++;
-              void ref.current?.finish().then(() => setConsent(false));
-            },
-            !active,
-          )}
-          <Text
-            accessibilityLiveRegion="polite"
-            style={{ color: theme.textMain }}
-          >
-            {state.message}
-          </Text>
-          {state.turns.map((turn, index) => (
-            <Text key={index} style={{ color: theme.textMain }}>
-              {turn.role === "user" ? "You" : "Assistant"}: {turn.text}
+          {details && (
+            <Text
+              style={{ color: theme.textMuted, fontSize: 13, lineHeight: 19 }}
+            >
+              Public queries may go to Google News, Bing and DuckDuckGo.
+              Transcripts and sources are saved in this chat. Every device
+              action still needs approval. Starting securely registers this
+              phone if needed without enabling actions. Background voice uses an
+              ongoing notification with Mute and End. Closing this chat's
+              controls does not end a background-enabled session.
             </Text>
-          ))}
-          {state.searches?.map((search) => (
-            <View key={search.id} style={{ gap: 8 }}>
-              <Text
-                accessibilityLiveRegion="polite"
-                style={{ color: theme.textMuted }}
-              >
-                {search.status === "searching"
-                  ? "Searching the web"
-                  : search.status === "complete"
-                    ? "Search excerpts"
-                    : search.status === "cancelled"
-                      ? "Search cancelled"
-                      : "Web information could not be verified"}
-                : {search.query}
-              </Text>
-              {search.sources.map((source) => (
-                <TouchableOpacity
-                  key={source.url}
-                  accessibilityRole="link"
-                  style={{ minHeight: 44, justifyContent: "center" }}
-                  onPress={() => {
-                    const epoch = ++permissionEpoch.current;
-                    ref.current?.stop();
-                    setConsent(false);
-                    void Linking.openURL(source.url).catch(() => {
-                      if (epoch === permissionEpoch.current)
-                        setState((current) => ({
-                          ...current,
-                          message:
-                            "The source could not be opened. Conversation stopped.",
-                        }));
-                    });
-                  }}
-                >
-                  <Text
-                    style={{
-                      color: theme.textMain,
-                      textDecorationLine: "underline",
-                    }}
-                  >
-                    {source.title}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-          ))}
-          {button(
-            chatSessionId ? "Keyboard / End voice" : "Back to assistant",
-            close,
           )}
         </ScrollView>
+      )}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: theme.textMuted, fontSize: 13, flex: 1 }}
+        >
+          {status}
+        </Text>
+        {!minimized &&
+          (consent || background) &&
+          button(
+            "Voice options",
+            () => setMenu(!menu),
+            busy,
+            "more-horizontal",
+            { expanded: menu },
+          )}
       </View>
-    </Modal>
+      {menu && !minimized && (consent || background) && (
+        <View style={{ gap: 4 }}>
+          {background &&
+            button(
+              floating ? "Floating button settings" : "Enable floating control",
+              configureFloating,
+              busy || state.phase === "connecting",
+              "external-link",
+              { label: true },
+            )}
+          {background && !active && (
+            <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+              Optional: allow display over other apps for a floating return
+              button.
+            </Text>
+          )}
+          {consent &&
+            button(
+              "Reset consent",
+              () => {
+                void finish(true);
+              },
+              busy,
+              "shield",
+              { label: true },
+            )}
+        </View>
+      )}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+        }}
+      >
+        {active ? (
+          <>
+            {button(
+              minimized ? "Expand" : "Minimize",
+              () => setMinimized(!minimized),
+              false,
+              minimized ? "maximize-2" : "minimize-2",
+            )}
+            {!minimized &&
+              button(
+                "Keyboard / End voice",
+                () => {
+                  void finish();
+                },
+                busy,
+                "type",
+              )}
+            {!minimized && (
+              <View
+                accessible
+                accessibilityLabel={status}
+                style={{
+                  flex: 1,
+                  maxWidth: 116,
+                  height: 56,
+                  borderRadius: 28,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: state.muted ? theme.bgCard : "#2864c9",
+                }}
+              >
+                {state.phase === "connecting" ? (
+                  <ActivityIndicator color="#fff" />
+                ) : (
+                  <Feather
+                    name={state.muted ? "mic-off" : "activity"}
+                    size={30}
+                    color={state.muted ? theme.textMuted : "#fff"}
+                  />
+                )}
+              </View>
+            )}
+            {button(
+              state.muted ? "Unmute" : "Mute",
+              () => {
+                void ref.current?.setMuted(!state.muted);
+              },
+              busy || state.phase === "connecting",
+              state.muted ? "mic-off" : "mic",
+            )}
+            {button(
+              "End",
+              () => {
+                void finish();
+              },
+              busy,
+              "x",
+              { danger: true },
+            )}
+          </>
+        ) : (
+          <>
+            {button(
+              "Start conversation",
+              () => {
+                void start();
+              },
+              !consent || busy,
+            )}
+            {button(
+              "Keyboard / End voice",
+              () => {
+                void finish();
+              },
+              busy,
+              "x",
+            )}
+          </>
+        )}
+      </View>
+      {onReturnToChat &&
+        button("Return to voice chat", onReturnToChat, false, "arrow-left", {
+          label: true,
+        })}
+    </View>
   );
 }

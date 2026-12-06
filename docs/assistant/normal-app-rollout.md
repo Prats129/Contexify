@@ -119,10 +119,22 @@ the native execution metadata and wake/platform plugins remain restricted to the
 reviewed test variant. Enabling the voice flag alone cannot promote those native
 capabilities. Android Live still needs an enrolled device binding, but no longer
 requires enabling device controls to obtain it. The normal voice-enabled build
-offers Talk independently of the execution flag. An explicit Start conversation,
-after its microphone/cloud consent, registers the phone if needed using the
-existing key, challenge/proof and SecureStore path. Opening Talk alone does not
-register or capture. Consent text discloses the first-start registration.
+offers Talk independently of the execution flag. First use requests explicit
+microphone/cloud/history/search consent; later explicit Talk taps can reuse the
+versioned remembered choice for this account, backend and chat. Starting registers
+the phone if needed through the existing key/proof path; opening the app never
+starts capture or enrollment automatically. Consent text discloses registration.
+
+The integrated UI also offers a separate Android background/locked-screen voice
+choice. Voice-enabled builds declare the existing audio library's microphone
+foreground service and notification permission. Runtime permission/consent is
+still required, the service starts only from the visible app, and End, sign-out,
+task dismissal or expiry ends it without automatic restart. Rebuild a compatible
+APK to apply these manifest changes; an OTA cannot add the service configuration.
+This is continuation of a user-started Live session, not promotion of background
+wake-word or device-execution capabilities. Browser background continuation remains
+subject to browser/OS suspension. Android/Web manual acceptance for this UI batch
+is recorded in [the focused checklist](unified-voice-ui-tests.txt) and is pending.
 
 An existing binding is reused, never silently replaced for another account or
 host. Guests, missing parent credentials and aborted setup cannot start enrollment;

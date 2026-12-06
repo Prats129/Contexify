@@ -1,183 +1,356 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  LuMic,
+  LuMicOff,
+  LuX,
+  LuKeyboard,
+  LuMinimize2,
+  LuMaximize2,
+  LuEllipsis,
+  LuAudioLines,
+} from "react-icons/lu";
+import {
   createConversationSession,
   type ConversationAccess,
+  type ConversationAudio,
   type ConversationState,
 } from "@contexify/assistant-core";
 import { createBrowserConversationAudio } from "../../services/assistant_conversation_audio";
 
+/** App-level connection owner; minimizing changes presentation, never the connection. */
 export function AssistantConversation({
   access,
   userId,
   onClose,
   chatSessionId,
   onHistoryChanged,
+  onStateChange,
+  initialConsent,
+  onRemember,
+  onForget,
+  onHeight,
+  onReturnToChat,
+  preparedAudio,
 }: {
   access: ConversationAccess;
   userId: string;
   onClose(): void;
   chatSessionId?: string;
   onHistoryChanged?(): void;
+  onStateChange?(state: ConversationState): void;
+  initialConsent?: { background: boolean } | null;
+  onRemember?(background: boolean): Promise<void>;
+  onForget?(): Promise<void>;
+  onHeight?(height: number): void;
+  onReturnToChat?(): void;
+  preparedAudio?: ConversationAudio;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const epoch = useRef(0);
   const ref = useRef<ReturnType<typeof createConversationSession> | null>(null);
-  const [consent, setConsent] = useState(false);
-  const historyCallback = useRef(onHistoryChanged);
-  historyCallback.current = onHistoryChanged;
+  const callbacks = useRef({
+    onHistoryChanged,
+    onStateChange,
+    onClose,
+    onRemember,
+    onForget,
+  });
+  callbacks.current = {
+    onHistoryChanged,
+    onStateChange,
+    onClose,
+    onRemember,
+    onForget,
+  };
+  const [consent, setConsent] = useState(Boolean(initialConsent));
+  const [remember, setRemember] = useState(true);
+  const [minimized, setMinimized] = useState(false);
+  const [details, setDetails] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [state, setState] = useState<ConversationState>({
     phase: "idle",
     message: "",
     turns: [],
   });
-  useEffect(() => {
-    if (state.phase === "idle" || state.phase === "error") setConsent(false);
-  }, [state.phase]);
+  const active = !["idle", "error"].includes(state.phase);
   useEffect(() => {
     const session = createConversationSession({
-      audio: createBrowserConversationAudio(),
+      audio: preparedAudio ?? createBrowserConversationAudio(),
       connect: (signal) => access.conversationContext(userId, signal),
       webSearch: true,
       chatSessionId,
-      onHistoryChanged: () => historyCallback.current?.(),
+      onHistoryChanged: () => callbacks.current.onHistoryChanged?.(),
     });
     ref.current = session;
-    setState(session.getSnapshot());
-    const unsubscribe = session.subscribe(() =>
-      setState(session.getSnapshot()),
-    );
-    const clear = () => {
+    const publish = () => {
+      const next = session.getSnapshot();
+      setState(next);
+      callbacks.current.onStateChange?.(next);
+    };
+    publish();
+    const unsubscribe = session.subscribe(publish);
+    const stop = () => {
       session.stop();
-      setConsent(false);
+      callbacks.current.onHistoryChanged?.();
     };
-    const blur = () => {
-      if (session.getSnapshot().phase !== "connecting") clear();
+    const visible = () => {
+      if (document.visibilityState === "visible")
+        callbacks.current.onHistoryChanged?.();
     };
-    const hidden = () => {
-      if (document.visibilityState !== "visible") clear();
-      else historyCallback.current?.();
-    };
-    document.addEventListener("visibilitychange", hidden);
-    window.addEventListener("pagehide", clear);
-    window.addEventListener("blur", blur);
-    const element = dialog.current!;
-    element.showModal();
+    // Blur/hidden alone are not evidence that the user ended this conversation.
+    document.addEventListener("visibilitychange", visible);
+    document.addEventListener("freeze", stop);
+    window.addEventListener("pagehide", stop);
+    if (initialConsent) void session.start(true);
     return () => {
+      epoch.current++;
       unsubscribe();
       session.dispose();
       ref.current = null;
-      document.removeEventListener("visibilitychange", hidden);
-      window.removeEventListener("pagehide", clear);
-      window.removeEventListener("blur", blur);
-      element.close();
+      document.removeEventListener("visibilitychange", visible);
+      document.removeEventListener("freeze", stop);
+      window.removeEventListener("pagehide", stop);
     };
   }, [access, userId, chatSessionId]);
-  const active = !["idle", "error"].includes(state.phase);
-  function close() {
-    void (async () => {
+  useEffect(() => {
+    const element = panel.current;
+    if (!element || !onHeight) return;
+    const measure = () => onHeight(element.getBoundingClientRect().height);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [onHeight]);
+  async function start() {
+    if (!consent || !ref.current) return;
+    // Start before awaiting preference storage: preserve the browser's user gesture.
+    const starting = ref.current.start(true);
+    if (remember) {
+      try {
+        await callbacks.current.onRemember?.(true);
+      } catch {
+        /* Explicit start remains session-only. */
+      }
+    }
+    await starting;
+  }
+  async function finish(reset = false) {
+    const version = epoch.current;
+    setBusy(true);
+    try {
       const saved = await ref.current?.finish();
-      if (saved === false) return;
-      onClose();
-    })();
+      if (version !== epoch.current) return;
+      callbacks.current.onHistoryChanged?.();
+      if (reset) {
+        await callbacks.current.onForget?.();
+        if (version !== epoch.current) return;
+        setConsent(false);
+        setMinimized(false);
+        setMenu(false);
+      } else if (saved !== false) callbacks.current.onClose();
+    } catch {
+      setState((current) => ({
+        ...current,
+        message:
+          "Could not update saved voice choices. Try Reset consent again.",
+      }));
+    } finally {
+      setBusy(false);
+    }
   }
   const buttonClass =
-    "rounded-lg border border-(--border-subtle) px-3 py-2 disabled:opacity-50";
+    "inline-flex h-12 min-w-12 items-center justify-center rounded-full bg-(--bg-card) px-3 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2";
+  const status = state.muted
+    ? "Microphone muted"
+    : state.phase === "connecting"
+      ? "Connecting..."
+      : state.phase === "responding"
+        ? "Speaking - You can interrupt"
+        : state.phase === "processing"
+          ? "Thinking..."
+          : state.phase === "listening"
+            ? "Listening"
+            : state.message || "Ready to talk";
   return (
-    <dialog
-      ref={dialog}
-      aria-labelledby="live-conversation-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl bg-(--bg-app) text-(--text-main) p-5 backdrop:bg-black/60"
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
+    <section
+      ref={panel}
+      aria-label="Live conversation controls"
+      className={`fixed bottom-3 left-1/2 z-40 w-[calc(100%-2rem)] ${minimized ? "max-w-sm" : "max-w-xl"} -translate-x-1/2 rounded-3xl border border-(--border-subtle) bg-(--bg-app) p-4 text-(--text-main) shadow-xl`}
     >
-      <h2 id="live-conversation-title" className="text-lg font-semibold mb-3">
-        Live conversation
-      </h2>
-      <p className="mb-4 text-sm text-(--text-muted)">
-        Talk naturally, ask follow-ups or interrupt. Google receives live
-        microphone audio. Free-tier data may be used to improve its products:
-        use non-sensitive test conversation only. Contexify saves no
-        {chatSessionId
-          ? "recordings. Transcripts, search sources and permitted action summaries are saved in this chat. Selected chat history is sent to Gemini when you start. Confirm that this chat contains only non-sensitive test information."
-          : "chat history here. Stop or leaving this page clears session context."}{" "}
-        Device actions remain unavailable in this browser. When current
-        information is needed, a short public query may go to our search
-        providers (Google News, Bing and DuckDuckGo). Results are excerpts, not
-        full pages; source links appear below.
-      </p>
-      <label className="block mb-4">
-        <input
-          type="checkbox"
-          checked={consent}
-          disabled={active}
-          onChange={(event) => setConsent(event.target.checked)}
-        />{" "}
-        {chatSessionId
-          ? "Allow Gemini to use this non-sensitive chat history and live audio, save transcripts, and search the public web."
-          : "Allow live audio to Gemini and public web searches for this session."}
-      </label>
-      <div className="flex flex-wrap gap-3 mb-4">
-        <button
-          className={buttonClass}
-          disabled={!consent || active}
-          onClick={() => {
-            void ref.current?.start(consent);
-          }}
-        >
-          Start conversation
-        </button>
-        <button
-          className={buttonClass}
-          disabled={!active}
-          onClick={() => {
-            void ref.current?.finish().then(() => setConsent(false));
-          }}
-        >
-          Stop conversation
-        </button>
-        <button className={buttonClass} onClick={close}>
-          {chatSessionId ? "Keyboard / End voice" : "Back to assistant"}
-        </button>
-      </div>
-      <p role="status" className="mb-3">
-        {state.message}
-      </p>
-      {state.turns.map((turn, index) => (
-        <p key={index} className="mb-2 whitespace-pre-wrap">
-          {turn.role === "user" ? "You" : "Assistant"}: {turn.text}
+      {!active && !minimized && (
+        <div className="mb-3 max-h-72 overflow-y-auto">
+          <h2 className="text-lg font-semibold">Talk with Contexify</h2>
+          {!consent && (
+            <>
+              <p className="my-2 text-sm text-(--text-muted)">
+                Google processes live audio and selected chat history; free-tier
+                data may improve its products. Text is saved, recordings are
+                not. Includes public web search. Non-sensitive use only.
+              </p>
+              <label className="flex min-h-11 items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(event) => setConsent(event.target.checked)}
+                />
+                Allow voice, saved chat and public search
+              </label>
+            </>
+          )}
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(event) => setRemember(event.target.checked)}
+            />
+            Remember for this chat
+          </label>
+          <button
+            type="button"
+            aria-expanded={details}
+            className="min-h-9 text-sm text-(--text-muted)"
+            onClick={() => setDetails(!details)}
+          >
+            Privacy details
+          </button>
+          {details && (
+            <p className="text-sm text-(--text-muted)">
+              Public searches may go to Google News, Bing and DuckDuckGo.
+              Transcripts and sources are saved here. Device actions are
+              unavailable in this browser. Voice may continue in another tab;
+              browser suspension, closing this page or the session limit ends
+              it. Use non-sensitive conversations only.
+            </p>
+          )}
+        </div>
+      )}
+      <div className="mb-2 flex items-center gap-2">
+        <p role="status" className="flex-1 text-sm text-(--text-muted)">
+          {status}
         </p>
-      ))}
-      {state.searches?.map((search) => (
-        <section
-          key={search.id}
-          className="mt-3 border-t border-(--border-subtle) pt-3"
-          aria-label="Web search sources"
-        >
-          <p className="text-sm" role="status">
-            {search.status === "searching"
-              ? "Searching the web"
-              : search.status === "complete"
-                ? "Search excerpts"
-                : search.status === "cancelled"
-                  ? "Search cancelled"
-                  : "Web information could not be verified"}
-            : {search.query}
-          </p>
-          {search.sources.map((source) => (
-            <a
-              key={source.url}
-              href={source.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              referrerPolicy="no-referrer"
-              className="block underline text-sm mt-2"
+        {!minimized && consent && (
+          <button
+            type="button"
+            aria-label="Voice options"
+            aria-expanded={menu}
+            className={buttonClass}
+            disabled={busy}
+            onClick={() => setMenu(!menu)}
+          >
+            <LuEllipsis size={22} />
+          </button>
+        )}
+      </div>
+      {menu && consent && !minimized && (
+        <div className="mb-2">
+          <button
+            type="button"
+            className="min-h-11 text-sm"
+            disabled={busy}
+            onClick={() => {
+              void finish(true);
+            }}
+          >
+            Reset consent
+          </button>
+        </div>
+      )}
+      <div className="flex items-center justify-between gap-2">
+        {active ? (
+          <>
+            <button
+              type="button"
+              className={buttonClass}
+              aria-label={minimized ? "Expand" : "Minimize"}
+              onClick={() => setMinimized(!minimized)}
             >
-              {source.title}
-            </a>
-          ))}
-        </section>
-      ))}
-    </dialog>
+              {minimized ? (
+                <LuMaximize2 size={21} />
+              ) : (
+                <LuMinimize2 size={21} />
+              )}
+            </button>
+            {!minimized && (
+              <>
+                <button
+                  type="button"
+                  className={buttonClass}
+                  aria-label="Keyboard / End voice"
+                  disabled={busy}
+                  onClick={() => {
+                    void finish();
+                  }}
+                >
+                  <LuKeyboard size={22} />
+                </button>
+                <div
+                  aria-hidden="true"
+                  className={`flex h-14 max-w-36 flex-1 items-center justify-center rounded-full ${state.muted ? "bg-(--bg-card)" : "bg-blue-600 text-white"}`}
+                >
+                  <LuAudioLines size={30} />
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              className={buttonClass}
+              aria-label={state.muted ? "Unmute" : "Mute"}
+              disabled={busy || state.phase === "connecting"}
+              onClick={() => {
+                void ref.current?.setMuted(!state.muted);
+              }}
+            >
+              {state.muted ? <LuMicOff size={22} /> : <LuMic size={22} />}
+            </button>
+            <button
+              type="button"
+              className={`${buttonClass} bg-rose-800 text-white`}
+              aria-label="End"
+              disabled={busy}
+              onClick={() => {
+                void finish();
+              }}
+            >
+              <LuX size={22} />
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={`${buttonClass} px-5 text-sm`}
+              disabled={!consent || busy}
+              onClick={() => {
+                void start();
+              }}
+            >
+              Start conversation
+            </button>
+            <button
+              type="button"
+              className={buttonClass}
+              aria-label="Keyboard / End voice"
+              disabled={busy}
+              onClick={() => {
+                void finish();
+              }}
+            >
+              <LuX size={22} />
+            </button>
+          </>
+        )}
+      </div>
+      {onReturnToChat && (
+        <button
+          type="button"
+          className="mt-2 min-h-11 text-sm"
+          onClick={onReturnToChat}
+        >
+          Return to voice chat
+        </button>
+      )}
+    </section>
   );
 }

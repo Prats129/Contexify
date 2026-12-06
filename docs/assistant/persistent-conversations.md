@@ -5,12 +5,26 @@ acceptance is tracked below; automated fixtures are not phone/browser tests.
 
 ## User flow and privacy
 
-Type in the existing chat, choose **Talk**, explicitly consent, and start voice.
-**Keyboard / End voice** closes the microphone and waits for the server's save
-acknowledgement before returning to that same chat. A failed acknowledgement shows
-an error rather than claiming the final turn was saved. The text draft is retained.
-The existing sidebar, New Chat, history pagination, rename, clear and delete remain
-the conversation controls. Reopening a saved chat uses the same ID for either mode.
+Type in the existing chat or choose its Live voice control. First use requires
+explicit non-sensitive history/audio/search consent; optional remembered consent
+is versioned and scoped to the account, backend origin and exact chat. It is a
+revocable local preference, never a credential or action approval. Android
+background capture is a separate choice. Reset consent ends voice and withdraws
+the remembered choice even when final persistence acknowledgement fails.
+
+Voice controls are inline; transcripts are progressively projected into the main
+message list by stable server message IDs, without a second history store or
+per-fragment database writes. SQL checkpoints reconcile those rows and retain
+final state/source/action metadata. A late partial cannot overwrite a completed
+SQL row. Source lists are collapsed per response and retain validated links.
+
+Minimize keeps the same connection. **Keyboard / End voice** releases audio and
+waits for the server save acknowledgement before returning to the same chat's
+composer; a failed acknowledgement remains visible. The typed draft is retained.
+The sidebar, New Chat, pagination, rename, clear and delete remain the conversation
+controls. Reading another chat does not move the active voice writer into it; a
+Return to voice chat control restores the owning chat. Clear/delete of that chat
+also removes its live UI projection and disposes its connection.
 
 Transcripts, public search source references/status/timestamps and small approved
 action outcome records use the existing account database. No raw recording,
@@ -63,9 +77,11 @@ describe the new, explicitly consented saved-chat path.
   URLs are checked before clickable rendering; stored sources are historical,
   not proof that a claim is still current. Native transaction approvals, device
   binding and replay prevention remain on the existing executor path.
-- Stop/background/lock/sign-out still end foreground Live capture immediately.
+- Stop/sign-out still release Live capture. Background/lock continuation requires
+  Android's separate opt-in and foreground microphone service. Browser blur alone
+  does not stop voice, but pagehide/freeze or actual track/context failure does.
   No silent reconnection or microphone restart is introduced. A later explicit
-  Talk start restores only saved text context, not the old provider connection.
+  Talk start restores saved context rather than the old provider connection.
 
 ## Test setup and limits
 
@@ -188,3 +204,16 @@ be restored automatically.
 The next activity is [normal-app rollout preparation](normal-app-rollout.md),
 covering Android and Web against the existing hosted backend. Local acceptance
 does not itself enable that deployment or promote the test APK into the normal app.
+
+## Integrated voice UI verification (2026-12-06)
+
+Automated verification passed: 272 focused conversation, audio adapter, UI,
+Android build-configuration, authentication, history and security-client tests.
+The Web production bundle built with fixture-only public settings and a separate
+capture worklet. No provider requests, deployment, certificate trust changes or
+signing-key access were involved. Android/Web manual acceptance for the integrated
+controls and opt-in background mode was pending at this checkpoint; use
+[the focused UI checklist](unified-voice-ui-tests.txt) for current status. APK 28
+subsequently included that foreground-service configuration. The reported UI,
+floating-control and first-start follow-up requires APK 29; see the later
+[voice UI follow-up](live-conversation.md#voice-ui-follow-up-2026-12-06).

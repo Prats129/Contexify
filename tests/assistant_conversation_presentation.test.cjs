@@ -1,0 +1,454 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { createTypeScriptLoader } = require("./helpers/typescript_modules.cjs");
+const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
+const {
+  conversationConsentKey,
+  readConversationConsent,
+  writeConversationConsent,
+  projectConversationMessages,
+} = createTypeScriptLoader()(
+  "packages/assistant-core/src/conversation-presentation.ts",
+);
+
+test("remembered consent is explicit, policy-versioned and scoped to account, backend and chat", () => {
+  assert.equal(readConversationConsent(null), null);
+  for (const invalid of [
+    "{}",
+    "true",
+    "bad-json",
+    '{"policy":1,"allowed":true,"background":true}',
+    '{"policy":2,"allowed":false,"background":true}',
+  ])
+    assert.equal(readConversationConsent(invalid), null);
+  assert.deepEqual(readConversationConsent(writeConversationConsent(false)), {
+    background: false,
+  });
+  const key = conversationConsentKey("alice", "https://api.example/", "one");
+  assert.equal(
+    key,
+    conversationConsentKey("alice", "https://api.example", "one"),
+  );
+  for (const args of [
+    ["bob", "https://api.example", "one"],
+    ["alice", "https://other.example", "one"],
+    ["alice", "https://api.example", "two"],
+  ])
+    assert.notEqual(key, conversationConsentKey(...args));
+});
+
+test("live projection orders delayed user transcripts, deduplicates checkpoints and preserves authoritative final metadata", () => {
+  const first = {
+    id: "user",
+    role: "user",
+    content: "Hi",
+    created_at: "2026-12-06T01:00:00Z",
+    state: "streaming",
+  };
+  const final = {
+    id: "assistant",
+    role: "assistant",
+    content: "Hello",
+    created_at: "2026-12-06T01:00:01Z",
+    state: "complete",
+    metadata: { actions: ["verified"] },
+  };
+  const saved = [first, final];
+  const result = projectConversationMessages(
+    saved,
+    [
+      {
+        id: "assistant",
+        role: "assistant",
+        text: "Hell",
+        created_at: final.created_at,
+      },
+      {
+        id: "user",
+        role: "user",
+        text: "Hi there",
+        created_at: first.created_at,
+      },
+    ],
+    "chat",
+  );
+  assert.deepEqual(
+    result.map((row) => row.id),
+    ["user", "assistant"],
+  );
+  assert.equal(result[0].content, "Hi there");
+  assert.equal(result[1], final);
+  assert.equal(saved[0].content, "Hi");
+  assert.equal(projectConversationMessages(result, [], "chat").length, 2);
+});
+
+for (const platform of ["web", "android"]) {
+  function setup(initialConsent, saved = true) {
+    let forgotten = 0;
+    let starts = 0,
+      stops = 0,
+      ends = 0,
+      callback;
+    let state = { phase: "idle", message: "Ready", turns: [] };
+    const session = {
+      getSnapshot: () => state,
+      subscribe(fn) {
+        callback = fn;
+        return () => {};
+      },
+      async start(allowed) {
+        assert.equal(allowed, true);
+        starts++;
+        state = { ...state, phase: "listening" };
+        callback();
+      },
+      stop() {
+        stops++;
+      },
+      async finish() {
+        ends++;
+        state = { ...state, phase: "idle" };
+        callback();
+        return saved;
+      },
+      dispose() {},
+      async setMuted(muted) {
+        state = { ...state, muted };
+        callback();
+      },
+    };
+    const ui = assistantUI(
+      platform,
+      {
+        userId: "synthetic",
+        chatSessionId: "chat",
+        controls: {},
+        access: {},
+        theme: {},
+        initialConsent,
+        onClose() {},
+        onRemember: async () => {},
+        onForget: async () => {
+          forgotten++;
+        },
+      },
+      "AssistantConversation",
+      {
+        conversationFactory: () => session,
+        conversationAudio: {
+          createMobileConversationAudio: () => ({}),
+          createBrowserConversationAudio: () => ({}),
+          requestConversationMicrophone: async () => true,
+        },
+      },
+    );
+    return {
+      ui,
+      counts: () => ({ starts, stops, ends }),
+      forgotten: () => forgotten,
+    };
+  }
+  const kind = platform === "web" ? "button" : "TouchableOpacity";
+  const press = (ui, label) => {
+    const node = ui.find(kind, label);
+    assert.ok(node, label);
+    (node.props.onClick ?? node.props.onPress)();
+  };
+  test(
+    platform +
+      ": consent is required initially; remembered consent starts exactly once",
+    async () => {
+      const first = setup(null);
+      try {
+        await first.ui.flush();
+        assert.equal(first.counts().starts, 0);
+        assert.equal(
+          first.ui.find(kind, "Start conversation").props.disabled,
+          true,
+        );
+        assert.equal(first.ui.find("Modal"), undefined);
+        assert.equal(first.ui.find("dialog"), undefined);
+      } finally {
+        first.ui.unmount();
+      }
+      const returning = setup({ background: true });
+      try {
+        await returning.ui.flush();
+        assert.equal(returning.counts().starts, 1);
+      } finally {
+        returning.ui.unmount();
+      }
+    },
+  );
+  test(
+    platform +
+      ": consent reset is honored even if the last save was not acknowledged",
+    async () => {
+      const f = setup({ background: true }, false);
+      try {
+        await f.ui.flush();
+        press(f.ui, "Voice options");
+        await f.ui.flush();
+        press(f.ui, "Reset consent");
+        await f.ui.flush();
+        assert.equal(f.forgotten(), 1);
+        assert.equal(
+          f.ui.find(kind, "Start conversation").props.disabled,
+          true,
+        );
+      } finally {
+        f.ui.unmount();
+      }
+    },
+  );
+  test(
+    platform +
+      ": options are hidden when empty and show visible action labels when available",
+    async () => {
+      const first = setup(null);
+      try {
+        await first.ui.flush();
+        assert.equal(first.ui.find(kind, "Voice options"), undefined);
+        if (platform === "android") {
+          press(first.ui, "Continue outside the app and while locked");
+          await first.ui.flush();
+          press(first.ui, "Voice options");
+          await first.ui.flush();
+          assert.match(first.ui.text(), /Enable floating control/);
+        }
+      } finally {
+        first.ui.unmount();
+      }
+      const active = setup({ background: true });
+      try {
+        await active.ui.flush();
+        press(active.ui, "Voice options");
+        await active.ui.flush();
+        assert.match(active.ui.text(), /Reset consent/);
+        assert.ok(active.ui.find(kind, "Keyboard / End voice"));
+      } finally {
+        active.ui.unmount();
+      }
+    },
+  );
+  if (platform === "android")
+    test("Android without background consent stops on background without restarting", async () => {
+      const f = setup({ background: false });
+      try {
+        await f.ui.flush();
+        f.ui.emit("change", "background");
+        f.ui.emit("change", "active");
+        assert.equal(f.counts().starts, 1);
+        assert.equal(f.counts().stops, 1);
+      } finally {
+        f.ui.unmount();
+      }
+    });
+  test(
+    platform + ": minimize, mute and expand retain the same connection",
+    async () => {
+      const f = setup({ background: true });
+      try {
+        await f.ui.flush();
+        press(f.ui, "Minimize");
+        await f.ui.flush();
+        assert.ok(f.ui.find(kind, "Expand"));
+        assert.equal(f.ui.find(kind, "Keyboard / End voice"), undefined);
+        press(f.ui, "Mute");
+        await f.ui.flush();
+        assert.match(f.ui.text(), /Microphone muted/);
+        press(f.ui, "Expand");
+        await f.ui.flush();
+        assert.ok(f.ui.find(kind, "Keyboard / End voice"));
+        assert.deepEqual(f.counts(), { starts: 1, stops: 0, ends: 0 });
+        if (platform === "web") {
+          f.ui.emit("blur");
+          f.ui.emit("visibilitychange");
+        } else {
+          f.ui.emit("change", "background");
+          f.ui.emit("change", "active");
+        }
+        assert.deepEqual(f.counts(), { starts: 1, stops: 0, ends: 0 });
+      } finally {
+        f.ui.unmount();
+      }
+    },
+  );
+}
+
+test("Android background action waits for foreground review and respects cancellation", async () => {
+  let options,
+    executions = 0;
+  const ui = assistantUI(
+    "android",
+    {
+      userId: "synthetic",
+      chatSessionId: "chat",
+      theme: {},
+      initialConsent: { background: true },
+      onClose() {},
+      controls: {
+        conversationContext: async () => {},
+        supportsPlan: () => true,
+        cancel() {},
+        executePlan: async () => {
+          executions++;
+          return { steps: [{ state: "verified" }] };
+        },
+      },
+    },
+    "AssistantConversation",
+    {
+      conversationAudio: {
+        createMobileConversationAudio: () => ({}),
+        requestConversationMicrophone: async () => true,
+      },
+      conversationFactory(value) {
+        options = value;
+        return {
+          getSnapshot: () => ({ phase: "listening", message: "", turns: [] }),
+          subscribe: () => () => {},
+          start: async () => {},
+          stop() {},
+          dispose() {},
+        };
+      },
+    },
+  );
+  try {
+    await ui.flush();
+    ui.emit("change", "background");
+    const first = new AbortController();
+    const cancelled = options.action(
+      { capability_id: "media_volume.set", percent: 40 },
+      "12345678-1234-4234-8234-123456789abc",
+      Date.now() / 1000 + 60,
+      first.signal,
+    );
+    assert.equal(executions, 0);
+    first.abort();
+    assert.equal(await cancelled, "cancelled");
+    const next = new AbortController();
+    const waiting = options.action(
+      { capability_id: "media_volume.set", percent: 40 },
+      "12345678-1234-4234-8234-123456789abc",
+      Date.now() / 1000 + 60,
+      next.signal,
+    );
+    assert.equal(executions, 0);
+    ui.emit("change", "active");
+    assert.equal(await waiting, "verified");
+    assert.equal(executions, 1);
+  } finally {
+    ui.unmount();
+  }
+});
+
+test("Android first-use permission popup does not cancel startup; End still cancels a pending grant", async () => {
+  for (const cancel of [false, true]) {
+    let grant,
+      starts = 0,
+      stops = 0;
+    const permission = new Promise((resolve) => {
+      grant = resolve;
+    });
+    const ui = assistantUI(
+      "android",
+      {
+        userId: "synthetic",
+        chatSessionId: "chat",
+        controls: {},
+        theme: {},
+        initialConsent: { background: false },
+        onClose() {},
+      },
+      "AssistantConversation",
+      {
+        conversationAudio: {
+          createMobileConversationAudio: () => ({}),
+          requestConversationMicrophone: () => permission,
+        },
+        conversationFactory: () => ({
+          getSnapshot: () => ({ phase: "idle", message: "", turns: [] }),
+          subscribe: () => () => {},
+          start: async () => {
+            starts++;
+          },
+          stop: () => {
+            stops++;
+          },
+          finish: async () => true,
+          dispose() {},
+        }),
+      },
+    );
+    try {
+      await ui.flush();
+      ui.emit("change", "inactive");
+      assert.equal(stops, 0);
+      if (cancel)
+        ui.find("TouchableOpacity", "Keyboard / End voice").props.onPress();
+      ui.emit("change", "active");
+      grant(true);
+      await ui.flush();
+      assert.equal(starts, cancel ? 0 : 1);
+    } finally {
+      ui.unmount();
+    }
+  }
+});
+
+test("Android floating control follows the existing background session and is cleared on End/unmount", async () => {
+  const updates = [];
+  let open,
+    returned = 0;
+  const ui = assistantUI(
+    "android",
+    {
+      userId: "synthetic",
+      chatSessionId: "chat",
+      controls: {},
+      theme: {},
+      initialConsent: { background: true },
+      onClose() {},
+      onReturnToChat() {
+        returned++;
+      },
+    },
+    "AssistantConversation",
+    {
+      nativeVoice: {
+        canShowConversationOverlay: async () => true,
+        setConversationOverlay: async (...args) => {
+          updates.push(args);
+        },
+        addListener: (_, fn) => {
+          open = fn;
+          return { remove() {} };
+        },
+      },
+      conversationAudio: {
+        createMobileConversationAudio: () => ({}),
+        requestConversationMicrophone: async () => true,
+      },
+      conversationFactory: () => ({
+        getSnapshot: () => ({ phase: "listening", message: "", turns: [] }),
+        subscribe: () => () => {},
+        start: async () => {},
+        stop() {},
+        finish: async () => true,
+        dispose() {},
+      }),
+    },
+  );
+  await ui.flush();
+  assert.deepEqual(updates.at(-1), [true, false]);
+  open();
+  await ui.flush();
+  assert.equal(returned, 1);
+  ui.find("TouchableOpacity", "End").props.onPress();
+  await ui.flush();
+  assert.deepEqual(updates.at(-1), [false, false]);
+  ui.unmount();
+  assert.deepEqual(updates.at(-1), [false, false]);
+});

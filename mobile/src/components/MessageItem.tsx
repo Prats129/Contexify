@@ -73,6 +73,9 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
   }) => {
     const isUser = role === "user";
     const theme = customTheme || getAppTheme(isDark);
+    const [expandedSearches, setExpandedSearches] = useState<
+      Record<string, boolean>
+    >({});
     const [copied, setCopied] = useState(false);
     const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
@@ -573,38 +576,65 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
           )}
           {metadata?.searches?.map((search) => (
             <View key={search.id} style={{ gap: 6, marginTop: 8 }}>
-              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                {search.status === "complete"
-                  ? "Web sources"
-                  : "Web search " + search.status}{" "}
-                · {search.query}
-              </Text>
-              {(search.sources ?? [])
-                .filter((source) => isPublicConversationUrl(source.url))
-                .map((source) => (
-                  <TouchableOpacity
-                    key={source.url}
-                    accessibilityRole="link"
-                    onPress={() => {
-                      void Linking.openURL(source.url).catch(() =>
-                        Alert.alert(
-                          "Source unavailable",
-                          "This source could not be opened.",
-                        ),
-                      );
-                    }}
-                    style={{ minHeight: 44, justifyContent: "center" }}
-                  >
-                    <Text
-                      style={{
-                        color: theme.primary,
-                        textDecorationLine: "underline",
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ expanded: !!expandedSearches[search.id] }}
+                onPress={() =>
+                  setExpandedSearches((current) => ({
+                    ...current,
+                    [search.id]: !current[search.id],
+                  }))
+                }
+                style={{
+                  minHeight: 48,
+                  justifyContent: "center",
+                  paddingHorizontal: 12,
+                  borderWidth: 1,
+                  borderColor: theme.borderSubtle,
+                  borderRadius: 24,
+                  alignSelf: "flex-start",
+                }}
+              >
+                <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                  {search.status === "complete"
+                    ? `Sources (${search.sources?.length ?? 0})`
+                    : "Web search " + search.status}
+                </Text>
+              </TouchableOpacity>
+              {expandedSearches[search.id] && (
+                <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                  {search.query}
+                </Text>
+              )}
+              {expandedSearches[search.id] &&
+                (search.sources ?? [])
+                  .filter((source) => isPublicConversationUrl(source.url))
+                  .map((source) => (
+                    <TouchableOpacity
+                      key={source.url}
+                      accessibilityRole="link"
+                      onPress={() => {
+                        void Linking.openURL(source.url).catch(() =>
+                          Alert.alert(
+                            "Source unavailable",
+                            "This source could not be opened.",
+                          ),
+                        );
                       }}
+                      style={{ minHeight: 44, justifyContent: "center" }}
                     >
-                      {source.title}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                      <Text
+                        style={{
+                          color: theme.primary,
+                          textDecorationLine: "underline",
+                        }}
+                      >
+                        {source.title}
+                        {"\n"}
+                        {new URL(source.url).hostname}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
             </View>
           ))}
           {metadata?.actions?.map((action) => (

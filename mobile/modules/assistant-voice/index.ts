@@ -14,8 +14,11 @@ export interface AssistantVoiceModule {
   stop(requestId: string): Promise<void>;
   cancel(requestId: string): Promise<void>;
   speak(requestId: string, text: string): Promise<void>;
+  canShowConversationOverlay?(): Promise<boolean>;
+  requestConversationOverlay?(): Promise<void>;
+  setConversationOverlay?(active: boolean, muted: boolean): Promise<void>;
   addListener(
-    name: "onListening" | "onPartial",
+    name: "onListening" | "onPartial" | "onConversationOverlayOpen",
     callback: (event: VoiceEvent) => void,
   ): EventSubscription;
 }

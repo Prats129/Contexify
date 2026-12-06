@@ -542,17 +542,17 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             </p>
           )}
           {metadata?.searches?.map((search) => (
-            <section
+            <details
               key={search.id}
               className="mt-2 text-xs"
               aria-label="Saved web sources"
             >
-              <p>
+              <summary className="min-h-11 cursor-pointer content-center rounded-full border border-(--border-subtle) px-3 w-fit">
                 {search.status === "complete"
-                  ? "Web sources"
-                  : "Web search " + search.status}{" "}
-                · {search.query}
-              </p>
+                  ? `Sources (${search.sources?.length ?? 0})`
+                  : "Web search " + search.status}
+              </summary>
+              <p className="mt-2 text-(--text-muted)">{search.query}</p>
               {(search.sources ?? [])
                 .filter((source) => isPublicConversationUrl(source.url))
                 .map((source) => (
@@ -565,9 +565,12 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                     className="block underline mt-1"
                   >
                     {source.title}
+                    <span className="ml-2 text-(--text-muted)">
+                      {new URL(source.url).hostname}
+                    </span>
                   </a>
                 ))}
-            </section>
+            </details>
           ))}
           {metadata?.actions?.map((action) => (
             <p key={action.id} className="mt-2 text-xs text-(--text-muted)">

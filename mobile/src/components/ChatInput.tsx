@@ -267,7 +267,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             alignItems: "center",
           }}
         >
-          <Text style={{ color: theme.textMain }}>Talk</Text>
+          <Ionicons name="pulse" size={24} color={theme.primary} />
         </TouchableOpacity>
       )}
       {/* Action: Send or Stop Button */}
