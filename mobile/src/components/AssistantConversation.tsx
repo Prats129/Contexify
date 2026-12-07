@@ -272,6 +272,7 @@ export function AssistantConversation({
           active &&
           state.phase !== "connecting",
         Boolean(state.muted) || state.phase === "approval",
+        state.phase === "approval",
       )
       .catch(() => {});
   }, [floating, active, state.phase, state.muted]);
@@ -298,11 +299,18 @@ export function AssistantConversation({
     action: () => void,
     disabled = false,
     icon?: React.ComponentProps<typeof Feather>["name"],
-    appearance: { danger?: boolean; label?: boolean; expanded?: boolean } = {},
+    appearance: {
+      danger?: boolean;
+      label?: boolean;
+      expanded?: boolean;
+      badge?: boolean;
+    } = {},
   ) => (
     <TouchableOpacity
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={
+        appearance.badge ? `${label}, confirmation required` : label
+      }
       accessibilityState={{
         disabled,
         ...(appearance.expanded === undefined
@@ -337,6 +345,29 @@ export function AssistantConversation({
         >
           {label}
         </Text>
+      )}
+      {appearance.badge && (
+        <View
+          pointerEvents="none"
+          accessible={false}
+          style={{
+            position: "absolute",
+            top: 0,
+            right: 0,
+            minWidth: 20,
+            height: 20,
+            borderRadius: 10,
+            backgroundColor: "#9f2538",
+            borderWidth: 2,
+            borderColor: theme.bgApp,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>
+            !
+          </Text>
+        </View>
       )}
     </TouchableOpacity>
   );
@@ -526,6 +557,7 @@ export function AssistantConversation({
               () => setMinimized(!minimized),
               false,
               minimized ? "maximize-2" : "minimize-2",
+              { badge: minimized && state.phase === "approval" },
             )}
             {!minimized &&
               button(

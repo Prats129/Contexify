@@ -245,6 +245,8 @@ def inspect(
             b"history_consent",
             b"history_changed",
             b"Voice transcript",
+            b"Assistant activity",
+            b"confirmation required",
         ):
             assert marker in bundle, "Missing shared text/voice chat integration."
         assert b"Hello world" in bundle and b"HELLO_WORLD" in bundle, (
@@ -314,6 +316,7 @@ def inspect(
             b"ConversationOverlay",
             b"requestConversationOverlay",
             b"android.settings.action.MANAGE_OVERLAY_PERMISSION",
+            b"Action confirmation required. Return to Contexify to review",
         ):
             assert any(marker in data for data in dex), (
                 "Missing opt-in native conversation floating control."

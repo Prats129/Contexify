@@ -1,5 +1,8 @@
 import React, { useState, useRef, useEffect } from "react";
-import { isPublicConversationUrl } from "@contexify/assistant-core";
+import {
+  isPublicConversationUrl,
+  summarizeConversationActions,
+} from "@contexify/assistant-core";
 import {
   LuTriangleAlert,
   LuCopy,
@@ -67,6 +70,13 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
     onJumpToMessage,
   }) => {
     const isUser = role === "user";
+    const activityOnly =
+      origin === "voice" &&
+      !isUser &&
+      !content.trim() &&
+      !reply_to &&
+      Boolean(metadata?.actions?.length || metadata?.searches?.length);
+    const actionSummaries = summarizeConversationActions(metadata?.actions);
     const [copied, setCopied] = useState(false);
     const [copiedTextType, setCopiedTextType] = useState<"all" | "selection">(
       "all",
@@ -442,102 +452,104 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             </div>
           )}
 
-          <div
-            ref={bubbleRef}
-            className={`px-3.5 sm:px-4 py-2.5 rounded-2xl text-sm leading-relaxed transition-all duration-300 wrap-break-word select-text cursor-text ${
-              isUser
-                ? `bg-primary-theme text-white ${
-                    isHighlighted
-                      ? "ring-3 ring-primary-theme/50 shadow-lg"
+          {!activityOnly && (
+            <div
+              ref={bubbleRef}
+              className={`px-3.5 sm:px-4 py-2.5 rounded-2xl text-sm leading-relaxed transition-all duration-300 wrap-break-word select-text cursor-text ${
+                isUser
+                  ? `bg-primary-theme text-white ${
+                      isHighlighted
+                        ? "ring-3 ring-primary-theme/50 shadow-lg"
+                        : ""
+                    }`
+                  : `bg-(--bg-card) border border-(--border-subtle) text-(--text-main) shadow-xs ${
+                      isHighlighted ? "ring-2 ring-primary-theme shadow-md" : ""
+                    }`
+              }`}
+            >
+              {/* Quoted Reply Reference */}
+              {reply_to && (
+                <div
+                  role={reply_to.id && onJumpToMessage ? "button" : undefined}
+                  tabIndex={reply_to.id && onJumpToMessage ? 0 : undefined}
+                  onClick={(e) => {
+                    if (reply_to.id && onJumpToMessage) {
+                      e.stopPropagation();
+                      onJumpToMessage(reply_to.id);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === "Enter" || e.key === " ") &&
+                      reply_to.id &&
+                      onJumpToMessage
+                    ) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onJumpToMessage(reply_to.id);
+                    }
+                  }}
+                  className={`group/quote mb-2 px-2.5 py-1.5 rounded-lg border-l-3 text-xs leading-snug transition-all ${
+                    reply_to.id && onJumpToMessage
+                      ? "cursor-pointer select-none active:scale-[0.99]"
                       : ""
-                  }`
-                : `bg-(--bg-card) border border-(--border-subtle) text-(--text-main) shadow-xs ${
-                    isHighlighted ? "ring-2 ring-primary-theme shadow-md" : ""
-                  }`
-            }`}
-          >
-            {/* Quoted Reply Reference */}
-            {reply_to && (
-              <div
-                role={reply_to.id && onJumpToMessage ? "button" : undefined}
-                tabIndex={reply_to.id && onJumpToMessage ? 0 : undefined}
-                onClick={(e) => {
-                  if (reply_to.id && onJumpToMessage) {
-                    e.stopPropagation();
-                    onJumpToMessage(reply_to.id);
+                  } ${
+                    isUser
+                      ? "bg-white/15 hover:bg-white/25 border-l-white/80 text-white"
+                      : "bg-(--bg-input) hover:bg-(--border-subtle) border-l-primary-theme text-(--text-main)"
+                  }`}
+                  title={
+                    reply_to.id && onJumpToMessage
+                      ? "Jump to original message"
+                      : undefined
                   }
-                }}
-                onKeyDown={(e) => {
-                  if (
-                    (e.key === "Enter" || e.key === " ") &&
-                    reply_to.id &&
-                    onJumpToMessage
-                  ) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onJumpToMessage(reply_to.id);
-                  }
-                }}
-                className={`group/quote mb-2 px-2.5 py-1.5 rounded-lg border-l-3 text-xs leading-snug transition-all ${
-                  reply_to.id && onJumpToMessage
-                    ? "cursor-pointer select-none active:scale-[0.99]"
-                    : ""
-                } ${
-                  isUser
-                    ? "bg-white/15 hover:bg-white/25 border-l-white/80 text-white"
-                    : "bg-(--bg-input) hover:bg-(--border-subtle) border-l-primary-theme text-(--text-main)"
-                }`}
-                title={
-                  reply_to.id && onJumpToMessage
-                    ? "Jump to original message"
-                    : undefined
-                }
-              >
-                <div className="flex items-center gap-1 font-semibold text-[11px] mb-0.5">
-                  <LuCornerUpLeft
-                    size={11}
-                    className={isUser ? "text-white" : "text-primary-theme"}
-                  />
-                  <span
-                    className={isUser ? "text-white" : "text-primary-theme"}
-                  >
-                    {reply_to.role === "user" ? "You" : "Contexify AI"}
-                  </span>
-                </div>
-                <p
-                  className={`line-clamp-2 text-[11.5px] ${isUser ? "text-white/85" : "text-(--text-muted)"}`}
                 >
-                  {reply_to.content}
-                </p>
-              </div>
-            )}
+                  <div className="flex items-center gap-1 font-semibold text-[11px] mb-0.5">
+                    <LuCornerUpLeft
+                      size={11}
+                      className={isUser ? "text-white" : "text-primary-theme"}
+                    />
+                    <span
+                      className={isUser ? "text-white" : "text-primary-theme"}
+                    >
+                      {reply_to.role === "user" ? "You" : "Contexify AI"}
+                    </span>
+                  </div>
+                  <p
+                    className={`line-clamp-2 text-[11.5px] ${isUser ? "text-white/85" : "text-(--text-muted)"}`}
+                  >
+                    {reply_to.content}
+                  </p>
+                </div>
+              )}
 
-            {isError ? (
-              <span className="text-red-500 flex items-center gap-1.5">
-                <LuTriangleAlert size={16} /> {content}
-              </span>
-            ) : isStreaming && !content?.trim() ? (
-              <span className="flex items-center gap-2 text-(--text-muted) text-xs py-0.5">
-                <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.32s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.16s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce" />
+              {isError ? (
+                <span className="text-red-500 flex items-center gap-1.5">
+                  <LuTriangleAlert size={16} /> {content}
                 </span>
-                <span>Thinking...</span>
-              </span>
-            ) : (
-              <>
-                {formatContent(content)}
-                {isStreaming && (
-                  <span className="inline-block w-1.5 h-4 ml-1 bg-primary-theme animate-pulse align-middle rounded-xs" />
-                )}
-              </>
-            )}
-          </div>
+              ) : isStreaming && !content?.trim() ? (
+                <span className="flex items-center gap-2 text-(--text-muted) text-xs py-0.5">
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.32s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.16s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce" />
+                  </span>
+                  <span>Thinking...</span>
+                </span>
+              ) : (
+                <>
+                  {formatContent(content)}
+                  {isStreaming && (
+                    <span className="inline-block w-1.5 h-4 ml-1 bg-primary-theme animate-pulse align-middle rounded-xs" />
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
           {origin === "voice" && (
             <p className="mt-2 text-xs text-(--text-muted)">
-              Voice transcript
+              {activityOnly ? "Assistant activity" : "Voice transcript"}
               {state && state !== "complete" ? ` · ${state}` : ""}
             </p>
           )}
@@ -572,7 +584,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                 ))}
             </details>
           ))}
-          {metadata?.actions?.map((action) => (
+          {actionSummaries.map((action) => (
             <p key={action.id} className="mt-2 text-xs text-(--text-muted)">
               {action.capability_id === "media_volume.set"
                 ? "Media volume"
@@ -583,6 +595,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               {action.evidence === "client_report"
                 ? " (device report; no recorded receipt)"
                 : ""}
+              {action.count > 1 ? ` · ${action.count} actions` : ""}
             </p>
           ))}
           {/* Action toolbar (ChatGPT & Perplexity style) */}

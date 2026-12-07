@@ -12,17 +12,20 @@ import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.FrameLayout
 
 /** Presentation only. Never owns audio, transcripts, network, permissions or actions. Main thread only. */
 internal class ConversationOverlay(private val context: Context, private val onOpen: () -> Unit) {
   private val windows = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-  private var bubble: TextView? = null
+  private var bubble: FrameLayout? = null
   private var enabled = false
   private var background = false
   private var muted = false
+  private var approvalPending = false
   private var registered = false
   private var x = 16
   private var y = 160
@@ -34,9 +37,10 @@ internal class ConversationOverlay(private val context: Context, private val onO
 
   fun permitted(): Boolean = Build.VERSION.SDK_INT >= 26 && Settings.canDrawOverlays(context)
 
-  fun update(active: Boolean, isMuted: Boolean) {
+  fun update(active: Boolean, isMuted: Boolean, pending: Boolean = false) {
     enabled = active
     muted = isMuted
+    approvalPending = active && pending
     if (enabled && !registered) {
       val filter = IntentFilter().apply {
         addAction(Intent.ACTION_SCREEN_OFF)
@@ -59,6 +63,7 @@ internal class ConversationOverlay(private val context: Context, private val onO
 
   fun close() {
     enabled = false
+    approvalPending = false
     hide()
     if (registered) {
       context.unregisterReceiver(screen)
@@ -74,6 +79,16 @@ internal class ConversationOverlay(private val context: Context, private val onO
     runCatching { windows.removeViewImmediate(view) }
   }
 
+  private fun appearance(view: FrameLayout) {
+    (view.getChildAt(0) as TextView).text = if (muted) "Ⅱ" else "≋"
+    view.getChildAt(1).visibility = if (approvalPending) View.VISIBLE else View.GONE
+    view.contentDescription = when {
+      approvalPending -> "Action confirmation required. Return to Contexify to review"
+      muted -> "Contexify voice muted. Return to conversation"
+      else -> "Return to Contexify voice conversation"
+    }
+  }
+
   private fun refresh() {
     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     if (!enabled || !background || !permitted() || keyguard.isDeviceLocked) {
@@ -81,8 +96,7 @@ internal class ConversationOverlay(private val context: Context, private val onO
       return
     }
     bubble?.let {
-      it.text = if (muted) "Ⅱ" else "≋"
-      it.contentDescription = if (muted) "Contexify voice muted. Return to conversation" else "Return to Contexify voice conversation"
+      appearance(it)
       return
     }
     val size = dp(64)
@@ -97,15 +111,31 @@ internal class ConversationOverlay(private val context: Context, private val onO
       y = dp(this@ConversationOverlay.y).coerceAtMost((metrics.heightPixels - size).coerceAtLeast(0))
       setTitle("Contexify voice control")
     }
-    val view = TextView(context).apply {
-      text = if (muted) "Ⅱ" else "≋"
-      textSize = 32f
-      typeface = Typeface.DEFAULT_BOLD
-      gravity = Gravity.CENTER
-      setTextColor(Color.WHITE)
-      contentDescription = if (muted) "Contexify voice muted. Return to conversation" else "Return to Contexify voice conversation"
-      background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.rgb(110, 194, 255), Color.rgb(60, 87, 213))).apply { cornerRadius = size.toFloat() }
+    val view = FrameLayout(context).apply {
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+      isFocusable = true
+      addView(TextView(context).apply {
+        textSize = 32f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+          intArrayOf(Color.rgb(110, 194, 255), Color.rgb(60, 87, 213))).apply { cornerRadius = size.toFloat() }
+      }, FrameLayout.LayoutParams(size, size))
+      addView(TextView(context).apply {
+        text = "!"
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        background = GradientDrawable().apply {
+          shape = GradientDrawable.OVAL
+          setColor(Color.rgb(159, 37, 56))
+          setStroke(dp(2), Color.WHITE)
+        }
+      }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END))
       elevation = dp(8).toFloat()
       setOnClickListener {
         if (keyguard.isDeviceLocked || !enabled || bubble == null || !permitted()) return@setOnClickListener
@@ -118,6 +148,7 @@ internal class ConversationOverlay(private val context: Context, private val onO
         }
       }
     }
+    appearance(view)
     var startX = 0f
     var startY = 0f
     var originalX = 0

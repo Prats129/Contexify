@@ -539,3 +539,50 @@ These are synthetic browser checks, not manual Live-provider, audible-speaker or
 browser/OS background acceptance. That final Web check remains pending in the
 [focused checklist](unified-voice-ui-tests.txt); Android user-confirmed results
 are recorded separately.
+
+## Activity updates and pending confirmation (2026-12-07)
+
+Saved voice rows can intentionally contain action/search metadata without spoken
+text. Android and Web now present these as Assistant activity without an empty
+speech bubble or a misleading Voice transcript label. Adjacent identical action
+outcomes are grouped with an explicit action count; the latest update per action
+ID wins. Different outcomes/evidence remain separate, and stored history is not
+rewritten or removed.
+
+The Android minimized in-app control and floating return button display a generic
+confirmation-required badge while the existing session is awaiting action review.
+The badge follows the approval phase and clears when that request ends or voice
+is stopped. A tap only expands/returns to the conversation; it never approves an
+action. Lock-screen hiding, consent, permission checks and expiry remain intact.
+The native overlay adds an optional trailing approval flag (the installed Expo
+bridge accepts trailing nullable arguments), so older two-argument JS callers
+remain valid on the updated binary. The floating badge requires a new native
+APK; the installed APK 30 cannot gain it through a JS-only change.
+
+Verification: 64 focused message/session/audio/UI checks, both client TypeScript
+checks and the isolated Web production build passed. The final UI checks also
+exercise End while a badge is pending. Android compilation and all four native
+unit-test tasks passed, reusing cached outputs where unchanged. No APK was
+assembled in this check. Manual phone acceptance remains separate
+in the [focused checklist](unified-voice-ui-tests.txt). No dependency, permission,
+service, backend contract or supported device action was added.
+
+APK 31 handoff: after the user reported unchanged phone behavior, the latest
+previously supplied APK (30) was inspected directly. Its bundle contained neither
+Assistant activity nor the confirmation indicator, and its DEX lacked the native
+badge label. The earlier compile/test-only run had not assembled an APK.
+
+The local APK 31 build and full inspection passed with explicit bundle/native
+badge markers, source snapshot, signing, permission, execution and pinned-TLS
+checks. Its signer was separately verified equal to APK 30, allowing an update
+without uninstalling the test app. The existing Android test API is online.
+APK: `Contexify-Unified-Voice-Test-1.4.7-31.apk`; SHA-256:
+`dea11c94ad7f9e346d13fe59be6d8747b05fb7f9699a2d9871fc0cb467a9d8db`.
+Manual phone acceptance remains pending after installing this artifact. A badge
+tap returns to the owning chat for normal approval; approval intentionally waits
+for foreground review rather than appearing unsolicited over another app.
+
+Final review removed an unreachable Web approval badge and its forced-state test:
+the browser has no device-action approval flow. Shared message rendering remains
+covered on both clients. Mobile/native inputs are unchanged by this cleanup, so
+APK 31 remains the matching Android artifact.

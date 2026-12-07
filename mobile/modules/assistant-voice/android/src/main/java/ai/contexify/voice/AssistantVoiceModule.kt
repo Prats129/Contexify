@@ -194,8 +194,8 @@ class AssistantVoiceModule : Module() {
       appContext.currentActivity?.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
         Uri.parse("package:${context().packageName}")))
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("setConversationOverlay") { active: Boolean, muted: Boolean ->
-      conversationOverlay().update(active, muted)
+    AsyncFunction("setConversationOverlay") { active: Boolean, muted: Boolean, approvalPending: Boolean? ->
+      conversationOverlay().update(active, muted, approvalPending == true)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("availability") {

@@ -30,6 +30,31 @@ export function writeConversationConsent(background: boolean) {
   return JSON.stringify({ policy: 2, allowed: true, background });
 }
 
+/** Keep the latest result per action, grouping only adjacent identical updates. */
+export function summarizeConversationActions<
+  T extends {
+    id: string;
+    capability_id: string;
+    outcome: string;
+    evidence?: string;
+  },
+>(actions?: readonly T[] | null): Array<T & { count: number }> {
+  const summaries: Array<T & { count: number }> = [];
+  for (const action of new Map(
+    (actions ?? []).map((item) => [item.id, item]),
+  ).values()) {
+    const previous = summaries[summaries.length - 1];
+    if (
+      previous?.capability_id === action.capability_id &&
+      previous.outcome === action.outcome &&
+      previous.evidence === action.evidence
+    )
+      previous.count++;
+    else summaries.push({ ...action, count: 1 });
+  }
+  return summaries;
+}
+
 type Message = {
   id: string;
   role: "user" | "assistant";

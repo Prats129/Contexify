@@ -7,9 +7,45 @@ const {
   readConversationConsent,
   writeConversationConsent,
   projectConversationMessages,
+  summarizeConversationActions,
 } = createTypeScriptLoader()(
   "packages/assistant-core/src/conversation-presentation.ts",
 );
+
+test("action updates preserve distinct attempts and result order without duplicate lines", () => {
+  const make = (id, outcome = "verified", evidence = "recorded_receipt") => ({
+    id,
+    capability_id: "media_volume.set",
+    outcome,
+    evidence,
+  });
+  const original = [
+    make("one", "outcome_unknown", "client_report"),
+    make("one"),
+    make("two"),
+    make("three", "cancelled"),
+    make("four"),
+  ];
+  const snapshot = JSON.stringify(original);
+  const result = summarizeConversationActions(original);
+  assert.deepEqual(
+    result.map(({ outcome, count }) => ({ outcome, count })),
+    [
+      { outcome: "verified", count: 2 },
+      { outcome: "cancelled", count: 1 },
+      { outcome: "verified", count: 1 },
+    ],
+  );
+  assert.equal(JSON.stringify(original), snapshot);
+  assert.deepEqual(summarizeConversationActions(), []);
+  assert.equal(
+    summarizeConversationActions([
+      make("one"),
+      make("two", "verified", "client_report"),
+    ]).length,
+    2,
+  );
+});
 
 test("remembered consent is explicit, policy-versioned and scoped to account, backend and chat", () => {
   assert.equal(readConversationConsent(null), null);
@@ -146,6 +182,11 @@ for (const platform of ["web", "android"]) {
       ui,
       counts: () => ({ starts, stops, ends }),
       forgotten: () => forgotten,
+      publish(phase) {
+        state = { ...state, phase };
+        callback();
+        ui.render();
+      },
     };
   }
   const kind = platform === "web" ? "button" : "TouchableOpacity";
@@ -154,6 +195,32 @@ for (const platform of ["web", "android"]) {
     assert.ok(node, label);
     (node.props.onClick ?? node.props.onPress)();
   };
+  if (platform === "android")
+    test("Android: minimized confirmation badge clears when the request ends without restarting voice", async () => {
+      const f = setup({ background: true });
+      try {
+        await f.ui.flush();
+        press(f.ui, "Minimize");
+        await f.ui.flush();
+        f.publish("approval");
+        assert.ok(f.ui.find(kind, "Expand, confirmation required"));
+        assert.match(f.ui.text(), /!/);
+        press(f.ui, "Expand, confirmation required");
+        await f.ui.flush();
+        assert.ok(f.ui.find(kind, "Keyboard / End voice"));
+        press(f.ui, "Minimize");
+        await f.ui.flush();
+        f.publish("listening");
+        assert.ok(f.ui.find(kind, "Expand"));
+        assert.equal(
+          f.ui.find(kind, "Expand, confirmation required"),
+          undefined,
+        );
+        assert.deepEqual(f.counts(), { starts: 1, stops: 0, ends: 0 });
+      } finally {
+        f.ui.unmount();
+      }
+    });
   test(
     platform +
       ": consent is required initially; remembered consent starts exactly once",
@@ -402,6 +469,8 @@ test("Android floating control follows the existing background session and is cl
   const updates = [];
   let open,
     returned = 0;
+  let phase = "listening",
+    publish;
   const ui = assistantUI(
     "android",
     {
@@ -432,8 +501,11 @@ test("Android floating control follows the existing background session and is cl
         requestConversationMicrophone: async () => true,
       },
       conversationFactory: () => ({
-        getSnapshot: () => ({ phase: "listening", message: "", turns: [] }),
-        subscribe: () => () => {},
+        getSnapshot: () => ({ phase, message: "", turns: [] }),
+        subscribe: (callback) => {
+          publish = callback;
+          return () => {};
+        },
         start: async () => {},
         stop() {},
         finish: async () => true,
@@ -442,10 +514,21 @@ test("Android floating control follows the existing background session and is cl
     },
   );
   await ui.flush();
-  assert.deepEqual(updates.at(-1), [true, false]);
+  assert.deepEqual(updates.at(-1), [true, false, false]);
+  phase = "approval";
+  publish();
+  await ui.flush();
+  assert.deepEqual(updates.at(-1), [true, true, true]);
   open();
   await ui.flush();
   assert.equal(returned, 1);
+  phase = "listening";
+  publish();
+  await ui.flush();
+  assert.deepEqual(updates.at(-1), [true, false, false]);
+  phase = "approval";
+  publish();
+  await ui.flush();
   ui.find("TouchableOpacity", "End").props.onPress();
   await ui.flush();
   assert.deepEqual(updates.at(-1), [false, false]);
