@@ -80,6 +80,9 @@ Never paste an API key, password, real private conversation or contact details.
 The existing deferred hands-free TXT checks and iOS acceptance remain separate.
 
 ASSISTANT ENTRY UI FOLLOW-UP (code 25)
+Historical: the two-choice Assistant home below was replaced by Device tools
+and chat Talk in the approved cleanup. Use the cleanup checks in
+unified-voice-ui-tests.txt for current navigation.
 User-reported installed-app acceptance passed; do not repeat this batch.
 Separate Web visual acceptance is not inferred from that report.
 1. Open Assistant: the supported signed-in build shows Talk naturally and Commands

@@ -48,11 +48,9 @@ import { ClarificationForm } from "./ClarificationForm";
 import { AppleAssistantTools } from "./AppleAssistantTools";
 import { AppleAlarmManager } from "./AppleAlarmManager";
 import { CommunicationManager } from "./CommunicationManager";
-import { AssistantConversation } from "./AssistantConversation";
 import type { HandsFreeCommand } from "../../modules/assistant-wake";
 
 export function AssistantPreview({
-  onTalk,
   theme,
   onClose,
   voiceAllowed = false,
@@ -62,7 +60,6 @@ export function AssistantPreview({
   handsFreeCommand,
   onHandsFreeCommandComplete,
 }: {
-  onTalk?: () => void;
   theme: AppTheme;
   onClose: () => void;
   voiceAllowed?: boolean;
@@ -78,7 +75,6 @@ export function AssistantPreview({
   const [appleToolsOpen, setAppleToolsOpen] = useState(false);
   const [appleAlarmsOpen, setAppleAlarmsOpen] = useState(false);
   const [communicationsOpen, setCommunicationsOpen] = useState(false);
-  const [conversationOpen, setConversationOpen] = useState(false);
   const [commandsOpen, setCommandsOpen] = useState(false);
   const [initialCommunicationRequest, setInitialCommunicationRequest] =
     useState<{
@@ -124,16 +120,7 @@ export function AssistantPreview({
     Boolean(volumeUserId && volumeControls) &&
     process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
     process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true";
-  const liveAvailable = Boolean(
-    voiceAllowed &&
-    process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true" &&
-    Platform.OS === "android" &&
-    process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" &&
-    Number(Platform.Version) >= 31 &&
-    volumeControls?.conversationContext &&
-    volumeUserId,
-  );
-  const showHome = liveAvailable && !commandsOpen;
+  const showHome = !commandsOpen;
   async function runPlan(recovery = false) {
     if (
       !volumeAllowed ||
@@ -437,7 +424,6 @@ export function AssistantPreview({
     }
     if (
       !command ||
-      conversationOpen ||
       !session ||
       !voiceAllowed ||
       command.ownerUserId !== volumeUserId ||
@@ -494,7 +480,6 @@ export function AssistantPreview({
     void processCommand();
   }, [
     handsFreeCommand,
-    conversationOpen,
     voiceAllowed,
     volumeUserId,
     volumeControls,
@@ -657,9 +642,9 @@ export function AssistantPreview({
   const deviceSetup = volumeAllowed && (
     <View style={{ gap: 8 }}>
       <Text style={{ color: theme.textMuted }}>
-        Enable device controls once if you want supported device commands.
-        Voice conversation handles its own secure phone setup. Each action still
-        needs approval.
+        Enable device controls once if you want supported device commands. Voice
+        conversation handles its own secure phone setup. Each action still needs
+        approval.
       </Text>
       {button(
         "Enable device controls on this device",
@@ -670,15 +655,111 @@ export function AssistantPreview({
       )}
     </View>
   );
-  if (conversationOpen && volumeControls && volumeUserId)
-    return (
-      <AssistantConversation
-        userId={volumeUserId}
-        controls={volumeControls}
-        theme={theme}
-        onClose={() => setConversationOpen(false)}
-      />
-    );
+  const deviceTools = (
+    <View style={{ gap: 12 }}>
+      {Platform.OS === "ios" &&
+        button(
+          appleToolsOpen ? "Hide iPhone tools" : "iPhone tools and support",
+          () => {
+            clearCommand();
+            setAppleToolsOpen((open) => !open);
+          },
+          Boolean(busy),
+        )}
+      {Platform.OS === "ios" && appleToolsOpen && state && (
+        <AppleAssistantTools
+          theme={theme}
+          voice={state.availability}
+          signedIn={Boolean(volumeUserId)}
+          beforeOpen={clearCommand}
+          scheduling={{
+            reminders: remindersAllowed,
+            alarms: volumeControls?.appleAlarmSupported?.() === true,
+            timers: volumeControls?.appleTimerSupported?.() === true,
+          }}
+        />
+      )}
+      {Platform.OS === "ios" &&
+        volumeUserId &&
+        volumeControls?.appleAlarmSupported?.() &&
+        button(
+          "iPhone alarms and timers",
+          () => {
+            clearCommand();
+            setAppleAlarmsOpen(true);
+          },
+          Boolean(busy),
+        )}
+      {volumeAllowed &&
+        button(
+          "Alarms in Clock",
+          () => {
+            clearCommand();
+            setAlarmsOpen(true);
+          },
+          Boolean(busy),
+        )}
+      {(volumeAllowed || remindersAllowed) &&
+        button(
+          "Reminders and settings",
+          () => {
+            clearCommand();
+            setRemindersOpen(true);
+          },
+          Boolean(busy),
+        )}
+      {volumeUserId &&
+        process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
+        process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" &&
+        button(
+          "Calls and messages",
+          () => {
+            clearCommand();
+            setInitialCommunicationRequest(null);
+            setCommunicationsOpen(true);
+          },
+          busy,
+        )}
+      {Platform.OS === "android" && deviceChecksAllowed && (
+        <View style={{ gap: 8 }}>
+          <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+            Check media-volume support, the app window, Spotify and reviewed
+            Clock apps locally. Results stay in this screen. This does not
+            enable device actions.
+          </Text>
+          {button(
+            checkingDevice
+              ? "Checking Android support..."
+              : "Check Android support",
+            () => {
+              void checkDevice();
+            },
+            checkingDevice || busy,
+          )}
+          {Boolean(deviceMessage) && (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: theme.textMuted, fontSize: 12 }}
+            >
+              {deviceMessage}
+            </Text>
+          )}
+        </View>
+      )}
+      {volumeAllowed && (
+        <View style={{ gap: 8 }}>
+          {volumeControls?.reconcilePlans &&
+            button(
+              "Check previous actions",
+              () => {
+                void runPlan(true);
+              },
+              busy,
+            )}
+        </View>
+      )}
+    </View>
+  );
   if (communicationsOpen && volumeUserId)
     return (
       <CommunicationManager
@@ -778,7 +859,7 @@ export function AssistantPreview({
                 flex: 1,
               }}
             >
-              Assistant
+              {showHome ? "Device tools" : "Local commands"}
             </Text>
             {button("Close", closePreview)}
           </View>
@@ -789,37 +870,11 @@ export function AssistantPreview({
           >
             {showHome ? (
               <View style={{ gap: 16 }}>
-                <Text style={{ color: theme.textMain, fontWeight: "600" }}>
-                  What would you like to do?
+                <Text style={{ color: theme.textMuted }}>
+                  Use Talk in chat for conversations. Manage device tools here.
                 </Text>
-                <View style={{ gap: 8 }}>
-                  {button(
-                    "Talk naturally",
-                    () => {
-                      clearCommand();
-                      if (onTalk) onTalk();
-                      else setConversationOpen(true);
-                    },
-                    busy || capturing || handsFreeProcessing.current,
-                  )}
-                  <Text style={{ color: theme.textMuted }}>
-                    Have a voice conversation, ask follow-up questions and
-                    interrupt. You'll choose whether to share microphone audio
-                    before starting.
-                  </Text>
-                </View>
-                <View style={{ gap: 8 }}>
-                  {button(
-                    "Commands and tools",
-                    () => setCommandsOpen(true),
-                    busy,
-                  )}
-                  <Text style={{ color: theme.textMuted }}>
-                    Type or dictate commands, or open reminders, alarms and
-                    message tools. Supported device actions still ask for
-                    approval.
-                  </Text>
-                </View>
+                {deviceTools}
+                {button("Local commands", () => setCommandsOpen(true), busy)}
                 {deviceSetup}
                 {Boolean(controlMessage) && (
                   <Text
@@ -832,11 +887,10 @@ export function AssistantPreview({
               </View>
             ) : (
               <>
-                {liveAvailable &&
-                  button("Back to assistant", () => {
-                    clearCommand();
-                    setCommandsOpen(false);
-                  })}
+                {button("Back to device tools", () => {
+                  clearCommand();
+                  setCommandsOpen(false);
+                })}
                 <Text style={{ color: theme.textMuted }}>
                   {state?.planningConsent
                     ? volumeAllowed
@@ -1122,7 +1176,7 @@ export function AssistantPreview({
                   busy,
                 )}
                 {toolsOpen && (
-                  <View style={{ gap: 12 }}>
+                  <>
                     {state?.availability.synthesis &&
                       button(
                         "Read preview aloud",
@@ -1132,114 +1186,8 @@ export function AssistantPreview({
                         },
                         busy || !state.preview,
                       )}
-                    {Platform.OS === "ios" &&
-                      button(
-                        appleToolsOpen
-                          ? "Hide iPhone tools"
-                          : "iPhone tools and support",
-                        () => {
-                          clearCommand();
-                          setAppleToolsOpen((open) => !open);
-                        },
-                        Boolean(busy),
-                      )}
-                    {Platform.OS === "ios" && appleToolsOpen && state && (
-                      <AppleAssistantTools
-                        theme={theme}
-                        voice={state.availability}
-                        signedIn={Boolean(volumeUserId)}
-                        beforeOpen={clearCommand}
-                        scheduling={{
-                          reminders: remindersAllowed,
-                          alarms:
-                            volumeControls?.appleAlarmSupported?.() === true,
-                          timers:
-                            volumeControls?.appleTimerSupported?.() === true,
-                        }}
-                      />
-                    )}
-                    {Platform.OS === "ios" &&
-                      volumeUserId &&
-                      volumeControls?.appleAlarmSupported?.() &&
-                      button(
-                        "iPhone alarms and timers",
-                        () => {
-                          clearCommand();
-                          setAppleAlarmsOpen(true);
-                        },
-                        Boolean(busy),
-                      )}
-                    {volumeAllowed &&
-                      button(
-                        "Alarms in Clock",
-                        () => {
-                          clearCommand();
-                          setAlarmsOpen(true);
-                        },
-                        Boolean(busy),
-                      )}
-                    {(volumeAllowed || remindersAllowed) &&
-                      button(
-                        "Reminders and settings",
-                        () => {
-                          clearCommand();
-                          setRemindersOpen(true);
-                        },
-                        Boolean(busy),
-                      )}
-                    {volumeUserId &&
-                      process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED ===
-                        "true" &&
-                      process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !==
-                        "true" &&
-                      button(
-                        "Calls and messages",
-                        () => {
-                          clearCommand();
-                          setInitialCommunicationRequest(null);
-                          setCommunicationsOpen(true);
-                        },
-                        busy,
-                      )}
-                    {Platform.OS === "android" && deviceChecksAllowed && (
-                      <View style={{ gap: 8 }}>
-                        <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                          Check media-volume support, the app window, Spotify
-                          and reviewed Clock apps locally. Results stay in this
-                          screen. This does not enable device actions.
-                        </Text>
-                        {button(
-                          checkingDevice
-                            ? "Checking Android support..."
-                            : "Check Android support",
-                          () => {
-                            void checkDevice();
-                          },
-                          checkingDevice || busy,
-                        )}
-                        {Boolean(deviceMessage) && (
-                          <Text
-                            accessibilityLiveRegion="polite"
-                            style={{ color: theme.textMuted, fontSize: 12 }}
-                          >
-                            {deviceMessage}
-                          </Text>
-                        )}
-                      </View>
-                    )}
-                    {volumeAllowed && (
-                      <View style={{ gap: 8 }}>
-                        {volumeControls?.reconcilePlans &&
-                          button(
-                            "Check previous actions",
-                            () => {
-                              void runPlan(true);
-                            },
-                            busy,
-                          )}
-                      </View>
-                    )}
-                  </View>
+                    {deviceTools}
+                  </>
                 )}
               </>
             )}

@@ -346,6 +346,10 @@ test("a different account's hands-free command never reaches the executor", asyn
   });
   t.after(() => ui.unmount());
   await ui.flush();
+  assert.equal(ui.find("TextInput"), undefined);
+  assert.ok(ui.find("TouchableOpacity", "Local commands"));
+  ui.find("TouchableOpacity", "Local commands").props.onPress();
+  ui.render();
   assert.equal(ui.find("TextInput").props.value, "");
 });
 

@@ -3,7 +3,8 @@ Status: user confirmed the earlier Android playback/menu fixes and subsequent se
 The new activity-row/confirmation-badge follow-up is included in APK 31; manual acceptance is pending.
 Latest Web UI: automated and synthetic Chromium checks passed; manual live acceptance is pending.
 Use non-sensitive examples only. Existing general assistant tests need not be repeated.
-APK 31 is built and inspected: Contexify-Unified-Voice-Test-1.4.7-31.apk.
+Latest: APK 32 is built and inspected: Contexify-Unified-Voice-Test-1.4.8-32.apk.
+It contains the navigation cleanup and earlier APK 31 fixes; manual acceptance is pending.
 APK 30 FOLLOW-UP is confirmed by the user; retain it as a regression reference.
 When manually checking Web, use cases 1-4, 6 and 7 below; Android-only controls do not apply.
 APK 29 covered the prior UI/floating work; its first-session silent playback is addressed by this follow-up.
@@ -115,7 +116,7 @@ End must stop audio; starting/ending while setup is pending must not produce
 late speech or leave the microphone running. Existing chat history must remain.
 
 ACTIVITY ROWS AND PENDING CONFIRMATION - latest follow-up
-Manual result: pending. Install APK 31 over the existing test app; do not uninstall.
+Manual result: pending. Install APK 32 over the existing test app; do not uninstall.
 APK 30 contains neither this activity-row fix nor the badge. These checks do not
 expand supported device actions. Approval opens inside Contexify after tapping
 the floating avatar; it does not appear automatically over another app.
@@ -135,3 +136,27 @@ request expire: the badge must clear without executing. End/reset/sign out must
 remove the floating control. A locked screen must not display the bubble.
 The in-app minimized control must also announce confirmation required and clear
 that badge after the pending request ends.
+
+
+NAVIGATION CLEANUP - 2026-12-07
+Manual result: pending. Install APK 32 over the existing test app; do not uninstall.
+Its package and signing identity match APK 31, and cleanup inspection passed.
+Earlier acceptance results stay recorded; this is only the changed navigation.
+
+1. Android: the drawer keeps Hands-free mode and Open-source notices, with no
+   Local wake performance entry. Open each retained screen and close it normally.
+   The header menu opens Device tools, with reminders, Clock alarms, calls/messages,
+   device setup, support checks and previous-action recovery when supported.
+2. Open Local commands from Device tools, enter a draft and allow its session
+   microphone. Return to Device tools, then reopen Local commands: draft and
+   session microphone consent must be cleared. No recording starts on navigation.
+3. Enable hands-free, say Hello world and request an allowed setting change:
+   it must still reach the existing exact approval once. Cancel must perform no
+   change; approve a fresh request once. Stop hands-free must release its mic.
+   Wake-to-Live integration is not part of this cleanup.
+4. Chat Talk must still use the same saved chat, consent, search and approval
+   flow. There is no second Talk naturally launcher in Device tools/Command preview.
+5. Web: Command preview still accepts typed commands without invoking a native
+   executor. Chat Talk remains the conversation entry. A browser voice check
+   requires the existing secure-context setup; certificate trust is not restored
+   by this cleanup.

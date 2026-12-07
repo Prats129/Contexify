@@ -50,6 +50,11 @@ function fixture(t, controls) {
       },
     },
   );
+  const localCommands = ui.find("TouchableOpacity", "Local commands");
+  if (localCommands) {
+    localCommands.props.onPress();
+    ui.render();
+  }
   t.after(() => ui.unmount());
   return {
     ui,
@@ -128,6 +133,11 @@ function permissionFixture(t, options = {}) {
       },
     },
   );
+  const localCommands = ui.find("TouchableOpacity", "Local commands");
+  if (localCommands) {
+    localCommands.props.onPress();
+    ui.render();
+  }
   t.after(() => ui.unmount());
   return {
     ui,
@@ -320,6 +330,11 @@ test("wake readiness and command readiness are distinct until the recognizer rep
       },
     },
   );
+  const localCommands = ui.find("TouchableOpacity", "Local commands");
+  if (localCommands) {
+    localCommands.props.onPress();
+    ui.render();
+  }
   t.after(() => ui.unmount());
   await ui.flush();
   ui.find("TouchableOpacity", "Allow the microphone").props.onPress();

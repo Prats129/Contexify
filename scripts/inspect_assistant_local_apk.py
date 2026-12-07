@@ -259,6 +259,22 @@ def inspect(
             b"Wake audio check:" not in bundle
             and b"Local wake audio check" not in bundle
         ), "Temporary wake diagnostics remain in the embedded JavaScript."
+        for marker in (
+            b"Device tools",
+            b"Local commands",
+            b"Hands-free mode",
+            b"Open-source notices",
+        ):
+            assert marker in bundle, "Missing retained assistant navigation."
+        assert not any(
+            marker in bundle
+            for marker in (
+                b"Local wake performance",
+                b"performanceSnapshot",
+                b"Talk naturally",
+                b"Commands and tools",
+            )
+        ), "Retired assistant navigation remains in the embedded JavaScript."
         assert b"Review clarified command" in bundle and b"Send command" in bundle
         for marker in (
             b"Check previous actions",
@@ -451,6 +467,7 @@ def inspect(
         else "not_checked",
         "embedded_bundle": True,
         "saved_chat_client_integration": True,
+        "assistant_navigation_cleanup": True,
         "native_volume_code": True,
         "native_brightness_code": True,
         "native_context_code": True,

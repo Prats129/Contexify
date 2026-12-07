@@ -73,7 +73,6 @@ import { AttachmentsModal } from "./src/components/AttachmentsModal";
 import { AssistantPreview } from "./src/components/AssistantPreview";
 import { AssistantConversation } from "./src/components/AssistantConversation";
 import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
-import { WakePerformanceCheck } from "./src/components/WakePerformanceCheck";
 import { HandsFreeMode } from "./src/components/HandsFreeMode";
 import type { HandsFreeCommand } from "./modules/assistant-wake";
 import {
@@ -81,7 +80,6 @@ import {
   stopHandsFree,
   subscribeHandsFreeCommands,
 } from "./src/services/assistant_hands_free";
-import { mobileWakeAvailable } from "./src/services/assistant_wake";
 import { subscribeAssistantEntry } from "./src/services/assistant_platform";
 
 function generateGuestSessionId(): string {
@@ -138,7 +136,6 @@ export default function App() {
     setVoiceConsentKey("");
   }, [currentUser?.id]);
   const [noticesOpen, setNoticesOpen] = useState(false);
-  const [performanceOpen, setPerformanceOpen] = useState(false);
   const [backgroundWakeOpen, setBackgroundWakeOpen] = useState(false);
   const [handsFreeCommand, setHandsFreeCommand] =
     useState<HandsFreeCommand | null>(null);
@@ -146,12 +143,10 @@ export default function App() {
     typeof subscribeHandsFreeCommands
   > | null>(null);
   const backgroundWakeAvailable = useMemo(handsFreeAvailable, []);
-  const wakePerformanceAvailable = useMemo(() => mobileWakeAvailable(true), []);
   const openAssistant = useCallback(() => {
     if (liveChatId) return;
     setBackgroundWakeOpen(false);
     setNoticesOpen(false);
-    setPerformanceOpen(false);
     setIsAssistantOpen(true);
   }, [liveChatId]);
   useEffect(() => subscribeAssistantEntry(openAssistant), [openAssistant]);
@@ -2687,7 +2682,6 @@ export default function App() {
             onOpenProfile={() => setProfileVisible(true)}
             onOpenNotices={() => {
               setIsAssistantOpen(false);
-              setPerformanceOpen(false);
               setNoticesOpen(true);
             }}
             onOpenBackgroundWake={
@@ -2700,17 +2694,7 @@ export default function App() {
                     setHandsFreeCommand(null);
                     setIsAssistantOpen(false);
                     setNoticesOpen(false);
-                    setPerformanceOpen(false);
                     setBackgroundWakeOpen(true);
-                  }
-                : undefined
-            }
-            onOpenWakePerformance={
-              wakePerformanceAvailable && !liveChatId
-                ? () => {
-                    setIsAssistantOpen(false);
-                    setNoticesOpen(false);
-                    setPerformanceOpen(true);
                   }
                 : undefined
             }
@@ -2737,13 +2721,6 @@ export default function App() {
               deviceChecksAllowed={isAuthReady && currentUser !== null}
               volumeControls={apiService.assistantSecurity}
               volumeUserId={isAuthReady ? currentUser?.id : undefined}
-              onTalk={
-                currentUser && !currentUser.id.startsWith("guest_")
-                  ? () => {
-                      void openVoiceChat();
-                    }
-                  : undefined
-              }
               handsFreeCommand={handsFreeCommand}
               onHandsFreeCommandComplete={(id) => {
                 handsFreeSubscription.current?.closeCommand(id);
@@ -2767,14 +2744,6 @@ export default function App() {
               onClose={() => setBackgroundWakeOpen(false)}
             />
           )}
-          {performanceOpen && (
-            <WakePerformanceCheck
-              key={currentUser?.id ?? "guest"}
-              theme={theme}
-              onClose={() => setPerformanceOpen(false)}
-            />
-          )}
-
           {/* Auth Modal */}
           <AuthModal
             visible={authVisible}

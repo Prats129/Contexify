@@ -1706,13 +1706,6 @@ export const App: React.FC = () => {
           voiceAllowed={isAuthReady && currentUser !== null}
           planningAccess={apiService.assistantSecurity}
           planningUserId={isAuthReady ? currentUser?.id : undefined}
-          onTalk={
-            currentUser && !currentUser.id.startsWith("guest_")
-              ? () => {
-                  void openVoiceChat();
-                }
-              : undefined
-          }
           onClose={() => setIsAssistantOpen(false)}
         />
       )}

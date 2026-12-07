@@ -173,15 +173,43 @@ site settings; that browser setting has not been independently verified.
 
 ## Assistant entry UI follow-up
 
-Supported signed-in Android/Web builds open Assistant with two choices: **Talk
-naturally** and **Commands and tools**. Setup, local dictation and wake controls
-stay in the command view. Android's one-time device setup remains available on
-the choice screen because the current Live device session requires enrollment.
-Opening either screen never grants microphone or cloud consent. Returning home
-clears the command session; leaving Live stops it through the existing controller.
-Hands-free command imports still route to the existing executor without an extra
-selection. Builds without Live retain direct typed preview. There are no new
-dependencies, provider paths or approval policies in this UI slice.
+Current navigation after the approved cleanup: **Talk** in chat is the only
+Live conversation entry. Android's former Assistant menu is **Device tools**,
+with private reminders, alarms, communications, one-time setup, support checks
+and action recovery. **Local commands** retains the existing offline preview,
+optional public planning and foreground wake controls. Returning to Device tools
+clears local command text and session consent. Background hands-free command
+imports still open Local commands directly and use the existing executor and
+exact action approvals. Integrating wake with Live is future work.
+
+Web retains **Command preview** as a local, read-only fallback; its duplicate
+conversation launcher and nested Live session were removed. The chat Talk flow,
+saved history, search, consent and action approval policies are unchanged.
+**Local wake performance** and its isolated measurement service/native API were
+removed. Hands-free wake, its models and open-source notices remain.
+
+Cleanup verification on 2026-12-07: 257 focused client/UI/security tests passed,
+as did both client TypeScript checks, the isolated Web production build and
+all 12 wake-module native unit tests (including native compilation). No provider
+requests, new dependencies, certificate trust changes or APK assembly were used.
+The disposable Web output was removed. Phone/browser acceptance of this changed
+navigation remains separate; APK 31 predates the cleanup. Focused manual checks
+are in `unified-voice-ui-tests.txt`.
+
+Cleanup delivery: internal **APK 32**, `Contexify-Unified-Voice-Test-1.4.8-32.apk`,
+`1.4.8-assistant-test32`, **102,812,087 bytes**, was built and inspected on
+2026-12-07. All four native unit-test tasks and Android assembly passed. Inspection
+verified the version/package, exact source snapshot, embedded cleanup navigation,
+retained wake/notices, permissions, signature, test TLS and absence of the configured
+Gemini key. Its signer also matches APK 31, allowing an update without uninstalling.
+The existing pinned HTTPS test backend was checked online without a model request.
+SHA-256: `237267a7a68906bf33c5da44cb1aa32333e3f1ed1bca31caca8ff739698449f3`.
+Source proof: `8e82b673e149dbabffa68d8353890d5d5fc775b90ee116016fc3f1efe8c09446` across
+845 inputs. No cloud build, phone access, Windows certificate trust change or
+production deployment occurred. Manual acceptance remains pending.
+
+Historical code-25 entry UI verification follows; its two-choice screen has
+since been replaced by the navigation above.
 
 The compatible Android artifact is code 25,
 `Contexify-Assistant-UI-Test-1.4.3-25.apk`; APK 24 remains the earlier voice acceptance

@@ -121,7 +121,6 @@ function assistantUI(
     "AppleAssistantTools",
     "AppleAlarmManager",
     "CommunicationManager",
-    "WakePerformanceCheck",
     "HandsFreeMode",
     "OpenSourceNotices",
   ].includes(component)
@@ -156,10 +155,6 @@ function assistantUI(
     document,
     window,
     require(name) {
-      if (name === "./AssistantConversation")
-        return {
-          AssistantConversation: (props) => jsx("AssistantConversation", props),
-        };
       if (name === "./AppleAssistantTools")
         return { AppleAssistantTools: () => jsx("AppleAssistantTools", {}) };
       if (name === "./CommunicationManager")
@@ -169,9 +164,9 @@ function assistantUI(
       if (name === "./AppleAlarmManager")
         return { AppleAlarmManager: () => jsx("AppleAlarmManager", {}) };
       if (name === "./AlarmManager")
-        return { AlarmManager: () => jsx("AlarmManager", {}) };
+        return { AlarmManager: (props) => jsx("AlarmManager", props) };
       if (name === "./ReminderManager")
-        return { ReminderManager: () => jsx("ReminderManager", {}) };
+        return { ReminderManager: (props) => jsx("ReminderManager", props) };
       if (name === "./ClarificationForm") {
         const filename =
           platform === "android"
@@ -263,8 +258,6 @@ function assistantUI(
       if (name.endsWith("/assistant_platform")) return ports.apple;
       if (name.endsWith("/assistant_communications"))
         return ports.communications;
-      if (name.endsWith("/assistant_wake_performance"))
-        return ports.performance;
       if (name.endsWith("/assistant-wake")) return ports.nativeWake;
       if (name.endsWith("/assistant_brightness"))
         return load("mobile/src/services/assistant_brightness.ts");

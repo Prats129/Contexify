@@ -67,73 +67,55 @@ function setup(t, platform, extra = {}, env = {}) {
   return { ui, click, counters: () => ({ captures, connections }) };
 }
 
-for (const platform of ["android", "web"]) {
-  test(
-    platform +
-      ": home offers two clear choices without opening microphone or provider sessions",
-    async (t) => {
-      const f = setup(t, platform);
-      await f.ui.flush();
-      assert.match(f.ui.text(), /Talk naturally/);
-      assert.match(f.ui.text(), /Commands and tools/);
-      assert.equal(
-        f.ui.find(platform === "android" ? "TextInput" : "textarea"),
-        undefined,
-      );
-      assert.equal(
-        f.ui.find(
-          platform === "android" ? "TouchableOpacity" : "button",
-          "Use microphone",
-        ),
-        undefined,
-      );
-      assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
-      f.click("Talk naturally");
-      assert.ok(f.ui.find("AssistantConversation"));
-      assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
-      f.ui.find("AssistantConversation").props.onClose();
-      f.ui.render();
-      assert.match(f.ui.text(), /Commands and tools/);
-    },
-  );
+test("Android device tools home keeps private tools without starting another Live conversation", async (t) => {
+  const f = setup(t, "android");
+  await f.ui.flush();
+  assert.match(f.ui.text(), /Use Talk in chat/);
+  for (const label of [
+    "Alarms in Clock",
+    "Reminders and settings",
+    "Calls and messages",
+    "Local commands",
+  ])
+    assert.ok(f.ui.find("TouchableOpacity", label), label);
+  assert.equal(f.ui.find("TouchableOpacity", "Talk naturally"), undefined);
+  assert.equal(f.ui.find("TextInput"), undefined);
+  assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
+});
 
-  test(
-    platform +
-      ": returning home clears command text and session microphone consent",
-    async (t) => {
-      const f = setup(t, platform);
-      await f.ui.flush();
-      f.click("Commands and tools");
-      const field = f.ui.find(
-        platform === "android" ? "TextInput" : "textarea",
-      );
-      assert.ok(field);
-      if (platform === "android") {
-        field.props.onChangeText("set volume to 40%");
-        f.ui.render();
-        f.click("Allow the microphone");
-      } else {
-        field.props.onChange({ target: { value: "set volume to 40%" } });
-        f.ui.find("input").props.onChange({ target: { checked: true } });
-        f.ui.render();
-      }
-      f.click("Back to assistant");
-      f.click("Commands and tools");
-      assert.equal(
-        f.ui.find(platform === "android" ? "TextInput" : "textarea").props
-          .value,
-        "",
-      );
-      const consent =
-        platform === "android"
-          ? f.ui.find("TouchableOpacity", "Allow the microphone").props
-              .accessibilityState.checked
-          : f.ui.find("input").props.checked;
-      assert.equal(consent, false);
-      assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
-    },
+test("Android returning to device tools clears local command text and microphone consent", async (t) => {
+  const f = setup(t, "android");
+  await f.ui.flush();
+  f.click("Local commands");
+  f.ui.find("TextInput").props.onChangeText("set volume to 40%");
+  f.ui.render();
+  f.click("Allow the microphone");
+  assert.equal(
+    f.ui.find("TouchableOpacity", "Allow the microphone").props
+      .accessibilityState.checked,
+    true,
   );
-}
+  f.click("Back to device tools");
+  f.click("Local commands");
+  assert.equal(f.ui.find("TextInput").props.value, "");
+  assert.equal(
+    f.ui.find("TouchableOpacity", "Allow the microphone").props
+      .accessibilityState.checked,
+    false,
+  );
+  assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
+});
+
+test("Web command preview remains local by default with no duplicate Live launcher", async (t) => {
+  const f = setup(t, "web");
+  await f.ui.flush();
+  assert.match(f.ui.text(), /Command preview/);
+  assert.ok(f.ui.find("textarea"));
+  assert.equal(f.ui.find("input").props.checked, false);
+  assert.equal(f.ui.find("button", "Talk naturally"), undefined);
+  assert.equal(f.ui.find("AssistantConversation"), undefined);
+  assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
+});
 
 test("Android hands-free handoff still opens commands and dispatches once through the existing executor", async (t) => {
   const calls = [];
@@ -168,22 +150,38 @@ test("signed-out web users retain typed preview without a misleading live-voice 
   assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
 });
 
-test("Android conversation-only builds offer Talk without enabling device controls", async (t) => {
+test("Android conversation-only builds keep local preview without enabling device controls", async (t) => {
   const f = setup(
     t,
     "android",
     {},
-    {
-      EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED: "false",
-    },
+    { EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED: "false" },
   );
   await f.ui.flush();
-  assert.ok(f.ui.find("TouchableOpacity", "Talk naturally"));
   assert.equal(
     f.ui.find("TouchableOpacity", "Enable device controls on this device"),
     undefined,
   );
-  f.click("Talk naturally");
-  assert.ok(f.ui.find("AssistantConversation"));
+  assert.equal(f.ui.find("TouchableOpacity", "Talk naturally"), undefined);
+  f.click("Local commands");
+  assert.ok(f.ui.find("TextInput"));
+  assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
+});
+
+test("Android private tools remain reachable and return to Device tools without recording", async (t) => {
+  const f = setup(t, "android");
+  await f.ui.flush();
+  for (const [label, screen] of [
+    ["Alarms in Clock", "AlarmManager"],
+    ["Reminders and settings", "ReminderManager"],
+    ["Calls and messages", "CommunicationManager"],
+  ]) {
+    f.click(label);
+    const child = f.ui.find(screen);
+    assert.ok(child, label);
+    child.props.onClose();
+    f.ui.render();
+    assert.ok(f.ui.find("TouchableOpacity", "Local commands"));
+  }
   assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
 });

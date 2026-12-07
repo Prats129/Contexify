@@ -134,6 +134,8 @@ test("the browser guide and typed preview never invoke a native or network execu
 
 test("iPhone support stays collapsed until requested and opening it clears the old command", async () => {
   const ui = assistantUI("ios", { theme: {}, onClose() {} });
+  ui.find("TouchableOpacity", "Local commands").props.onPress();
+  ui.render();
   await ui.flush();
   assert.equal(ui.find("AppleAssistantTools"), undefined);
   ui.find("TextInput").props.onChangeText("set volume to 40%");

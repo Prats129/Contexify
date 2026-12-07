@@ -531,6 +531,8 @@ test("main assistant routes only after explicit consent and Send on Android and 
       onClose() {},
     });
     await ui.flush();
+    ui.find("TouchableOpacity", "Local commands").props.onPress();
+    ui.render();
     ui.find("TextInput").props.onChangeText(sample["M7-01"]);
     ui.render();
     assert.equal(ui.find("CommunicationManager"), undefined);
