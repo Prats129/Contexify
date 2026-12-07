@@ -96,11 +96,13 @@ class ConversationTests(ConversationSocketFixture):
         self.provider = FakeLive()
         self.closed = False
         self.search_enabled = False
+        self.voice_end_enabled: bool = False
 
         @asynccontextmanager
-        async def connect(platform, *, web_search=False):
+        async def connect(platform, *, web_search=False, voice_end=False):
             self.assertIn(platform, ("android", "web"))
             self.search_enabled = web_search
+            self.voice_end_enabled = voice_end
             try:
                 yield self.provider
             finally:
@@ -710,6 +712,41 @@ class ConversationTests(ConversationSocketFixture):
                         0,
                     )
 
+    def test_voice_end_requires_negotiated_capability_and_only_ends_voice(self):
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="end-one", name="end_conversation", args={}
+                        )
+                    ]
+                )
+            )
+        ]
+        with self.socket() as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"], "voice_end": True})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            self.assertEqual(socket.receive_json(), {"type": "end_conversation"})
+            self.assertTrue(self.voice_end_enabled)
+            socket.send_json({"type": "stop"})
+            self.assertEqual(socket.receive()["type"], "websocket.close")
+        self.assertEqual(
+            self.provider.results[0]["function_responses"][0].response,
+            {"status": "ending"},
+        )
+
+    def test_voice_end_tool_is_absent_from_legacy_provider_configuration(self):
+        def names(config):
+            return {
+                function.name
+                for tool in config.tools or []
+                for function in tool.function_declarations or []
+            }
+
+        self.assertNotIn("end_conversation", names(live_config("android")))
+        self.assertIn("end_conversation", names(live_config("android", voice_end=True)))
+
 
 class SavedSocketTests(ConversationSocketFixture):
     """Reuse the socket harness without rerunning its legacy test methods."""
@@ -734,7 +771,7 @@ class SavedSocketTests(ConversationSocketFixture):
         self.closed = False
 
         @asynccontextmanager
-        async def connect(platform, *, web_search=False):
+        async def connect(platform, *, web_search=False, voice_end=False):
             try:
                 yield self.provider
             finally:
@@ -805,6 +842,43 @@ class SavedSocketTests(ConversationSocketFixture):
         )
         self.assertEqual([m.origin for m in messages], ["text", "voice", "voice"])
         self.assertTrue(all(m.state == "complete" for m in messages))
+        self.assertTrue(self.closed)
+
+    def test_voice_end_checkpoints_the_owned_chat_before_socket_close(self):
+        from app.services.chat_history_service import chat_history_service as history
+
+        ticket = self.saved_ticket().json()
+        self.provider.messages = [
+            types.LiveServerMessage(
+                server_content=types.LiveServerContent(
+                    input_transcription=types.Transcription(
+                        text="End our conversation.", finished=True
+                    ),
+                )
+            ),
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="end-saved", name="end_conversation", args={}
+                        ),
+                    ]
+                )
+            ),
+        ]
+        with self.socket() as socket:
+            socket.send_json({"ticket": ticket["ticket"], "voice_end": True})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            self.assertEqual(socket.receive_json()["type"], "transcript")
+            self.assertEqual(socket.receive_json()["type"], "end_conversation")
+            socket.send_json({"type": "stop"})
+            self.assertEqual(socket.receive_json()["type"], "saved")
+            with self.assertRaises(WebSocketDisconnect):
+                socket.receive_json()
+        self.assertEqual(
+            [message.content for message in history.get_session_messages(self.chat_id)],
+            ["End our conversation."],
+        )
         self.assertTrue(self.closed)
 
     def test_saved_chat_cannot_bind_to_another_owner_or_missing_consent(self):
@@ -944,6 +1018,155 @@ class SavedSocketTests(ConversationSocketFixture):
         self.assertFalse(any(event["type"] == "saved" for event in events))
         self.assertEqual(history.get_session_messages(self.chat_id), [])
         self.assertEqual(self.provider.results, [])
+
+    def background_access(self):
+        response = self.client.post(
+            "/api/v1/assistant/conversation/background-access",
+            json={**CONSENT, "chat_session_id": self.chat_id, "history_consent": True},
+            headers={"Authorization": "Bearer " + self.management},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()["access_token"]
+
+    def test_background_access_survives_management_expiry_without_device_authority(
+        self,
+    ):
+        from starlette.requests import Request
+
+        from app.assistant.planning import _parent
+        from app.services import assistant_security as security
+
+        token = self.background_access()
+        with get_db_connection(write=True) as conn:
+            row = conn.execute(
+                "SELECT * FROM assistant_security_sessions WHERE token_hash=?",
+                (bootstrap.security.digest(token),),
+            ).fetchone()
+            self.assertEqual(row["kind"], "conversation")
+            self.assertGreater(row["expires_at"], time.time() + 900)
+            conn.execute(
+                "UPDATE assistant_security_sessions SET expires_at=? WHERE kind='device'",
+                (time.time() - 1,),
+            )
+            session = security.SecuritySession(
+                row["user_id"], row["token_hash"], row["device_id"]
+            )
+            with self.assertRaises(HTTPException):
+                _parent(conn, session)
+        request = Request(
+            {
+                "type": "http",
+                "method": "POST",
+                "scheme": "https",
+                "path": "/",
+                "headers": [
+                    (b"host", b"api.fixture.invalid"),
+                    (b"authorization", ("Bearer " + token).encode()),
+                ],
+                "server": ("api.fixture.invalid", 443),
+                "query_string": b"",
+            }
+        )
+        with self.assertRaises(HTTPException):
+            security.require_security_session(request)
+        self.assertEqual(
+            self.post(
+                {**CONSENT, "chat_session_id": self.chat_id, "history_consent": True},
+                token=token,
+            ).status_code,
+            200,
+        )
+
+    def test_background_access_is_revocable_and_cannot_mint_another_grant(self):
+        token = self.background_access()
+        headers = {"Authorization": "Bearer " + token}
+        body = {**CONSENT, "chat_session_id": self.chat_id, "history_consent": True}
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/assistant/conversation/background-access",
+                json=body,
+                headers=headers,
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/api/v1/assistant/conversation/background-access/revoke",
+                json={},
+                headers=headers,
+            ).status_code,
+            204,
+        )
+        self.assertEqual(self.post(body, token=token).status_code, 401)
+
+    def test_background_access_tracks_device_and_parent_login_revocation(self):
+        token = self.background_access()
+        with get_db_connection(write=True) as conn:
+            conn.execute(
+                "UPDATE assistant_devices SET revoked_at=? WHERE id=?",
+                (time.time(), self.device),
+            )
+        self.assertEqual(self.post(token=token).status_code, 401)
+        with get_db_connection(write=True) as conn:
+            conn.execute(
+                "UPDATE assistant_devices SET revoked_at=NULL WHERE id=?",
+                (self.device,),
+            )
+            conn.execute(
+                "DELETE FROM auth_sessions WHERE token_hash=?",
+                (self.principal.token_hash,),
+            )
+        self.assertEqual(self.post(token=token).status_code, 401)
+
+    def test_background_access_requires_saved_history_consent_and_owned_chat(self):
+        from app.core.security import digest, ensure_session, resolve_principal
+
+        ensure_session(
+            "other-background-chat", resolve_principal(digest(self.other_token))
+        )
+        headers = {"Authorization": "Bearer " + self.management}
+        path = "/api/v1/assistant/conversation/background-access"
+        self.assertEqual(
+            self.client.post(path, json=CONSENT, headers=headers).status_code, 403
+        )
+        self.assertEqual(
+            self.client.post(
+                path, json={**CONSENT, "chat_session_id": self.chat_id}, headers=headers
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.client.post(
+                path,
+                json={
+                    **CONSENT,
+                    "chat_session_id": "other-background-chat",
+                    "history_consent": True,
+                },
+                headers=headers,
+            ).status_code,
+            404,
+        )
+
+    def test_background_access_turso_issue_ticket_and_revoke(self):
+        from app.db import database
+
+        server = bootstrap.TursoHTTPFixture(lambda: database.DB_FILE)
+        self.addCleanup(server.close)
+        self.addCleanup(bootstrap.close_http_client)
+        with (
+            patch.object(bootstrap.fixture.settings, "DATABASE_TYPE", "turso"),
+            patch.object(bootstrap.fixture.settings, "TURSO_DATABASE_URL", server.url),
+        ):
+            token = self.background_access()
+            self.assertEqual(self.post(token=token).status_code, 200)
+            response = self.client.post(
+                "/api/v1/assistant/conversation/background-access/revoke",
+                json={},
+                headers={"Authorization": "Bearer " + token},
+            )
+            self.assertEqual(response.status_code, 204)
+            self.assertEqual(self.post(token=token).status_code, 401)
 
 
 if __name__ == "__main__":

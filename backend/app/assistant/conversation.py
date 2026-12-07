@@ -10,7 +10,7 @@ from fastapi import HTTPException, Request
 from app.assistant.planning import _parent
 from app.core.config import settings
 from app.core.rate_limits import Budget, consume_budgets
-from app.core.security import digest
+from app.core.security import Principal, digest
 from app.db.database import get_db_connection
 from app.schemas.assistant_conversation import ConversationTicket
 from app.services import assistant_security as security
@@ -25,6 +25,84 @@ from app.services.session_lifecycle import active_session
 SESSION_SECONDS = 600
 LEASE_SECONDS = 30
 MODEL = "gemini-4-live"
+
+
+def _conversation_parent(conn, session: security.SecuritySession):
+    # All existing account/device/origin checks are shared; only this pipeline opts
+    # into the conversation kind. Planning and execution keep the restrictive default.
+    return _parent(conn, session, allow_conversation=True)
+
+
+def require_conversation_session(request: Request) -> security.SecuritySession:
+    security.require_enabled(request)
+    token = request.headers.get("authorization", "")
+    if token.startswith("Bearer ") and 32 <= len(token[7:]) <= 128:
+        with get_db_connection() as conn:
+            row = conn.execute(
+                "SELECT user_id,device_id FROM assistant_security_sessions WHERE token_hash=? AND kind='conversation'",
+                (digest(token[7:]),),
+            ).fetchone()
+            if row:
+                if request.cookies.get(security.COOKIE_NAME) or request.headers.get(
+                    "origin", ""
+                ) not in ("", settings.ASSISTANT_API_ORIGIN):
+                    raise HTTPException(401, "Use one conversation credential.")
+                session = security.SecuritySession(
+                    row["user_id"], digest(token[7:]), row["device_id"]
+                )
+                _conversation_parent(conn, session)
+                return session
+    return security.require_security_session(request)
+
+
+def create_background_access(request: Request, chat_id: str | None) -> dict:
+    require_configured()
+    session = security.require_security_session(request)
+    consume_budgets([Budget("assistant-conversation-enable", session.user_id, 6, 60)])
+    with get_db_connection(write=True) as conn:
+        parent = _parent(conn, session)
+        if parent["kind"] != "device" or parent["platform"] != "android" or not chat_id:
+            raise HTTPException(403, "Enable automatic voice from the Android app.")
+        chat = active_session(conn, chat_id)
+        if chat["user_id"] != session.user_id:
+            raise HTTPException(404, "Saved conversation not found.")
+        account = security._parent(
+            conn, Principal(session.user_id, parent["parent_token_hash"])
+        )
+        # Distinct kind: device-security/planning endpoints reject this credential.
+        conn.execute(
+            "DELETE FROM assistant_security_sessions WHERE user_id=? AND device_id=? AND kind='conversation'",
+            (session.user_id, session.device_id),
+        )
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO assistant_security_sessions(token_hash,parent_token_hash,user_id,device_id,kind,origin,api_origin,expires_at) VALUES(?,?,?,?,?,?,?,?)",
+            (
+                digest(token),
+                parent["parent_token_hash"],
+                session.user_id,
+                session.device_id,
+                "conversation",
+                settings.ASSISTANT_API_ORIGIN,
+                settings.ASSISTANT_API_ORIGIN,
+                account["expires_at"],
+            ),
+        )
+    return {
+        "access_token": token,
+        "device_id": session.device_id,
+        "expires_at": account["expires_at"],
+        "scope": "conversation:live",
+    }
+
+
+def revoke_background_access(request: Request) -> None:
+    session = require_conversation_session(request)
+    with get_db_connection(write=True) as conn:
+        conn.execute(
+            "DELETE FROM assistant_security_sessions WHERE token_hash=? AND kind='conversation'",
+            (session.token_hash,),
+        )
 
 
 def require_configured() -> None:
@@ -52,7 +130,7 @@ def create_ticket(
     request: Request, chat_session_id: str | None = None
 ) -> ConversationTicket:
     require_configured()
-    session = security.require_security_session(request)
+    session = require_conversation_session(request)
     consume_budgets(
         [
             Budget("assistant-conversation-start-user", session.user_id, 6, 60),
@@ -60,7 +138,7 @@ def create_ticket(
         ]
     )
     with get_db_connection(write=True) as conn:
-        parent = _parent(conn, session)
+        parent = _conversation_parent(conn, session)
         now = time.time()
         history_version = None
         if chat_session_id:
@@ -155,7 +233,7 @@ def claim_ticket(ticket: str, origin: str) -> ConversationAuthority:
 
 
 def _validate(conn, authority: ConversationAuthority) -> None:
-    parent = _parent(conn, authority.session)
+    parent = _conversation_parent(conn, authority.session)
     row = conn.execute(
         "SELECT * FROM assistant_conversation_sessions WHERE id=?", (authority.id,)
     ).fetchone()

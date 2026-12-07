@@ -26,6 +26,7 @@ from app.core.concurrency import run_blocking
 from app.core.config import settings
 from app.core.rate_limits import Budget, client_address, consume_budgets
 from app.schemas.assistant_conversation import (
+    BackgroundConversationAccess,
     ConversationConsent,
     ConversationTicket,
 )
@@ -46,6 +47,16 @@ def create_session(payload: ConversationConsent, request: Request):
     return conversation.create_ticket(request, payload.chat_session_id)
 
 
+@router.post("/background-access", response_model=BackgroundConversationAccess)
+def background_access(payload: ConversationConsent, request: Request):
+    return conversation.create_background_access(request, payload.chat_session_id)
+
+
+@router.post("/background-access/revoke", status_code=204)
+def revoke_background_access(request: Request):
+    conversation.revoke_background_access(request)
+
+
 class InvalidStream(ValueError):
     pass
 
@@ -56,6 +67,7 @@ async def relay(
     authority: conversation.ConversationAuthority,
     *,
     web_search: bool = False,
+    voice_end: bool = False,
 ) -> None:
     pending: dict[str, tuple[str, str]] = {}
     seen: set[str] = set()
@@ -314,6 +326,17 @@ async def relay(
                             raise InvalidStream()
                         provider_calls.add(call.id)
                         await run_in_threadpool(conversation.authorize, authority)
+                        if call.name == "end_conversation" and voice_end:
+                            if call.args not in ({}, None):
+                                raise InvalidStream()
+                            await cancel_search()
+                            ids = list(pending)
+                            pending.clear()
+                            if ids:
+                                await send({"type": "cancel_action", "ids": ids})
+                            await respond(call.id, call.name, {"status": "ending"})
+                            await send({"type": "end_conversation"})
+                            continue
                         if call.name == SEARCH_TOOL and web_search:
                             try:
                                 query = search_query(call.args)
@@ -487,13 +510,18 @@ async def stream(socket: WebSocket):
         if not isinstance(raw, str) or len(raw) > 256:
             raise InvalidStream()
         value = json.loads(raw)
-        if not isinstance(value, dict) or set(value) not in (
-            {"ticket"},
-            {"ticket", "web_search"},
+        if (
+            not isinstance(value, dict)
+            or "ticket" not in value
+            or set(value) - {"ticket", "web_search", "voice_end"}
         ):
             raise InvalidStream()
         web_search = value.get("web_search", False)
-        if "web_search" in value and web_search is not True:
+        voice_end = value.get("voice_end", False)
+        if any(
+            key in value and value[key] is not True
+            for key in ("web_search", "voice_end")
+        ):
             raise InvalidStream()
         authority = await run_in_threadpool(
             conversation.claim_ticket, value["ticket"], origin
@@ -506,11 +534,12 @@ async def stream(socket: WebSocket):
             await run_in_threadpool(conversation.authorize, authority)
         stage = "provider_setup"
         async with asyncio.timeout(15):
-            context = (
-                connect_live(authority.platform, web_search=True)
-                if web_search
-                else connect_live(authority.platform)
-            )
+            capabilities = {}
+            if web_search:
+                capabilities["web_search"] = True
+            if voice_end:
+                capabilities["voice_end"] = True
+            context = connect_live(authority.platform, **capabilities)
             provider = await context.__aenter__()
         try:
             if authority.chat_session_id:
@@ -531,7 +560,9 @@ async def stream(socket: WebSocket):
             if authority.chat_session_id:
                 await run_in_threadpool(conversation.authorize, authority)
             stage = "streaming"
-            await relay(socket, provider, authority, web_search=web_search)
+            await relay(
+                socket, provider, authority, web_search=web_search, voice_end=voice_end
+            )
         finally:
             # A browser disconnect/server cancellation must not interrupt
             # provider shutdown or keep its generation slot reserved.

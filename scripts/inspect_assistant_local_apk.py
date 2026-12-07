@@ -247,6 +247,16 @@ def inspect(
             b"Voice transcript",
             b"Assistant activity",
             b"confirmation required",
+            b"armLiveWake",
+            b"claimLiveWake",
+            b"liveWakeCaptureAllowed",
+            b"completeLiveWake",
+            b"onLiveWake",
+            b"voice_end",
+            b"Enable automatic voice",
+            b"automaticWakeStopped",
+            b"setAutomaticWakeStopped",
+            b"background-access",
         ):
             assert marker in bundle, "Missing shared text/voice chat integration."
         assert b"Hello world" in bundle and b"HELLO_WORLD" in bundle, (

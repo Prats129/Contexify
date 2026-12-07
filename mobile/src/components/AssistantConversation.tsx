@@ -18,6 +18,7 @@ import {
   createMobileConversationAudio,
   requestConversationMicrophone,
 } from "../services/assistant_conversation_audio";
+import type { WakeLiveActivation } from "../services/assistant_hands_free_live";
 import type { DeviceControls } from "../services/assistant_device_controls";
 import type { AppTheme } from "../theme/colors";
 
@@ -33,7 +34,9 @@ export function AssistantConversation({
   onRemember,
   onForget,
   onReturnToChat,
+  wakeActivation,
 }: {
+  wakeActivation?: WakeLiveActivation | null;
   userId: string;
   controls: DeviceControls;
   theme: AppTheme;
@@ -68,10 +71,10 @@ export function AssistantConversation({
   const starting = useRef<ReturnType<typeof createConversationSession> | null>(
     null,
   );
+  const finishingWake = useRef(false);
   const backgroundRef = useRef(initialConsent?.background ?? false);
   const [background, setBackground] = useState(backgroundRef.current);
   const [consent, setConsent] = useState(Boolean(initialConsent));
-  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [minimized, setMinimized] = useState(false);
   const [details, setDetails] = useState(false);
@@ -83,8 +86,10 @@ export function AssistantConversation({
     turns: [],
   });
   const active = !["idle", "error"].includes(state.phase);
-  async function start(session = ref.current) {
-    if (!session || !consent || starting.current === session) return;
+  async function start(session = ref.current, confirmed = false) {
+    if (!session || (!consent && !confirmed) || starting.current === session)
+      return;
+    if (confirmed) setConsent(true);
     starting.current = session;
     const version = ++epoch.current;
     setBusy(true);
@@ -92,10 +97,9 @@ export function AssistantConversation({
     const permission = new AbortController();
     permissionRequest.current = permission;
     try {
-      const allowed = await requestConversationMicrophone(
-        background,
-        permission.signal,
-      );
+      const allowed = wakeActivation
+        ? !wakeActivation.signal.aborted
+        : await requestConversationMicrophone(background, permission.signal);
       if (version !== epoch.current) return;
       if (!allowed) {
         setState((current) => ({
@@ -105,7 +109,7 @@ export function AssistantConversation({
         }));
         return;
       }
-      if (remember) {
+      if (!wakeActivation) {
         try {
           await callbacks.current.onRemember?.(background);
         } catch {
@@ -123,6 +127,9 @@ export function AssistantConversation({
   useEffect(() => {
     const session = createConversationSession({
       audio: createMobileConversationAudio({
+        wake: wakeActivation
+          ? { owner: userId, id: wakeActivation.id }
+          : undefined,
         background: () => backgroundRef.current,
         onMute: (muted) => {
           void session.setMuted(muted);
@@ -136,8 +143,18 @@ export function AssistantConversation({
           });
         },
       }),
-      connect: (signal) => controls.conversationContext!(userId, signal),
+      connect: (signal) =>
+        wakeActivation
+          ? wakeActivation.context
+              .check(signal)
+              .then(() => wakeActivation.context)
+          : controls.conversationContext!(userId, signal),
       webSearch: true,
+      onEndRequested: wakeActivation
+        ? () => {
+            void finish();
+          }
+        : undefined,
       chatSessionId,
       onHistoryChanged: () => callbacks.current.onHistoryChanged?.(),
       async action(action, id, expiry, signal) {
@@ -179,10 +196,30 @@ export function AssistantConversation({
       },
     });
     ref.current = session;
+    let hadActive = false;
+    let completed = false;
     const publish = () => {
       const next = session.getSnapshot();
       setState(next);
       callbacks.current.onStateChange?.(next);
+      if (wakeActivation) {
+        if (!["idle", "error"].includes(next.phase)) hadActive = true;
+        if (next.phase === "listening") wakeActivation.controls.ready();
+        wakeActivation.controls.update(next);
+        if (
+          hadActive &&
+          ["idle", "error"].includes(next.phase) &&
+          !completed &&
+          !finishingWake.current
+        ) {
+          completed = true;
+          void session
+            .whenClosed()
+            .then(() =>
+              wakeActivation.controls.complete(next.phase !== "error"),
+            );
+        }
+      }
     };
     publish();
     const unsubscribe = session.subscribe(publish);
@@ -190,7 +227,8 @@ export function AssistantConversation({
       if (
         next !== "active" &&
         !["idle", "error"].includes(session.getSnapshot().phase) &&
-        (!backgroundRef.current || session.getSnapshot().phase === "connecting")
+        (!backgroundRef.current ||
+          (!wakeActivation && session.getSnapshot().phase === "connecting"))
       ) {
         epoch.current++;
         session.stop();
@@ -198,17 +236,35 @@ export function AssistantConversation({
         callbacks.current.onHistoryChanged?.();
       } else if (next === "active") callbacks.current.onHistoryChanged?.();
     });
+    const wakeControl = wakeActivation?.controls.subscribe((control) => {
+      if (control.phase === "ending") void finish();
+      else if (
+        control.phase === "live" &&
+        typeof control.muted === "boolean" &&
+        control.muted !== Boolean(session.getSnapshot().muted)
+      )
+        void session.setMuted(control.muted);
+    });
+    const stopWake = () => {
+      epoch.current++;
+      session.stop();
+    };
+    wakeActivation?.signal.addEventListener("abort", stopWake, { once: true });
     if (initialConsent) void start(session);
     return () => {
       epoch.current++;
       permissionRequest.current?.abort();
+      wakeControl?.();
+      wakeActivation?.signal.removeEventListener("abort", stopWake);
       unsubscribe();
       lifecycle.remove();
       session.dispose();
       ref.current = null;
     };
-  }, [userId, controls, chatSessionId]);
+  }, [userId, controls, chatSessionId, wakeActivation?.id]);
   async function finish(reset = false) {
+    if (finishingWake.current) return;
+    finishingWake.current = true;
     const version = ++epoch.current;
     permissionRequest.current?.abort();
     setBusy(true);
@@ -219,6 +275,8 @@ export function AssistantConversation({
       const saved = await ref.current?.finish();
       if (version !== epoch.current) return;
       callbacks.current.onHistoryChanged?.();
+      if (wakeActivation)
+        await wakeActivation.controls.complete(!reset && saved !== false);
       if (reset) {
         await callbacks.current.onForget?.();
         if (version !== epoch.current) return;
@@ -233,6 +291,7 @@ export function AssistantConversation({
           "Could not update saved voice choices. Try Reset consent again.",
       }));
     } finally {
+      finishingWake.current = false;
       setBusy(false);
     }
   }
@@ -270,7 +329,7 @@ export function AssistantConversation({
         floating &&
           backgroundRef.current &&
           active &&
-          state.phase !== "connecting",
+          (Boolean(wakeActivation) || state.phase !== "connecting"),
         Boolean(state.muted) || state.phase === "approval",
         state.phase === "approval",
       )
@@ -371,30 +430,6 @@ export function AssistantConversation({
       )}
     </TouchableOpacity>
   );
-  const check = (label: string, value: boolean, change: () => void) => (
-    <TouchableOpacity
-      accessibilityRole="checkbox"
-      accessibilityLabel={label}
-      accessibilityState={{ checked: value, disabled: busy || active }}
-      disabled={busy || active}
-      onPress={change}
-      style={{
-        minHeight: 44,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 10,
-      }}
-    >
-      <Feather
-        name={value ? "check-square" : "square"}
-        size={20}
-        color={theme.textMain}
-      />
-      <Text style={{ color: theme.textMain, fontSize: 14, flex: 1 }}>
-        {label}
-      </Text>
-    </TouchableOpacity>
-  );
   const status = state.muted
     ? "Microphone muted"
     : state.phase === "approval"
@@ -441,13 +476,18 @@ export function AssistantConversation({
                 data may improve its products. Text is saved, recordings are
                 not. Includes public web search. Non-sensitive use only.
               </Text>
-              {check("Allow voice, saved chat and public search", consent, () =>
-                setConsent(!consent),
-              )}
+              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                Start conversation accepts this choice for your voice chats on
+                this phone. You can reset it in Voice options.
+              </Text>
             </>
           )}
-          {check("Continue outside the app and while locked", background, () =>
-            setBackground(!background),
+          {button(
+            `Background voice: ${background ? "On" : "Off"}`,
+            () => setBackground(!background),
+            busy,
+            undefined,
+            { label: true },
           )}
           {background && (
             <Text style={{ color: theme.textMuted, fontSize: 12 }}>
@@ -468,9 +508,6 @@ export function AssistantConversation({
                   : "Show a floating button - Set up"}
               </Text>
             </TouchableOpacity>
-          )}
-          {check("Remember for this chat", remember, () =>
-            setRemember(!remember),
           )}
           <TouchableOpacity
             accessibilityRole="button"
@@ -616,9 +653,9 @@ export function AssistantConversation({
             {button(
               "Start conversation",
               () => {
-                void start();
+                void start(ref.current, true);
               },
-              !consent || busy,
+              busy,
             )}
             {button(
               "Keyboard / End voice",

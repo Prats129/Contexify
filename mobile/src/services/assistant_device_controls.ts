@@ -56,6 +56,9 @@ export interface DeviceControls {
   ): Promise<PercentExecutionResult>;
   planningContext?: PlanningAccess["planningContext"];
   conversationContext?: ConversationAccess["conversationContext"];
+  prepareBackgroundConversation?: ConversationAccess["prepareBackgroundConversation"];
+  backgroundConversationContext?: ConversationAccess["backgroundConversationContext"];
+  disableBackgroundConversation?: ConversationAccess["disableBackgroundConversation"];
   enableVolume(userId: string): Promise<void>;
   changeVolume(
     userId: string,

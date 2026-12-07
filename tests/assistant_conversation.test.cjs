@@ -98,6 +98,7 @@ function fixture(overrides = {}) {
     assert.deepEqual(JSON.parse(ws.sent[0]), {
       ticket: "a".repeat(43),
       ...(overrides.webSearch ? { web_search: true } : {}),
+      ...(overrides.onEndRequested ? { voice_end: true } : {}),
     });
     ws.emit({
       type: "ready",
@@ -1003,4 +1004,27 @@ test("End still releases capture when Android has already removed its playback q
   } finally {
     f.session.dispose();
   }
+});
+
+test("voice termination is capability-negotiated and never treated as a device action", async () => {
+  let ends = 0;
+  const f = fixture({
+    onEndRequested() {
+      ends++;
+    },
+  });
+  const ws = await f.ready();
+  ws.emit({ type: "end_conversation" });
+  ws.emit({ type: "end_conversation" });
+  assert.equal(ends, 1);
+  assert.equal(f.session.getSnapshot().phase, "listening");
+  f.session.dispose();
+  await f.session.whenClosed();
+});
+test("an unnegotiated voice-termination event fails closed", async () => {
+  const f = fixture();
+  const ws = await f.ready();
+  ws.emit({ type: "end_conversation" });
+  assert.equal(f.session.getSnapshot().phase, "error");
+  f.session.dispose();
 });

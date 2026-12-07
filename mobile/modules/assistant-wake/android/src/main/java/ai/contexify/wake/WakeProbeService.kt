@@ -34,6 +34,7 @@ import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import com.swmansion.audioapi.system.NativeRecorderControl
 import ai.contexify.voice.EnglishSpeechLanguage
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -52,12 +53,107 @@ class WakeProbeService : Service() {
     const val START = "ai.contexify.wake.PROBE_START"
     const val STOP = "ai.contexify.wake.PROBE_STOP"
     const val HANDS_FREE = "ai.contexify.wake.HANDS_FREE_START"
+    const val LIVE = "ai.contexify.wake.LIVE_START"
+    private const val END_LIVE = "ai.contexify.wake.LIVE_END"
+    private const val MUTE_LIVE = "ai.contexify.wake.LIVE_MUTE"
+    const val CHAT = "chat_session_id"
+    const val EXPIRES = "expires_at"
+    const val LIVE_SESSION = "live_session_id"
+    fun automaticStopped(context: Context, owner: String) = context.getSharedPreferences("automatic-voice", Context.MODE_PRIVATE).getBoolean("stopped:$owner", false)
+    fun setAutomaticStopped(context: Context, owner: String, stopped: Boolean) {
+      check(context.getSharedPreferences("automatic-voice", Context.MODE_PRIVATE).edit().putBoolean("stopped:$owner", stopped).commit())
+    }
+    var liveListener: ((Map<String, Any>) -> Unit)? = null
+    @Volatile private var pendingLive: Pair<String, String>? = null
+    fun cancelPendingLive() { pendingLive = null; if (instance?.run == null) running = false }
+    fun reserveLive(owner: String, sessionId: String) {
+      check(!running && pendingLive == null)
+      pendingLive = owner to sessionId
+      status = "Preparing hands-free Live"
+      running = true
+    }
+    fun stopLive(owner: String, sessionId: String) {
+      if (pendingLive == (owner to sessionId)) { pendingLive = null; running = false }
+      val service = instance ?: return
+      if (service.run?.live?.owner == owner && service.run?.live?.sessionId == sessionId)
+        service.stopCheck("Hands-free Live stopped")
+    }
+    fun liveState(owner: String): Map<String, Any> {
+      val live = instance?.run?.live
+      return if (live == null || live.owner != owner) mapOf("running" to false, "phase" to "stopped", "message" to status)
+      else mapOf("running" to live.valid(SystemClock.elapsedRealtime()), "phase" to live.phase.name.lowercase(),
+        "ownerUserId" to live.owner, "chatSessionId" to live.chat, "sessionId" to live.sessionId, "id" to (live.activation ?: ""),
+        "muted" to (instance?.liveMuted == true), "message" to status)
+    }
+    fun claimLive(owner: String, id: String): Boolean {
+      val service = instance ?: return false
+      val live = service.run?.live ?: return false
+      if (!live.claim(owner, id, SystemClock.elapsedRealtime())) return false
+      if (!WakeCaptureLease.acquire("live:$id")) { service.stopCheck("Microphone busy; hands-free stopped"); return false }
+      return true
+    }
+    fun allowsLive(owner: String, id: String): Boolean = instance?.let { service ->
+      service.run?.live?.allowsCapture(owner, id, SystemClock.elapsedRealtime()) == true &&
+        service.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    } == true
+    fun requestLive(owner: String) {
+      val service = instance ?: return
+      val current = service.run ?: return
+      val live = current.live ?: return
+      if (live.owner != owner || live.phase != LiveWakeSession.Phase.WAITING) return
+      current.manualActivation = true
+      if (service.worker == null) {
+        service.restartTask?.let { main.removeCallbacks(it) }; service.restartTask = null
+        current.manualActivation = false
+        service.beginLive(current)
+      }
+    }
+    fun updateLive(owner: String, id: String, phase: String, muted: Boolean) {
+      val service = instance ?: return
+      if (!allowsLive(owner, id) || service.run?.live?.phase != LiveWakeSession.Phase.LIVE) return
+      val message = when (phase) {
+        "listening" -> "Listening"
+        "processing" -> "Thinking"
+        "responding" -> "Speaking; you can interrupt"
+        "approval" -> "Confirmation required; open and unlock Contexify"
+        else -> return
+      }
+      service.liveApproval = phase == "approval"
+      service.liveMuted = muted
+      status = if (muted) "Live microphone muted" else message
+      service.liveNotice(status)
+    }
+    fun readyLive(owner: String, id: String) {
+      val service = instance ?: return
+      val live = service.run?.live ?: return
+      if (live.ready(owner, id, SystemClock.elapsedRealtime())) {
+        service.activationDeadline?.let { main.removeCallbacks(it) }; service.activationDeadline = null
+        status = "Live conversation listening"
+        if (!service.liveNotice("Listening. You can interrupt; actions still need approval.")) return
+        service.playReadyCue()
+        service.publishLive()
+        service.liveDeadline = Runnable { service.endLive() }.also { main.postDelayed(it, 600000) }
+      }
+    }
+    fun completeLive(owner: String, id: String, successful: Boolean) {
+      val service = instance ?: return
+      val current = service.run ?: return
+      val live = current.live ?: return
+      if (owner != live.owner || id != live.activation) return
+      service.stopLiveRecorder()
+      WakeCaptureLease.release("live:$id")
+      service.clearLiveTimers()
+      if (live.complete(owner, id, SystemClock.elapsedRealtime(), successful)) {
+        service.restart(current, 2000)
+        service.publishLive()
+      } else service.stopCheck("Live ended or authorization expired; enable hands-free again when ready")
+    }
     const val USER = "owner_user_id"
     const val OWNER = "background-wake"
     private const val CHANNEL = "wake-probe"
     private const val NOTICE = 4201
     private val main = Handler(Looper.getMainLooper())
-    private var instance: WakeProbeService? = null
+    @Volatile private var instance: WakeProbeService? = null
     @Volatile var status = "Not started"
       private set
     @Volatile var summary = ""
@@ -71,7 +167,8 @@ class WakeProbeService : Service() {
       context.packageName == "ai.contexify.app.assistantvolumetest" &&
       context.resources.getBoolean(R.bool.assistant_background_wake_enabled)
     fun clearResult() { transcript = ""; main.removeCallbacks(expireResult) }
-    fun handsFreeRunning(owner: String) = running && instance?.run?.mailbox?.owner == owner
+    fun handsFreeRunning(owner: String) = pendingLive?.first == owner ||
+      (running && (instance?.run?.mailbox?.owner == owner || instance?.run?.live?.owner == owner))
     fun takeCommand(owner: String): Map<String, String>? {
       val service = instance ?: return null
       if (service.locked()) return null
@@ -86,12 +183,75 @@ class WakeProbeService : Service() {
     }
   }
 
-  private class Run(val mailbox: HandsFreeMailbox? = null) {
+  private class Run(val mailbox: HandsFreeMailbox? = null, val live: LiveWakeSession? = null) {
+    val continuous get() = mailbox != null || live != null
     val cancelled = AtomicBoolean(false)
+    @Volatile var manualActivation = false
     var deadline = 0L
   }
-  private var run: Run? = null // Main-thread ownership; worker only observes its cancellation.
+  @Volatile private var run: Run? = null // Main-thread ownership; worker only observes its cancellation.
   private var worker: Thread? = null
+  private var attemptedLive: Pair<String, String>? = null
+  private var activationDeadline: Runnable? = null
+  private var liveDeadline: Runnable? = null
+  private var authorityDeadline: Runnable? = null
+  @Volatile private var liveMuted = false
+  private var liveApproval = false
+  private var permissionWatch: Runnable? = null
+  private val callMode = AudioManager.OnModeChangedListener { mode ->
+    if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE)
+      stopCheck("Call interrupted hands-free; enable again when ready")
+  }
+  private fun liveNotice(message: String): Boolean = try {
+    updateNotice(message)
+    true
+  } catch (_: RuntimeException) {
+    stopCheck("Notifications unavailable; hands-free stopped")
+    false
+  }
+  private fun publishLive() { run?.live?.let { liveListener?.invoke(liveState(it.owner)) } }
+  private fun clearLiveTimers() {
+    activationDeadline?.let { main.removeCallbacks(it) }; activationDeadline = null
+    liveDeadline?.let { main.removeCallbacks(it) }; liveDeadline = null
+  }
+  private fun stopLiveRecorder() {
+    if (run?.live?.activation != null) {
+      try { NativeRecorderControl.stop() } catch (_: RuntimeException) { } catch (_: LinkageError) { }
+    }
+  }
+  private fun endLive() {
+    val current = run ?: return
+    val live = current.live ?: return
+    val id = live.activation ?: return
+    if (!live.ending(live.owner, id)) return
+    stopLiveRecorder()
+    clearLiveTimers()
+    status = "Ending Live and saving this chat"
+    if (!liveNotice(status)) return
+    publishLive()
+    activationDeadline = Runnable { stopCheck("Live cleanup timed out; hands-free stopped") }.also { main.postDelayed(it, 7000) }
+  }
+  private fun beginLive(current: Run) {
+    val live = current.live ?: return
+    if (live.expiresAt - SystemClock.elapsedRealtime() <= 10000) {
+      stopCheck("Hands-free sign-in is expiring; open and unlock Contexify to enable again")
+      return
+    }
+    val id = live.detect(SystemClock.elapsedRealtime()) ?: kotlin.run { stopCheck("Live authorization expired"); return }
+    WakeCaptureLease.release(OWNER)
+    liveMuted = false
+    liveApproval = false
+    status = "Wake detected; connecting Live conversation"
+    if (!liveNotice(status)) return
+    try {
+      releaseReadyTone()
+      tone = ToneGenerator(AudioManager.STREAM_MUSIC, 65)
+      tone?.startTone(ToneGenerator.TONE_PROP_ACK, 90)
+      toneRelease = Runnable { releaseReadyTone() }.also { main.postDelayed(it, 150) }
+    } catch (_: RuntimeException) { releaseReadyTone() }
+    activationDeadline = Runnable { stopCheck("Live did not start; enable hands-free again when ready") }.also { main.postDelayed(it, 35000) }
+    publishLive()
+  }
   private var recognizer: SpeechRecognizer? = null
   private var tone: ToneGenerator? = null
   private var toneRelease: Runnable? = null
@@ -116,6 +276,7 @@ class WakeProbeService : Service() {
   override fun onCreate() {
     super.onCreate()
     instance = this
+    if (Build.VERSION.SDK_INT >= 31) getSystemService(AudioManager::class.java).addOnModeChangedListener(mainExecutor, callMode)
     if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF), RECEIVER_NOT_EXPORTED)
     else registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
   }
@@ -123,28 +284,59 @@ class WakeProbeService : Service() {
   override fun onBind(intent: Intent?): IBinder? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    if (intent?.action == END_LIVE) { endLive(); return START_NOT_STICKY }
+    if (intent?.action == MUTE_LIVE) {
+      if (run?.live?.phase == LiveWakeSession.Phase.LIVE && !liveApproval) {
+        liveMuted = !liveMuted
+        try { if (liveMuted) NativeRecorderControl.pause() else NativeRecorderControl.resume() }
+        catch (_: RuntimeException) { stopCheck("Audio unavailable; hands-free stopped") }
+        status = if (liveMuted) "Live microphone muted" else "Live conversation listening"
+        liveNotice(status); publishLive()
+      }
+      return START_NOT_STICKY
+    }
     if (intent?.action == STOP) {
+      run?.live?.let { try { setAutomaticStopped(this, it.owner, true) } catch (_: RuntimeException) { } }
+      pendingLive = null
       clearResult()
       stopCheck("Stopped; no automatic restart")
       return START_NOT_STICKY
     }
-    if (intent?.action !in listOf(START, HANDS_FREE) || !enabled(this) || run != null) {
+    if (intent?.action == LIVE) {
+      val requested = intent.getStringExtra(USER) to intent.getStringExtra(LIVE_SESSION)
+      if (pendingLive != requested) { if (run == null && pendingLive == null) stopSelf(); return START_NOT_STICKY }
+      attemptedLive = pendingLive
+    }
+    if (intent?.action !in listOf(START, HANDS_FREE, LIVE) || !enabled(this) || run != null) {
       if (run == null) stopSelf()
       return START_NOT_STICKY
     }
     if (!WakeCaptureLease.acquire(OWNER)) {
+      if (run == null) running = false
       status = "Another microphone operation is active"
       stopSelf()
       return START_NOT_STICKY
     }
     val owner = intent?.getStringExtra(USER)
-    if (intent?.action == HANDS_FREE && (owner.isNullOrBlank() || owner.length > 128)) {
+    if (intent?.action in listOf(HANDS_FREE, LIVE) && (owner.isNullOrBlank() || owner.length > 128)) {
+      running = false
       WakeCaptureLease.release(OWNER)
       stopSelf()
       return START_NOT_STICKY
     }
-    val current = Run(if (intent?.action == HANDS_FREE) HandsFreeMailbox(requireNotNull(owner)) else null)
+    val live = if (intent?.action == LIVE) {
+      val remaining = intent.getLongExtra(EXPIRES, 0) - System.currentTimeMillis()
+      val chat = intent.getStringExtra(CHAT)
+      if (remaining <= 0 || remaining > 9007199254740991L || chat.isNullOrBlank() || chat.length > 128) {
+        running = false
+        WakeCaptureLease.release(OWNER); stopSelf(); return START_NOT_STICKY
+      }
+      val sessionId = intent.getStringExtra(LIVE_SESSION) ?: kotlin.run { WakeCaptureLease.release(OWNER); stopSelf(); return START_NOT_STICKY }
+      LiveWakeSession(requireNotNull(owner), chat, SystemClock.elapsedRealtime() + remaining, sessionId)
+    } else null
+    val current = Run(if (intent?.action == HANDS_FREE) HandsFreeMailbox(requireNotNull(owner)) else null, live)
     run = current
+    if (live != null) pendingLive = null
     running = true
     clearResult()
     summary = ""
@@ -159,21 +351,46 @@ class WakeProbeService : Service() {
       wakeLock = getSystemService(PowerManager::class.java)
         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Contexify:WakeProbe").also {
           it.setReferenceCounted(false)
-          it.acquire(if (current.mailbox == null) 85000 else 600000)
+          it.acquire(if (!current.continuous) 85000 else 600000)
         }
-      if (current.mailbox == null) {
+      if (!current.continuous) {
         deadline = Runnable { stopCheck("Time limit reached; microphone stopping") }
           .also { main.postDelayed(it, 80000) }
       } else {
         renewLock = object : Runnable {
           override fun run() {
             if (run !== current || current.cancelled.get()) return
-            if (worker != null || recognizer != null) wakeLock?.acquire(600000)
+            if (worker != null || recognizer != null || current.live != null) wakeLock?.acquire(600000)
             main.postDelayed(this, 300000)
           }
         }.also { main.postDelayed(it, 300000) }
       }
+      if (live != null) authorityDeadline = Runnable { stopCheck("Hands-free sign-in expired; open and unlock Contexify to enable again") }
+        .also { main.postDelayed(it, (live.expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(1)) }
+      if (live != null) permissionWatch = object : Runnable {
+        override fun run() {
+          if (run !== current || current.cancelled.get()) return
+          try {
+            val notifications = getSystemService(NotificationManager::class.java)
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ||
+              !notifications.areNotificationsEnabled() || (notifications.getNotificationChannel(CHANNEL)?.importance ?: NotificationManager.IMPORTANCE_NONE) == NotificationManager.IMPORTANCE_NONE) {
+              stopCheck("Microphone or notifications disabled; hands-free stopped")
+              return
+            }
+            if (current.live?.phase == LiveWakeSession.Phase.LIVE &&
+              getSystemService(AudioManager::class.java).activeRecordingConfigurations.any { it.isClientSilenced }) {
+              stopCheck("Android silenced the microphone; hands-free stopped")
+              return
+            }
+          } catch (_: RuntimeException) {
+            stopCheck("Microphone permission unavailable; hands-free stopped")
+            return
+          }
+          main.postDelayed(this, 5000)
+        }
+      }.also { main.postDelayed(it, 5000) }
       worker = Thread({ listen(current) }, "contexify-wake-probe").also { it.start() }
+      publishLive()
     } catch (_: RuntimeException) {
       stopCheck("Android refused microphone startup; check microphone and notification permissions")
     }
@@ -185,9 +402,16 @@ class WakeProbeService : Service() {
       Intent(this, WakeProbeService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
     val builder = Notification.Builder(this, CHANNEL)
       .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-      .setContentTitle(if (run?.mailbox != null) "Contexify hands-free mode" else "Contexify local wake check")
+      .setContentTitle(if (run?.live != null) "Contexify hands-free Live" else if (run?.mailbox != null) "Contexify hands-free mode" else "Contexify local wake check")
       .setContentText(message).setOngoing(true).setVisibility(Notification.VISIBILITY_PRIVATE)
       .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+    if (run?.live?.activation != null) {
+      fun action(name: String) = PendingIntent.getService(this, 0,
+        Intent(this, WakeProbeService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
+      builder.addAction(Notification.Action.Builder(null, "End conversation", action(END_LIVE)).build())
+      if (run?.live?.phase == LiveWakeSession.Phase.LIVE && !liveApproval)
+        builder.addAction(Notification.Action.Builder(null, if (liveMuted) "Unmute" else "Mute", action(MUTE_LIVE)).build())
+    }
     packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
       builder.setContentIntent(PendingIntent.getActivity(this, 0, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
     }
@@ -230,8 +454,8 @@ class WakeProbeService : Service() {
         audio.startRecording()
       }
       check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-      current.deadline = if (current.mailbox == null) SystemClock.elapsedRealtime() + 60000 else Long.MAX_VALUE
-      val active = { !current.cancelled.get() && SystemClock.elapsedRealtime() < current.deadline }
+      current.deadline = if (!current.continuous) SystemClock.elapsedRealtime() + 60000 else Long.MAX_VALUE
+      val active = { !current.cancelled.get() && !current.manualActivation && SystemClock.elapsedRealtime() < current.deadline }
       val pcm = ShortArray(1600)
       var nextSummary = 0L
       var nextPermissionCheck = 0L
@@ -253,7 +477,7 @@ class WakeProbeService : Service() {
           if (detected) { outcome = "Wake detected; releasing wake microphone"; break }
         }
         val now = SystemClock.elapsedRealtime()
-        if (current.mailbox != null && now >= nextPermissionCheck) {
+        if (current.continuous && now >= nextPermissionCheck) {
           check(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
           val notifications = getSystemService(NotificationManager::class.java)
           check(notifications.areNotificationsEnabled() && notifications.getNotificationChannel(CHANNEL).importance != NotificationManager.IMPORTANCE_NONE)
@@ -262,7 +486,7 @@ class WakeProbeService : Service() {
         if (now >= nextSummary) {
           // Query the OS at most once per second, not for every PCM buffer.
           silenced = silenced || audio.activeRecordingConfiguration?.isClientSilenced == true
-          if (current.mailbox != null) check(!silenced) { "Android silenced wake capture" }
+          if (current.continuous) check(!silenced) { "Android silenced wake capture" }
           if (samples >= 8000 && !announcedReady) {
             announcedReady = true
             main.post {
@@ -276,7 +500,7 @@ class WakeProbeService : Service() {
             if (!current.cancelled.get()) {
               val db = if (peak == 0) "silent" else "${(20 * log10(peak / 32768.0)).toInt()} dBFS"
               summary = "Audio ${samples / 16000}s; peak $db; decoded frames $decoded; Android silenced: $silenced"
-              status = if (samples < 8000) "Preparing microphone" else if (current.mailbox != null)
+              status = if (samples < 8000) "Preparing microphone" else if (current.continuous)
                 "Hands-free mode on; waiting for Hello world" else "Waiting for Hello world - ${((current.deadline - now) / 1000).coerceAtLeast(0)}s left"
             }
           }
@@ -304,7 +528,11 @@ class WakeProbeService : Service() {
         worker = null
         if (run === current && !current.cancelled.get()) {
           status = outcome
-          if (detected) beginCommand(current) else finish(current)
+          if ((detected || current.manualActivation) && current.live != null) {
+            current.manualActivation = false
+            beginLive(current)
+          }
+          else if (detected) beginCommand(current) else finish(current)
         } else finish(current)
       }
     }
@@ -497,7 +725,10 @@ class WakeProbeService : Service() {
   private fun stopCheck(message: String) {
     val current = run
     if (current != null) synchronized(current) { current.cancelled.set(true) }
+    stopLiveRecorder()
+    current?.live?.stop()
     status = message
+    publishLive()
     clearResult()
     if (worker == null && current != null) finish(current)
     if (current == null) stopSelf()
@@ -510,6 +741,13 @@ class WakeProbeService : Service() {
     pendingExpiry?.let { main.removeCallbacks(it) }; pendingExpiry = null
     restartTask?.let { main.removeCallbacks(it) }; restartTask = null
     renewLock?.let { main.removeCallbacks(it) }; renewLock = null
+    clearLiveTimers()
+    authorityDeadline?.let { main.removeCallbacks(it) }; authorityDeadline = null
+    permissionWatch?.let { main.removeCallbacks(it) }; permissionWatch = null
+    current.live?.activation?.let { WakeCaptureLease.release("live:$it") }
+    stopLiveRecorder()
+    current.live?.stop()
+    publishLive()
     current.mailbox?.clear()
     releaseCommand()
     if (wakeLock?.isHeld == true) wakeLock?.release()
@@ -523,8 +761,17 @@ class WakeProbeService : Service() {
 
   override fun onTaskRemoved(rootIntent: Intent?) { stopCheck("App dismissed; no automatic restart"); super.onTaskRemoved(rootIntent) }
   override fun onDestroy() {
+    if (Build.VERSION.SDK_INT >= 31) getSystemService(AudioManager::class.java).removeOnModeChangedListener(callMode)
     unregisterReceiver(screenOff)
     if (run != null) stopCheck("Service stopped; no automatic restart")
+    if (run == null) {
+      pendingLive?.takeIf { it == attemptedLive }?.let { pending ->
+        liveListener?.invoke(mapOf("running" to false, "phase" to "stopped", "ownerUserId" to pending.first,
+          "sessionId" to pending.second, "message" to "Hands-free Live could not start; check microphone availability"))
+        pendingLive = null
+      }
+      running = pendingLive != null
+    }
     if (instance === this) instance = null
     super.onDestroy()
   }

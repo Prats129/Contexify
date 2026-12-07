@@ -30,5 +30,6 @@ android {
 dependencies {
   implementation project(':siteed_sherpa-onnx.rn')
   implementation project(':assistant-voice')
+  implementation project(':react-native-audio-api')
   testImplementation 'junit:junit:4.13.2'
 }

@@ -40,5 +40,12 @@ class ConversationTicket(SecurityModel):
     protocol_version: VersionOne = 1
 
 
+class BackgroundConversationAccess(SecurityModel):
+    access_token: str
+    device_id: str
+    expires_at: float
+    scope: Literal["conversation:live"]
+
+
 class ConversationAction(SecurityModel):
     action: ActionInput

@@ -57,12 +57,18 @@ Do not replace those screens with model-generated private content.
   the connection. There is no automatic reconnect or microphone restart. Mobile
   browsers and OEM power managers can suspend capture despite application policy.
   Saved messages remain; an explicit later start loads bounded saved context.
-- Android stops local hands-free/wake capture before claiming duplex audio. Its
-  wake-test entry points are unavailable while Live owns the microphone. No local
-  wake restart is automatic. An action proposed in the background pauses capture
+- Ordinary Android Talk stops local hands-free/wake capture before claiming duplex
+  audio and does not automatically restart wake. The explicitly enabled Android
+  wake-to-Live mode instead uses the existing shared microphone service; see
+  [wake-live-integration.md](wake-live-integration.md). An action proposed in the background pauses capture
   and waits for foreground review within its original expiry; the native executor
   still requires an unlocked foreground activity. Notification Unmute cannot
   override approval's capture pause. End closes capture/playback and the service.
+- Android automatic voice uses one-time local consent and separate conversation-only
+  access, bounded by the account login rather than the old 15-minute management
+  session. Local wake restores on app opening and resumes the last voice chat.
+  Stop persists Off; End returns to wake. Device-action permissions are unchanged.
+  See [wake-live-integration.md](wake-live-integration.md) for APK 34 verification.
 - A session lasts at most 10 minutes or the remaining parent-session lifetime.
   A fresh connection restores only the selected chat's bounded saved context;
   unbound sessions remain ephemeral. This bounded connection is
@@ -180,7 +186,9 @@ and action recovery. **Local commands** retains the existing offline preview,
 optional public planning and foreground wake controls. Returning to Device tools
 clears local command text and session consent. Background hands-free command
 imports still open Local commands directly and use the existing executor and
-exact action approvals. Integrating wake with Live is future work.
+exact action approvals. The Android wake-to-Live integration now reuses the same
+saved-chat Live pipeline; see [wake-live-integration.md](wake-live-integration.md)
+for separate consent, bounded authorization and device acceptance status.
 
 Web retains **Command preview** as a local, read-only fallback; its duplicate
 conversation launcher and nested Live session were removed. The chat Talk flow,

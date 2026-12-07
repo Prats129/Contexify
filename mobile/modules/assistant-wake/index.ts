@@ -1,6 +1,48 @@
-import { requireOptionalNativeModule } from "expo";
+import { requireOptionalNativeModule, type EventSubscription } from "expo";
+
+export interface LiveWakeState {
+  running: boolean;
+  phase: "waiting" | "activating" | "live" | "ending" | "stopped";
+  ownerUserId?: string;
+  chatSessionId?: string;
+  sessionId?: string;
+  id?: string;
+  muted?: boolean;
+  message: string;
+}
 
 export interface AssistantWakeModule {
+  liveWakeState?(owner: string): LiveWakeState;
+  newLiveWakeId?(): string;
+  automaticWakeStopped?(owner: string): boolean;
+  setAutomaticWakeStopped?(owner: string, stopped: boolean): Promise<void>;
+  stopLiveWake?(owner: string, sessionId: string): Promise<void>;
+  armLiveWake?(
+    owner: string,
+    chat: string,
+    expiresAt: number,
+    consent: boolean,
+    sessionId: string,
+  ): Promise<void>;
+  claimLiveWake?(owner: string, id: string): Promise<boolean>;
+  liveWakeCaptureAllowed?(owner: string, id: string): boolean;
+  readyLiveWake?(owner: string, id: string): Promise<void>;
+  requestLiveWake?(owner: string): Promise<void>;
+  updateLiveWake?(
+    owner: string,
+    id: string,
+    phase: string,
+    muted: boolean,
+  ): Promise<void>;
+  completeLiveWake?(
+    owner: string,
+    id: string,
+    successful: boolean,
+  ): Promise<void>;
+  addListener?(
+    name: "onLiveWake",
+    callback: (state: LiveWakeState) => void,
+  ): EventSubscription;
   handsFreeStatus?(ownerUserId: string): {
     available: boolean;
     running: boolean;

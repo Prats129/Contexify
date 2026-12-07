@@ -11,6 +11,8 @@ function mobileFixture({
   deferPlaybackStart = false,
   failPlaybackStart = false,
   pendingRoute = false,
+  wakeAllowed = false,
+  selectedCategory = "Built-in Speaker",
 } = {}) {
   const events = new Map(),
     notices = [],
@@ -22,7 +24,7 @@ function mobileFixture({
   let releaseNotice,
     releasePlayback,
     queueStarts = 0,
-    route = pendingRoute ? null : { category: "Built-in Speaker" },
+    route = pendingRoute ? null : { category: selectedCategory },
     active = 0;
   const appState = {
     currentState: "active",
@@ -144,6 +146,7 @@ function mobileFixture({
       assistantWake: () => ({
         stopHandsFree: async () => {},
         stopBackgroundProbe: async () => {},
+        liveWakeCaptureAllowed: () => wakeAllowed,
       }),
     },
     "react-native-audio-api": {
@@ -553,4 +556,58 @@ test("End during cold output resume cannot start playback or transmit a late fra
   assert.equal(sent.length, 0);
   assert.equal(f.active(), 0);
   assert.equal(f.contexts[0].state, "closed");
+});
+
+test("claimed wake activation can hand off in background without starting another notification service", async () => {
+  const f = mobileFixture({ wakeAllowed: true });
+  f.appState.currentState = "background";
+  const audio = f.createMobileConversationAudio({
+    background: () => true,
+    onMute() {},
+    onStop() {},
+    wake: { owner: "alice", id: "activation" },
+  });
+  await audio.start(
+    () => {},
+    () => {},
+    () => {},
+  );
+  assert.equal(f.active(), 1);
+  assert.deepEqual(f.notices, []);
+  assert.deepEqual(f.requests, []);
+  await audio.close();
+  assert.equal(f.active(), 0);
+});
+test("background audio cannot start without a current native wake claim", async () => {
+  const f = mobileFixture();
+  f.appState.currentState = "background";
+  const audio = f.createMobileConversationAudio({
+    background: () => true,
+    onMute() {},
+    onStop() {},
+    wake: { owner: "alice", id: "stale" },
+  });
+  await assert.rejects(
+    audio.start(
+      () => {},
+      () => {},
+      () => {},
+    ),
+  );
+  assert.equal(f.active(), 0);
+  assert.deepEqual(f.notices, []);
+  await audio.close();
+});
+
+test("an existing headset communication route is retained instead of forcing speaker output", async () => {
+  const f = mobileFixture({ selectedCategory: "Bluetooth SCO" });
+  const audio = f.createMobileConversationAudio();
+  await audio.start(
+    () => {},
+    () => {},
+    () => {},
+  );
+  assert.deepEqual(f.routeRequests, []);
+  assert.equal(f.active(), 1);
+  await audio.close();
 });

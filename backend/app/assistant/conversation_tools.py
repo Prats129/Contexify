@@ -43,6 +43,17 @@ def _specs() -> dict[str, tuple[str, dict[str, Any]]]:
 
 
 DEVICE_TOOLS = _specs()
+END_CONVERSATION_FUNCTION = {
+    "name": "end_conversation",
+    "description": "End this voice conversation only when the user clearly asks to stop or end it. "
+    "Do not call for quotes, examples, hypothetical questions or requests to stop a device action. "
+    "This closes voice, saves the chat and returns to wake listening when enabled.",
+    "parameters_json_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": False,
+    },
+}
 
 
 def live_functions() -> list[dict]:

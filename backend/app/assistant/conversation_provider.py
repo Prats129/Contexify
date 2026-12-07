@@ -9,16 +9,20 @@ from google.genai import live, types
 
 from app.assistant.conversation import MODEL, require_configured
 from app.assistant.conversation_search import SEARCH_FUNCTION
-from app.assistant.conversation_tools import live_functions
+from app.assistant.conversation_tools import END_CONVERSATION_FUNCTION, live_functions
 from app.core.config import settings
 
 
-def live_config(platform: str, *, web_search: bool = False) -> types.LiveConnectConfig:
+def live_config(
+    platform: str, *, web_search: bool = False, voice_end: bool = False
+) -> types.LiveConnectConfig:
     functions = []
     if platform == "android":
         functions.extend(live_functions())
     if web_search:
         functions.append(SEARCH_FUNCTION)
+    if voice_end:
+        functions.append(END_CONVERSATION_FUNCTION)
     tools = (
         [
             types.Tool(
@@ -83,7 +87,7 @@ def live_config(platform: str, *, web_search: bool = False) -> types.LiveConnect
 
 @asynccontextmanager
 async def connect_live(
-    platform: str, *, web_search: bool = False
+    platform: str, *, web_search: bool = False, voice_end: bool = False
 ) -> AsyncGenerator[live.AsyncSession]:
     require_configured()
     client = genai.Client(
@@ -101,7 +105,8 @@ async def connect_live(
         # Happy Eyeballs tries IPv4 promptly when an IPv6 route silently stalls.
         client._api_client._websocket_ssl_ctx["happy_eyeballs_delay"] = 0.25
         async with client.aio.live.connect(
-            model=MODEL, config=live_config(platform, web_search=web_search)
+            model=MODEL,
+            config=live_config(platform, web_search=web_search, voice_end=voice_end),
         ) as session:
             yield session
     finally:

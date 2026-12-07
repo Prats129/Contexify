@@ -966,7 +966,7 @@ class PlanningMigrationTests(unittest.TestCase):
                 conn.execute(
                     "SELECT MAX(version) FROM assistant_schema_versions"
                 ).fetchone()[0],
-                8,
+                9,
             )
             self.assertEqual(
                 tuple(

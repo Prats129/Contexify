@@ -3,10 +3,22 @@ import { PlanningError, type PlanningContext } from "./planning";
 import type { ConversationConsent } from "./contracts";
 
 export interface ConversationContext extends PlanningContext {
+  /** Existing authenticated authority ceiling; never a refresh token. */
+  expiresAt?: number;
   socketUrl: string;
   check(signal: AbortSignal): Promise<void>;
 }
 export interface ConversationAccess {
+  prepareBackgroundConversation?(
+    userId: string,
+    chat: string,
+    signal: AbortSignal,
+  ): Promise<ConversationContext>;
+  backgroundConversationContext?(
+    userId: string,
+    signal: AbortSignal,
+  ): Promise<ConversationContext>;
+  disableBackgroundConversation?(): Promise<void>;
   conversationContext(
     userId: string,
     signal: AbortSignal,
@@ -126,7 +138,12 @@ function searchEvent(value: unknown): ConversationSearch {
 }
 
 export function conversationPath(path: string): string {
-  if (path !== "/sessions") throw Error("Invalid conversation path.");
+  if (
+    !["/sessions", "/background-access", "/background-access/revoke"].includes(
+      path,
+    )
+  )
+    throw Error("Invalid conversation path.");
   return "/api/v1/assistant/conversation" + path;
 }
 
@@ -161,6 +178,7 @@ export function createConversationSession(options: {
   webSearch?: boolean;
   chatSessionId?: string;
   onHistoryChanged?: () => void;
+  onEndRequested?: () => void;
   socket?: (url: string) => WebSocket;
   action?: (
     action: AssistantAction,
@@ -260,6 +278,7 @@ export function createConversationSession(options: {
     );
   }
   return {
+    whenClosed: () => cleanup,
     getSnapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -367,6 +386,7 @@ export function createConversationSession(options: {
         ws.binaryType = "arraybuffer";
         let ready = false;
         let responseComplete = false;
+        let endRequested = false;
         let checkPending = false;
         const send = (value: object) => {
           if (valid() && ws.readyState === 1) ws.send(JSON.stringify(value));
@@ -376,6 +396,7 @@ export function createConversationSession(options: {
             send({
               ticket: ticket.ticket,
               ...(options.webSearch ? { web_search: true } : {}),
+              ...(options.onEndRequested ? { voice_end: true } : {}),
             });
         };
         ws.onclose = () => {
@@ -437,9 +458,16 @@ export function createConversationSession(options: {
               clearTimeout(timer);
               timer = setTimeout(
                 () => {
-                  if (valid()) stop();
+                  if (!valid()) return;
+                  if (options.onEndRequested) options.onEndRequested();
+                  else stop();
                 },
-                Math.max(0, (ticket.expires_at as number) * 1000 - Date.now()),
+                Math.max(
+                  0,
+                  (ticket.expires_at as number) * 1000 -
+                    Date.now() -
+                    (options.onEndRequested ? 6000 : 0),
+                ),
               );
               audioSetup = options.audio.start(
                 (pcm) => {
@@ -680,6 +708,14 @@ export function createConversationSession(options: {
                 throw Error("Invalid cancellation.");
               // Pending native cancellation never means rollback of a committed action.
               actionController?.abort();
+            } else if (
+              value.type === "end_conversation" &&
+              options.onEndRequested
+            ) {
+              dataRecord(value, ["type"], ["type"]);
+              if (endRequested) return;
+              endRequested = true;
+              options.onEndRequested();
             } else if (value.type === "error") {
               stop(
                 value.code === "quota_exhausted"

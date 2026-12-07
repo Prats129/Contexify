@@ -44,6 +44,50 @@ class AssistantWakeModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AssistantWake")
+    Events("onLiveWake")
+    OnCreate { WakeProbeService.liveListener = { sendEvent("onLiveWake", it) } }
+    Function("liveWakeState") { owner: String -> WakeProbeService.liveState(owner) }
+    Function("newLiveWakeId") { java.util.UUID.randomUUID().toString() }
+    Function("automaticWakeStopped") { owner: String -> WakeProbeService.automaticStopped(context(), owner) }
+    AsyncFunction("setAutomaticWakeStopped") { owner: String, stopped: Boolean ->
+      require(owner.isNotBlank() && owner.length <= 128)
+      if (!stopped) foreground()
+      WakeProbeService.setAutomaticStopped(context(), owner, stopped)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("stopLiveWake") { owner: String, sessionId: String -> WakeProbeService.stopLive(owner, sessionId) }.runOnQueue(Queues.MAIN)
+    Function("liveWakeCaptureAllowed") { owner: String, id: String -> WakeProbeService.allowsLive(owner, id) }
+    AsyncFunction("requestLiveWake") { owner: String -> foreground(); WakeProbeService.requestLive(owner) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("updateLiveWake") { owner: String, id: String, phase: String, muted: Boolean ->
+      WakeProbeService.updateLive(owner, id, phase, muted)
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("armLiveWake") { owner: String, chat: String, expiry: Double, consent: Boolean, sessionId: String ->
+      check(consent)
+      foreground()
+      require(owner.isNotBlank() && owner.length <= 128 && chat.isNotBlank() && chat.length <= 128)
+      val remaining = expiry - System.currentTimeMillis()
+      require(expiry.isFinite() && remaining > 5000 && expiry < 9007199254740991.0)
+      check(WakeProbeService.enabled(context()) && capture == null && !WakeProbeService.running)
+      check(!WakeProbeService.automaticStopped(context(), owner))
+      check(context().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+      check(context().getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
+      require(java.util.UUID.fromString(sessionId).toString() == sessionId)
+      WakeProbeService.reserveLive(owner, sessionId)
+      try {
+        context().startForegroundService(Intent(context(), WakeProbeService::class.java)
+          .setAction(WakeProbeService.LIVE).putExtra(WakeProbeService.USER, owner)
+          .putExtra(WakeProbeService.CHAT, chat).putExtra(WakeProbeService.EXPIRES, expiry.toLong())
+          .putExtra(WakeProbeService.LIVE_SESSION, sessionId))
+      } catch (error: RuntimeException) {
+        WakeProbeService.stopLive(owner, sessionId)
+        throw error
+      }
+      Unit
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("claimLiveWake") { owner: String, id: String -> WakeProbeService.claimLive(owner, id) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("readyLiveWake") { owner: String, id: String -> WakeProbeService.readyLive(owner, id) }.runOnQueue(Queues.MAIN)
+    AsyncFunction("completeLiveWake") { owner: String, id: String, successful: Boolean ->
+      WakeProbeService.completeLive(owner, id, successful)
+    }.runOnQueue(Queues.MAIN)
     Function("handsFreeStatus") { owner: String ->
       mapOf("available" to WakeProbeService.enabled(context()),
         "running" to WakeProbeService.handsFreeRunning(owner), "message" to WakeProbeService.status)
@@ -68,6 +112,7 @@ class AssistantWakeModule : Module() {
       Unit
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("stopHandsFree") {
+      WakeProbeService.cancelPendingLive()
       WakeProbeService.clearResult()
       context().stopService(Intent(context(), WakeProbeService::class.java))
       Unit
@@ -97,6 +142,8 @@ class AssistantWakeModule : Module() {
     OnActivityEntersBackground { stop() }
     OnActivityDestroys { stop() }
     OnDestroy {
+      WakeProbeService.cancelPendingLive()
+      WakeProbeService.liveListener = null
       stop()
       appContext.reactContext?.let { it.stopService(Intent(it, WakeProbeService::class.java)) }
     }

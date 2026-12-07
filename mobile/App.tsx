@@ -1,11 +1,14 @@
 import {
   conversationConsentKey,
-  readConversationConsent,
-  writeConversationConsent,
   projectConversationMessages,
   type ConversationState,
 } from "@contexify/assistant-core";
 import { useConversationState } from "./src/hooks/useConversationState";
+import {
+  automaticVoiceKey,
+  readAutomaticVoice,
+  updateAutomaticVoice,
+} from "./src/services/automatic_voice";
 import React, {
   useState,
   useEffect,
@@ -15,6 +18,7 @@ import React, {
 } from "react";
 import {
   View,
+  AppState,
   Text,
   StyleSheet,
   FlatList,
@@ -74,7 +78,12 @@ import { AssistantPreview } from "./src/components/AssistantPreview";
 import { AssistantConversation } from "./src/components/AssistantConversation";
 import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
 import { HandsFreeMode } from "./src/components/HandsFreeMode";
-import type { HandsFreeCommand } from "./modules/assistant-wake";
+import {
+  createHandsFreeLive,
+  handsFreeLiveAvailable,
+  type WakeLiveActivation,
+} from "./src/services/assistant_hands_free_live";
+import { assistantWake, type HandsFreeCommand } from "./modules/assistant-wake";
 import {
   handsFreeAvailable,
   stopHandsFree,
@@ -142,6 +151,19 @@ export default function App() {
   const handsFreeSubscription = useRef<ReturnType<
     typeof subscribeHandsFreeCommands
   > | null>(null);
+  const handsFreeLiveRef = useRef<ReturnType<
+    typeof createHandsFreeLive
+  > | null>(null);
+  const [wakeActivation, setWakeActivation] =
+    useState<WakeLiveActivation | null>(null);
+  const wakeActivationRef = useRef<WakeLiveActivation | null>(null);
+  const automaticVoiceScopeRef = useRef("");
+  const autoWakePausedRef = useRef(false);
+  const autoWakeSetupRef = useRef<AbortController | null>(null);
+  const autoWakeBusyRef = useRef(false);
+  const liveChatIdRef = useRef(liveChatId);
+  liveChatIdRef.current = liveChatId;
+  const wakeLiveAvailable = useMemo(handsFreeLiveAvailable, []);
   const backgroundWakeAvailable = useMemo(handsFreeAvailable, []);
   const openAssistant = useCallback(() => {
     if (liveChatId) return;
@@ -149,19 +171,27 @@ export default function App() {
     setNoticesOpen(false);
     setIsAssistantOpen(true);
   }, [liveChatId]);
+  const openAssistantRef = useRef(openAssistant);
+  openAssistantRef.current = openAssistant;
   useEffect(() => subscribeAssistantEntry(openAssistant), [openAssistant]);
   const currentUserRef = useRef<User | null>(null);
   const authVersionRef = useRef(0);
   const [isAuthReady, setIsAuthReady] = useState(false);
 
   useEffect(() => {
-    if (!isAuthReady || !currentUser || !backgroundWakeAvailable) return;
+    if (
+      !isAuthReady ||
+      !currentUser ||
+      !backgroundWakeAvailable ||
+      wakeLiveAvailable
+    )
+      return;
     const subscription = subscribeHandsFreeCommands(
       currentUser.id,
       (command) => {
         setHandsFreeCommand(command);
         if (command) {
-          openAssistant();
+          openAssistantRef.current();
         }
       },
     );
@@ -171,7 +201,58 @@ export default function App() {
       if (handsFreeSubscription.current === subscription)
         handsFreeSubscription.current = null;
     };
-  }, [isAuthReady, currentUser?.id, backgroundWakeAvailable, openAssistant]);
+  }, [
+    isAuthReady,
+    currentUser?.id,
+    backgroundWakeAvailable,
+    wakeLiveAvailable,
+  ]);
+
+  useEffect(() => {
+    if (!isAuthReady || !currentUser || !wakeLiveAvailable) return;
+    const manager = createHandsFreeLive(
+      currentUser.id,
+      apiService.assistantSecurity,
+      (activation) => {
+        if (activation) {
+          if (liveChatIdRef.current && !wakeActivationRef.current) {
+            void activation.controls.complete(false);
+            return;
+          }
+          wakeActivationRef.current = activation;
+          setWakeActivation(activation);
+          setVoiceConsent({ background: true });
+          setLiveState({ phase: "idle", message: "", turns: [] });
+          setIsAssistantOpen(false);
+          setBackgroundWakeOpen(false);
+          setLiveChatId(activation.chat);
+          if (automaticVoiceScopeRef.current)
+            void updateAutomaticVoice(automaticVoiceScopeRef.current, {
+              lastChat: activation.chat,
+            }).catch(() => {});
+        } else if (wakeActivationRef.current) {
+          wakeActivationRef.current = null;
+          setWakeActivation(null);
+          setLiveChatId(null);
+        }
+      },
+      (message, userStopped) => {
+        if (userStopped) void disableAutomaticVoice();
+        else if (
+          !message.includes("no automatic restart") &&
+          message !== "Hands-free Live stopped"
+        )
+          conversationStore.patch(conversationStore.active, {
+            operationError: message,
+          });
+      },
+    );
+    handsFreeLiveRef.current = manager;
+    return () => {
+      manager.dispose();
+      if (handsFreeLiveRef.current === manager) handsFreeLiveRef.current = null;
+    };
+  }, [isAuthReady, currentUser?.id, wakeLiveAvailable]);
 
   const closeAssistant = () => {
     setHandsFreeCommand(null);
@@ -1066,6 +1147,8 @@ export default function App() {
 
   // --- 4. Delete Session ---
   const handleDeleteSession = async (sessionId: string) => {
+    if (handsFreeLiveRef.current?.chat === sessionId)
+      handsFreeLiveRef.current.stop();
     try {
       await apiService.deleteSession(sessionId);
       if (liveChatId === sessionId) setLiveChatId(null);
@@ -1160,6 +1243,8 @@ export default function App() {
               conversation.state.isClearingHistory
             )
               return;
+            if (handsFreeLiveRef.current?.chat === sessionId)
+              handsFreeLiveRef.current.stop();
             conversationStore.patch(conversation, { isClearingHistory: true });
             try {
               await apiService.clearSessionMessages(sessionId);
@@ -1207,7 +1292,7 @@ export default function App() {
     );
   };
 
-  const openVoiceChat = async () => {
+  const openVoiceChat = async (prepareWake = false) => {
     const owner = currentUser;
     const entry = conversationStore.active;
     const authVersion = authVersionRef.current;
@@ -1224,6 +1309,19 @@ export default function App() {
       entry.state.isLoadingHistory
     )
       return;
+    if (!prepareWake) {
+      const pendingWake = autoWakeSetupRef.current;
+      autoWakeSetupRef.current = null;
+      autoWakeBusyRef.current = false;
+      pendingWake?.abort();
+    }
+    if (!prepareWake && handsFreeLiveRef.current?.chat) {
+      if (handsFreeLiveRef.current.chat === entry.sessionId) {
+        await handsFreeLiveRef.current.activate();
+        return;
+      }
+      handsFreeLiveRef.current.stop();
+    }
     entry.preparing = true;
     setVoicePreparing(true);
     try {
@@ -1260,7 +1358,12 @@ export default function App() {
       );
       let remembered: { background: boolean } | null = null;
       try {
-        remembered = readConversationConsent(await AsyncStorage.getItem(scope));
+        const accountChoice = await readAutomaticVoice(
+          automaticVoiceKey(owner.id, await getApiBaseUrl()),
+        );
+        remembered = accountChoice?.allowed
+          ? { background: accountChoice.background }
+          : null;
       } catch {
         /* Storage may be disabled. */
       }
@@ -1270,6 +1373,7 @@ export default function App() {
       )
         return;
       setVoiceConsentKey(scope);
+      if (prepareWake) return { chatId };
       setVoiceConsent(remembered);
       setLiveState({ phase: "idle", message: "", turns: [] });
       setLiveChatId(chatId);
@@ -1283,6 +1387,139 @@ export default function App() {
       setVoicePreparing(false);
     }
   };
+
+  async function disableAutomaticVoice(forget = false) {
+    autoWakePausedRef.current = true;
+    autoWakeSetupRef.current?.abort();
+    handsFreeLiveRef.current?.stop();
+    const owner = currentUserRef.current;
+    if (owner) await assistantWake()?.setAutomaticWakeStopped?.(owner.id, true);
+    const key =
+      automaticVoiceScopeRef.current ||
+      (owner ? automaticVoiceKey(owner.id, await getApiBaseUrl()) : "");
+    if (key)
+      await updateAutomaticVoice(key, {
+        automaticWake: false,
+        ...(forget
+          ? { allowed: false, background: false, lastChat: null }
+          : {}),
+      });
+    await apiService.assistantSecurity.disableBackgroundConversation?.();
+  }
+
+  async function resolveWakeChat(chat: string, signal: AbortSignal) {
+    const owner = currentUserRef.current,
+      version = authVersionRef.current;
+    const valid = () =>
+      !signal.aborted &&
+      owner &&
+      owner.id === currentUserRef.current?.id &&
+      version === authVersionRef.current;
+    if (!valid()) throw Error("Voice setup cancelled.");
+    if (chat !== "new-voice-chat") {
+      try {
+        await apiService.getSessionHistory(chat, {}, 1);
+        if (!valid()) throw Error("Voice setup cancelled.");
+        return chat;
+      } catch (error) {
+        if ((error as { status?: number }).status !== 404) throw error;
+      }
+    }
+    if (!valid()) throw Error("Voice setup cancelled.");
+    const created = await apiService.createSession(
+      owner!.id,
+      "Voice conversation",
+      "AUTO",
+      false,
+    );
+    if (!valid()) throw Error("Voice setup cancelled.");
+    setSessions((previous) => [created, ...previous]);
+    setTotalSessions((previous) => previous + 1);
+    return created.id;
+  }
+
+  const resumeAutomaticWake = useRef<() => Promise<void>>(async () => {});
+  resumeAutomaticWake.current = async () => {
+    const owner = currentUserRef.current,
+      manager = handsFreeLiveRef.current;
+    if (
+      !isAuthReady ||
+      !owner ||
+      owner.id.startsWith("guest_") ||
+      !manager ||
+      manager.chat ||
+      liveChatIdRef.current ||
+      autoWakePausedRef.current ||
+      autoWakeBusyRef.current ||
+      AppState.currentState !== "active"
+    )
+      return;
+    autoWakeBusyRef.current = true;
+    const signal = new AbortController();
+    autoWakeSetupRef.current = signal;
+    const version = authVersionRef.current;
+    try {
+      const key = automaticVoiceKey(owner.id, await getApiBaseUrl());
+      const choice = await readAutomaticVoice(key);
+      if (assistantWake()?.automaticWakeStopped?.(owner.id)) {
+        await updateAutomaticVoice(key, { automaticWake: false });
+        return;
+      }
+      if (
+        !choice?.allowed ||
+        !choice.automaticWake ||
+        signal.signal.aborted ||
+        version !== authVersionRef.current
+      )
+        return;
+      automaticVoiceScopeRef.current = key;
+      const context = await apiService.assistantSecurity
+        .backgroundConversationContext!(owner.id, signal.signal);
+      if (
+        signal.signal.aborted ||
+        version !== authVersionRef.current ||
+        liveChatIdRef.current ||
+        AppState.currentState !== "active"
+      )
+        return;
+      await manager.arm(choice.lastChat ?? "new-voice-chat", signal.signal, {
+        context,
+        resolveChat: resolveWakeChat,
+      });
+    } catch {
+      if (!signal.signal.aborted && version === authVersionRef.current)
+        conversationStore.patch(conversationStore.active, {
+          operationError:
+            "Automatic voice is paused. Check sign-in and permissions in Hands-free mode.",
+        });
+    } finally {
+      if (autoWakeSetupRef.current === signal) {
+        autoWakeSetupRef.current = null;
+        autoWakeBusyRef.current = false;
+      }
+    }
+  };
+  useEffect(() => {
+    if (!isAuthReady || !currentUser || !wakeLiveAvailable) return;
+    autoWakePausedRef.current = false;
+    automaticVoiceScopeRef.current = "";
+    void resumeAutomaticWake.current();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void resumeAutomaticWake.current();
+      else {
+        const pending = autoWakeSetupRef.current;
+        autoWakeSetupRef.current = null;
+        autoWakeBusyRef.current = false;
+        pending?.abort();
+      }
+    });
+    return () => {
+      autoWakeSetupRef.current?.abort();
+      autoWakeSetupRef.current = null;
+      autoWakeBusyRef.current = false;
+      listener.remove();
+    };
+  }, [isAuthReady, currentUser?.id, wakeLiveAvailable]);
 
   const handleSendMessage = async (customQuery?: string) => {
     if (voicePreparing || liveChatId) return;
@@ -1923,13 +2160,17 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    const voiceCleanup = disableAutomaticVoice(true).catch(() => {});
     cancelStreamForAuthChange();
+    liveChatIdRef.current = null;
+    setLiveChatId(null);
     handleNewChat(null);
     void apiService.logout();
     currentUserRef.current = null;
     setCurrentUser(null);
     setIsTemporaryChat(false);
     await AsyncStorage.removeItem("contexify_mobile_user");
+    await voiceCleanup;
   };
 
   useEffect(
@@ -2571,16 +2812,24 @@ export default function App() {
                 controls={apiService.assistantSecurity}
                 theme={theme}
                 chatSessionId={liveChatId}
+                wakeActivation={wakeActivation}
                 onStateChange={setLiveState}
                 initialConsent={voiceConsent}
                 onRemember={async (background) => {
-                  await AsyncStorage.setItem(
-                    voiceConsentKey,
-                    writeConversationConsent(background),
+                  const key = automaticVoiceKey(
+                    currentUser.id,
+                    await getApiBaseUrl(),
                   );
+                  await updateAutomaticVoice(key, {
+                    allowed: true,
+                    background,
+                    lastChat: liveChatId,
+                  });
                 }}
                 onForget={async () => {
-                  await AsyncStorage.removeItem(voiceConsentKey);
+                  await disableAutomaticVoice(true);
+                  if (voiceConsentKey)
+                    await AsyncStorage.removeItem(voiceConsentKey);
                 }}
                 onReturnToChat={
                   activeSessionId !== liveChatId
@@ -2594,7 +2843,9 @@ export default function App() {
                     void loadHistoryPage("latest", undefined, false, true);
                 }}
                 onClose={() => {
+                  liveChatIdRef.current = null;
                   setLiveChatId(null);
+                  void resumeAutomaticWake.current();
                   if (conversationStore.active.sessionId === liveChatId)
                     void loadHistoryPage("latest", undefined, true);
                 }}
@@ -2740,6 +2991,78 @@ export default function App() {
             <HandsFreeMode
               key={currentUser.id}
               ownerUserId={currentUser.id}
+              onStartLive={
+                wakeLiveAvailable
+                  ? async (signal) => {
+                      const manager = handsFreeLiveRef.current;
+                      if (!manager || signal.aborted)
+                        throw Error("Voice setup cancelled.");
+                      const key = automaticVoiceKey(
+                        currentUser.id,
+                        await getApiBaseUrl(),
+                      );
+                      automaticVoiceScopeRef.current = key;
+                      let sessionId: string | undefined;
+                      const cancel = () => {
+                        autoWakePausedRef.current = true;
+                        if (sessionId) manager.stop(sessionId);
+                        void assistantWake()
+                          ?.setAutomaticWakeStopped?.(currentUser.id, true)
+                          .catch(() => {});
+                        void updateAutomaticVoice(key, {
+                          automaticWake: false,
+                        }).catch(() => {});
+                      };
+                      signal.addEventListener("abort", cancel, { once: true });
+                      try {
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        const prepared = await openVoiceChat(true);
+                        if (!prepared || signal.aborted)
+                          throw Error(
+                            "Open an available signed-in chat first.",
+                          );
+                        const context = await apiService.assistantSecurity
+                          .prepareBackgroundConversation!(
+                          currentUser.id,
+                          prepared.chatId,
+                          signal,
+                        );
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        await assistantWake()?.setAutomaticWakeStopped?.(
+                          currentUser.id,
+                          false,
+                        );
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        sessionId = await manager.arm(prepared.chatId, signal, {
+                          context,
+                          resolveChat: resolveWakeChat,
+                        });
+                        if (signal.aborted || !sessionId)
+                          throw Error("Voice setup cancelled.");
+                        await updateAutomaticVoice(key, {
+                          allowed: true,
+                          automaticWake: true,
+                          background: true,
+                          lastChat: prepared.chatId,
+                        });
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        autoWakePausedRef.current = false;
+                      } catch (error) {
+                        cancel();
+                        throw error;
+                      } finally {
+                        signal.removeEventListener("abort", cancel);
+                      }
+                    }
+                  : undefined
+              }
+              onStopLive={
+                wakeLiveAvailable ? () => disableAutomaticVoice() : undefined
+              }
               theme={theme}
               onClose={() => setBackgroundWakeOpen(false)}
             />

@@ -223,7 +223,7 @@ for (const platform of ["web", "android"]) {
     });
   test(
     platform +
-      ": consent is required initially; remembered consent starts exactly once",
+      ": first start is explicit and remembered consent starts exactly once",
     async () => {
       const first = setup(null);
       try {
@@ -231,10 +231,15 @@ for (const platform of ["web", "android"]) {
         assert.equal(first.counts().starts, 0);
         assert.equal(
           first.ui.find(kind, "Start conversation").props.disabled,
-          true,
+          platform !== "android",
         );
         assert.equal(first.ui.find("Modal"), undefined);
         assert.equal(first.ui.find("dialog"), undefined);
+        if (platform === "android") {
+          press(first.ui, "Start conversation");
+          await first.ui.flush();
+          assert.equal(first.counts().starts, 1);
+        }
       } finally {
         first.ui.unmount();
       }
@@ -261,7 +266,7 @@ for (const platform of ["web", "android"]) {
         assert.equal(f.forgotten(), 1);
         assert.equal(
           f.ui.find(kind, "Start conversation").props.disabled,
-          true,
+          platform !== "android",
         );
       } finally {
         f.ui.unmount();
@@ -277,7 +282,7 @@ for (const platform of ["web", "android"]) {
         await first.ui.flush();
         assert.equal(first.ui.find(kind, "Voice options"), undefined);
         if (platform === "android") {
-          press(first.ui, "Continue outside the app and while locked");
+          press(first.ui, "Background voice: Off");
           await first.ui.flush();
           press(first.ui, "Voice options");
           await first.ui.flush();

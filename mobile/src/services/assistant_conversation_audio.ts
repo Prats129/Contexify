@@ -62,6 +62,7 @@ export function createMobileConversationAudio(options?: {
   background(): boolean;
   onMute(muted: boolean): void;
   onStop(): void;
+  wake?: { owner: string; id: string };
 }): ConversationAudio {
   let epoch = 0;
   let recorder: AudioRecorder | null = null;
@@ -73,7 +74,15 @@ export function createMobileConversationAudio(options?: {
   let notificationWork: Promise<void> = Promise.resolve();
   let cancelReadiness: (() => void) | undefined;
   let playbackReady = false;
-  async function waitForSpeaker(
+  const externalOutputs = new Set([
+    "Wired Headset",
+    "Wired Headphones",
+    "Bluetooth SCO",
+    "Bluetooth LE Headset",
+    "USB Headset",
+    "USB Device",
+  ]);
+  async function waitForOutput(
     module: typeof import("react-native-audio-api"),
     generation: number,
   ): Promise<boolean> {
@@ -82,7 +91,11 @@ export function createMobileConversationAudio(options?: {
     while (generation === epoch) {
       const device = await module.AudioManager.getCommunicationDevice();
       if (generation !== epoch) return false;
-      if (device?.category === "Built-in Speaker") return true;
+      if (
+        device?.category === "Built-in Speaker" ||
+        (device && externalOutputs.has(device.category))
+      )
+        return true;
       if (Date.now() >= deadline)
         throw Error("Conversation speaker route unavailable.");
       if (!requested) {
@@ -137,20 +150,28 @@ export function createMobileConversationAudio(options?: {
       if (
         Platform.OS !== "android" ||
         Number(Platform.Version) < 31 ||
-        AppState.currentState !== "active" ||
+        (!options?.wake && AppState.currentState !== "active") ||
+        (options?.wake &&
+          assistantWake()?.liveWakeCaptureAllowed?.(
+            options.wake.owner,
+            options.wake.id,
+          ) !== true) ||
         !(await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
         ))
       )
         throw Error("Foreground microphone permission required.");
-      // Stop the local recorder before opening the duplex recorder; never auto-rearm it.
-      await assistantWake()?.stopHandsFree?.();
-      await assistantWake()?.stopBackgroundProbe?.();
+      // A claimed wake activation keeps the already-started microphone service alive.
+      // Ordinary Talk retains its existing explicit foreground lifecycle.
+      if (!options?.wake) {
+        await assistantWake()?.stopHandsFree?.();
+        await assistantWake()?.stopBackgroundProbe?.();
+      }
       if (generation !== epoch) return;
       const module = await import("react-native-audio-api");
       if (generation !== epoch) return;
       audio = module;
-      if (options?.background()) {
+      if (options?.background() && !options.wake) {
         events.push(
           module.RecordingNotificationManager.addEventListener(
             "recordingNotificationPause",
@@ -171,8 +192,16 @@ export function createMobileConversationAudio(options?: {
           return;
         }
       }
+      const selectedOutput = await module.AudioManager.getCommunicationDevice();
+      if (generation !== epoch) return;
       module.AudioManager.setSystemOptions({
-        android: { mode: "inCommunication", communicationDevice: "speaker" },
+        android: {
+          mode: "inCommunication",
+          communicationDevice:
+            selectedOutput && externalOutputs.has(selectedOutput.category)
+              ? "systemDefault"
+              : "speaker",
+        },
       });
       await module.AudioManager.setAudioSessionActivity(true);
       if (generation !== epoch) {
@@ -245,6 +274,16 @@ export function createMobileConversationAudio(options?: {
         await activeRecorder.stop();
         return;
       }
+      if (
+        options?.wake &&
+        assistantWake()?.liveWakeCaptureAllowed?.(
+          options.wake.owner,
+          options.wake.id,
+        ) !== true
+      ) {
+        await activeRecorder.stop();
+        throw Error("Wake activation ended.");
+      }
       if (result.status !== "success")
         throw Error("Conversation microphone unavailable.");
       // A successful native start is not proof callbacks are delivering audio.
@@ -263,7 +302,7 @@ export function createMobileConversationAudio(options?: {
           cancelReadiness = () => settle(true);
           if (generation !== epoch) settle(true);
         });
-      if (!(await waitForSpeaker(module, generation))) return;
+      if (!(await waitForOutput(module, generation))) return;
       // Source.start() can start the native driver implicitly but cannot report
       // asynchronous failure. Await the playback engine before accepting speech.
       await output.resume();
@@ -294,7 +333,7 @@ export function createMobileConversationAudio(options?: {
       if (paused) await recorder.pause();
       else if (AppState.currentState === "active" || options?.background())
         await recorder.resume();
-      if (generation === epoch && options?.background())
+      if (generation === epoch && options?.background() && !options.wake)
         await showNotification(paused);
     },
     async close() {
@@ -349,7 +388,7 @@ export function createMobileConversationAudio(options?: {
             await oldAudio?.AudioManager.setAudioSessionActivity(false);
           } finally {
             await notificationWork.catch(() => {});
-            if (options?.background())
+            if (options?.background() && !options.wake)
               await oldAudio?.RecordingNotificationManager.hide();
           }
         }

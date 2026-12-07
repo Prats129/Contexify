@@ -2597,6 +2597,11 @@ function appCallbacks(platform, apiService) {
       prepare: async () => {},
       close: async () => {},
     }),
+    handsFreeLiveRef: { current: null },
+    liveChatIdRef: { current: null },
+    autoWakeSetupRef: { current: null },
+    autoWakeBusyRef: { current: false },
+    disableAutomaticVoice: async () => {},
     stopHandsFree() {},
     setHandsFreeCommand() {},
     setBackgroundWakeOpen() {},
@@ -2666,6 +2671,16 @@ function appCallbacks(platform, apiService) {
       throw new Error(message);
     },
   };
+  if (platform === "mobile")
+    Object.assign(
+      context,
+      createTypeScriptLoader({
+        "@react-native-async-storage/async-storage": {
+          getItem: (key) => context.AsyncStorage.getItem(key),
+          setItem: (key, value) => context.AsyncStorage.setItem(key, value),
+        },
+      })("mobile/src/services/automatic_voice.ts"),
+    );
   for (const setter of new Set(callbacks.match(/\bset[A-Z]\w+/g))) {
     const key = setter[3].toLowerCase() + setter.slice(4);
     context[setter] = (value) => {
@@ -3900,8 +3915,7 @@ test("web: late automatic title synchronization preserves a manual rename", () =
 
 for (const platform of ["frontend", "mobile"])
   test(
-    platform +
-      ": Talk restores consent only for its account/backend/chat scope",
+    platform + ": Talk restores consent only within its approved storage scope",
     async () => {
       const fixture = appCallbacks(platform, {});
       fixture.context.currentUser = { id: "signed-in-user" };
@@ -3913,8 +3927,24 @@ for (const platform of ["frontend", "mobile"])
         "fixture-session",
       );
       const read = (key) => {
-        assert.equal(key, expected);
-        return assistantCore.writeConversationConsent(true);
+        assert.equal(
+          key,
+          platform === "mobile"
+            ? fixture.context.automaticVoiceKey(
+                "signed-in-user",
+                "https://fixture.invalid",
+              )
+            : expected,
+        );
+        return platform === "mobile"
+          ? JSON.stringify({
+              policy: 1,
+              allowed: true,
+              automaticWake: true,
+              background: true,
+              lastChat: "fixture-session",
+            })
+          : assistantCore.writeConversationConsent(true);
       };
       fixture.context.localStorage.getItem = read;
       fixture.context.AsyncStorage.getItem = async (key) => read(key);
@@ -3929,7 +3959,9 @@ for (const platform of ["frontend", "mobile"])
       if (platform === "frontend") assert.equal(prepared, 1);
       await opening;
       assert.equal(fixture.context.liveChatId, "fixture-session");
-      assert.deepEqual(fixture.state.voiceConsent, { background: true });
+      assert.deepEqual(JSON.parse(JSON.stringify(fixture.state.voiceConsent)), {
+        background: true,
+      });
       assert.equal(fixture.state.voiceConsentKey, expected);
     },
   );
@@ -3947,7 +3979,14 @@ test("mobile: account changes during remembered-consent lookup cannot open voice
   const opening = fixture.callbacks.openVoiceChat();
   await new Promise((resolve) => setImmediate(resolve));
   fixture.context.authVersionRef.current++;
-  complete(assistantCore.writeConversationConsent(true));
+  complete(
+    JSON.stringify({
+      policy: 1,
+      allowed: true,
+      automaticWake: true,
+      lastChat: "fixture-session",
+    }),
+  );
   await opening;
   assert.equal(fixture.context.liveChatId, null);
   assert.equal(fixture.context.voicePreparing, false);
