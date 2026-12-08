@@ -203,11 +203,13 @@ for (const platform of ["web", "android"]) {
         press(f.ui, "Minimize");
         await f.ui.flush();
         f.publish("approval");
+        assert.match(f.ui.text(), /Approval needed/);
+        assert.equal(f.ui.find(kind, "Mute microphone").props.disabled, true);
         assert.ok(f.ui.find(kind, "Expand, confirmation required"));
         assert.match(f.ui.text(), /!/);
         press(f.ui, "Expand, confirmation required");
         await f.ui.flush();
-        assert.ok(f.ui.find(kind, "Keyboard / End voice"));
+        assert.ok(f.ui.find(kind, "End"));
         press(f.ui, "Minimize");
         await f.ui.flush();
         f.publish("listening");
@@ -297,7 +299,7 @@ for (const platform of ["web", "android"]) {
         press(active.ui, "Voice options");
         await active.ui.flush();
         assert.match(active.ui.text(), /Reset consent/);
-        assert.ok(active.ui.find(kind, "Keyboard / End voice"));
+        assert.ok(active.ui.find(kind, "End"));
       } finally {
         active.ui.unmount();
       }
@@ -325,13 +327,14 @@ for (const platform of ["web", "android"]) {
         press(f.ui, "Minimize");
         await f.ui.flush();
         assert.ok(f.ui.find(kind, "Expand"));
-        assert.equal(f.ui.find(kind, "Keyboard / End voice"), undefined);
-        press(f.ui, "Mute");
+        assert.ok(f.ui.find(kind, "End"));
+        assert.equal(f.ui.find(kind, "Voice options"), undefined);
+        press(f.ui, platform === "android" ? "Mute microphone" : "Mute");
         await f.ui.flush();
         assert.match(f.ui.text(), /Microphone muted/);
         press(f.ui, "Expand");
         await f.ui.flush();
-        assert.ok(f.ui.find(kind, "Keyboard / End voice"));
+        assert.ok(f.ui.find(kind, "End"));
         assert.deepEqual(f.counts(), { starts: 1, stops: 0, ends: 0 });
         if (platform === "web") {
           f.ui.emit("blur");
@@ -459,7 +462,7 @@ test("Android first-use permission popup does not cancel startup; End still canc
       ui.emit("change", "inactive");
       assert.equal(stops, 0);
       if (cancel)
-        ui.find("TouchableOpacity", "Keyboard / End voice").props.onPress();
+        ui.find("TouchableOpacity", "Close voice controls").props.onPress();
       ui.emit("change", "active");
       grant(true);
       await ui.flush();

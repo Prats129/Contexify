@@ -7,6 +7,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  View,
 } from "react-native";
 import { assistantWake } from "../../modules/assistant-wake";
 import type { AppTheme } from "../theme/colors";
@@ -47,8 +48,15 @@ export function HandsFreeMode({
   useEffect(() => {
     mounted.current = true;
     const refresh = () => {
-      if (AppState.currentState === "active")
-        setStatus(native?.handsFreeStatus?.(ownerUserId));
+      if (AppState.currentState !== "active") return;
+      const next = native?.handsFreeStatus?.(ownerUserId);
+      setStatus((current) =>
+        current?.available === next?.available &&
+        current?.running === next?.running &&
+        current?.message === next?.message
+          ? current
+          : next,
+      );
     };
     const listener = AppState.addEventListener("change", refresh);
     const timer = setInterval(refresh, 1000);
@@ -95,7 +103,9 @@ export function HandsFreeMode({
               continue;
             if (mounted.current)
               setMessage(
-                "Permission setup finished. Check consent and tap Turn on when ready.",
+                onStartLive
+                  ? "Allow microphone and notification access, then tap Enable automatic voice."
+                  : "Check consent and tap Turn on when permissions are ready.",
               );
             return;
           }
@@ -130,106 +140,194 @@ export function HandsFreeMode({
       if (mounted.current) setBusy(false);
     }
   };
-  const button = (label: string, action: () => void, disabled = false) => (
+  const button = (
+    label: string,
+    action: () => void,
+    disabled = false,
+    kind: "primary" | "quiet" | "stop" = "quiet",
+    expanded?: boolean,
+  ) => (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled, expanded }}
       disabled={disabled}
       onPress={action}
-      style={{
-        padding: 16,
-        marginVertical: 8,
-        borderWidth: 1,
-        borderColor: theme.borderSubtle,
-        opacity: disabled ? 0.5 : 1,
-      }}
+      style={({ pressed }) => ({
+        minHeight: 48,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 20,
+        justifyContent: "center",
+        backgroundColor:
+          kind === "primary"
+            ? theme.primaryLight
+            : kind === "stop"
+              ? theme.dangerLight
+              : theme.bgCard,
+        opacity: disabled ? 0.45 : pressed ? 0.75 : 1,
+      })}
     >
-      <Text style={{ color: theme.textMain }}>{label}</Text>
+      <Text
+        style={{
+          color: theme.textMain,
+          fontWeight: "600",
+          textAlign: "center",
+        }}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
   return (
     <Modal visible animationType="slide" onRequestClose={close}>
       <ScrollView
         contentContainerStyle={{
-          padding: 24,
-          paddingTop: 56,
-          paddingBottom: 56,
+          paddingHorizontal: 20,
+          paddingVertical: 32,
           backgroundColor: theme.bgApp,
           flexGrow: 1,
+          alignItems: "center",
         }}
       >
-        <Text style={{ color: theme.textMain, fontSize: 26 }}>
-          Hands-free mode
-        </Text>
-        {onStartLive ? (
-          <>
-            <Text style={{ color: theme.textMuted, marginVertical: 16 }}>
-              Enable once on this phone. Wake listening starts whenever you open
-              Contexify and continues outside the app until stopped. Say Hello
-              world, wait for the ready tones, then talk naturally in your last
-              voice chat. Google processes live audio and this chat's selected
-              history; free-tier content may improve its products. Text and
-              sources are saved, not recordings. Non-sensitive conversations
-              only.
+        <View style={{ width: "100%", maxWidth: 520, gap: 12 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 8,
+            }}
+          >
+            <Text
+              accessibilityRole="header"
+              style={{
+                color: theme.textMain,
+                fontSize: 24,
+                fontWeight: "700",
+                flexGrow: 1,
+                flexShrink: 1,
+              }}
+            >
+              Hands-free mode
             </Text>
-            {button(details ? "Hide details" : "Details", () =>
-              setDetails(!details),
-            )}
-            {details && (
-              <Text style={{ color: theme.textMuted }}>
-                Works outside the app and while locked during this authorized
-                session. End returns to wake listening; Stop ends the mode.
-                Access lasts while your sign-in is valid; sign in again after
-                expiry. Individual conversations last up to 10 minutes. Device
-                actions still need unlocking and approval. Public searches may
-                go to Google News, Bing and DuckDuckGo. Startup can register
-                this phone without enabling actions. A short wake chime
-                acknowledges detection; speak after the double ready tone.
+            {button("Close", close)}
+          </View>
+          <View
+            style={{
+              padding: 16,
+              gap: 6,
+              borderRadius: 20,
+              backgroundColor: status?.running
+                ? theme.primaryLight
+                : theme.bgCard,
+            }}
+          >
+            <Text
+              style={{ color: theme.textMain, fontWeight: "700", fontSize: 17 }}
+            >
+              ?Hello world?
+            </Text>
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: theme.textMain, lineHeight: 21 }}
+            >
+              {busy
+                ? "Updating hands-free mode?"
+                : status?.available === false
+                  ? "Hands-free is unavailable on this device."
+                  : status?.message || "Wake listening is off."}
+            </Text>
+          </View>
+          {onStartLive ? (
+            <>
+              <Text style={{ color: theme.textMuted, lineHeight: 21 }}>
+                Say the wake phrase, then speak after the double ready tone.
+                Your last voice chat opens. Once enabled, wake starts when you
+                open Contexify and continues in the background, using the
+                microphone and battery.
               </Text>
-            )}
-          </>
-        ) : (
-          <>
-            <Text style={{ color: theme.textMuted, marginVertical: 16 }}>
-              Say Hello world, pause, then speak after the two quick tones and
-              short vibration. This is the command-ready cue; a later system
-              tone is not a signal to start speaking. Tones follow media volume
-              and vibration follows phone settings. Listening continues outside
-              Contexify until you stop it. This uses the microphone and battery
-              while on. Keep your usual default assistant.
-            </Text>
-            <Text style={{ color: theme.textMuted }}>
-              Speech stays on this phone. When outside the app, tap the
-              command-ready notification to review it. Each action still needs
-              approval. AI planning remains a separate choice in Assistant, for
-              public test commands only. No commands are recorded while locked.
-              Sign-out, dismissing the app or Android stopping the service ends
-              this session; it never restarts automatically.
-            </Text>
-          </>
-        )}
-        {!onStartLive &&
-          button(
-            `${consent ? "[x]" : "[ ]"} Allow ongoing background microphone use until stopped`,
-            () => setConsent(!consent),
-            busy || !!status?.running,
+              {!status?.running && (
+                <Text style={{ color: theme.textMuted, lineHeight: 21 }}>
+                  Google processes live audio and selected chat history.
+                  Free-tier data may improve its products. Contexify saves
+                  transcripts and sources. Use non-sensitive conversations only.
+                  Includes public web search.
+                </Text>
+              )}
+              {button(
+                details ? "Hide privacy and controls" : "Privacy and controls",
+                () => setDetails(!details),
+                false,
+                "quiet",
+                details,
+              )}
+              {details && (
+                <Text style={{ color: theme.textMuted }}>
+                  Works outside the app and while locked during this authorized
+                  session. End returns to wake listening; Stop ends the mode.
+                  Access lasts while your sign-in is valid; sign in again after
+                  expiry. Individual conversations last up to 10 minutes. Device
+                  actions still need unlocking and approval. Contexify does not
+                  save audio recordings. Public searches may go to Google News,
+                  Bing and DuckDuckGo. Startup can register this phone without
+                  enabling actions. A short wake chime acknowledges detection;
+                  speak after the double ready tone.
+                </Text>
+              )}
+            </>
+          ) : (
+            <>
+              <Text style={{ color: theme.textMuted, marginVertical: 16 }}>
+                Say Hello world, pause, then speak after the two quick tones and
+                short vibration. This is the command-ready cue; a later system
+                tone is not a signal to start speaking. Tones follow media
+                volume and vibration follows phone settings. Listening continues
+                outside Contexify until you stop it. This uses the microphone
+                and battery while on. Keep your usual default assistant.
+              </Text>
+              <Text style={{ color: theme.textMuted }}>
+                Speech stays on this phone. When outside the app, tap the
+                command-ready notification to review it. Each action still needs
+                approval. AI planning remains a separate choice in Assistant,
+                for public test commands only. No commands are recorded while
+                locked. Sign-out, dismissing the app or Android stopping the
+                service ends this session; it never restarts automatically.
+              </Text>
+            </>
           )}
-        <Text
-          accessibilityLiveRegion="polite"
-          style={{ color: theme.textMain }}
-        >
-          {status?.message}
-        </Text>
-        <Text style={{ color: theme.textMain }}>{message}</Text>
-        {button(
-          onStartLive ? "Enable automatic voice" : "Turn on hands-free mode",
-          () => void run(true),
-          busy ||
-            (!onStartLive && !consent) ||
-            !!status?.running ||
-            !status?.available,
-        )}
-        {button("Stop hands-free mode", () => void run(false), busy)}
-        {button("Close", close)}
+          {!onStartLive &&
+            button(
+              `${consent ? "[x]" : "[ ]"} Allow ongoing background microphone use until stopped`,
+              () => setConsent(!consent),
+              busy || !!status?.running,
+            )}
+          {message !== "" && (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={{ color: theme.textMain }}
+            >
+              {message}
+            </Text>
+          )}
+          {(!onStartLive || !status?.running) &&
+            button(
+              onStartLive
+                ? "Enable automatic voice"
+                : "Turn on hands-free mode",
+              () => void run(true),
+              busy ||
+                (!onStartLive && !consent) ||
+                !!status?.running ||
+                !status?.available,
+              "primary",
+            )}
+          {button(
+            "Stop hands-free mode",
+            () => void run(false),
+            busy,
+            status?.running ? "stop" : "quiet",
+          )}
+        </View>
       </ScrollView>
     </Modal>
   );

@@ -304,12 +304,17 @@ export default function App() {
     setQuery,
   } = useConversationState();
 
-  const displayedMessages =
-    liveChatId &&
-    liveChatId === activeSessionId &&
-    !conversation.state.hasNewerHistory
-      ? projectConversationMessages(messages, liveState.turns, liveChatId)
-      : messages;
+  const hasNewerHistory = conversation.state.hasNewerHistory;
+  const displayedMessages = useMemo(
+    () =>
+      liveChatId &&
+      liveChatId === activeSessionId &&
+      !hasNewerHistory &&
+      liveState.turns.length > 0
+        ? projectConversationMessages(messages, liveState.turns, liveChatId)
+        : messages,
+    [activeSessionId, hasNewerHistory, liveChatId, liveState.turns, messages],
+  );
 
   const [clearedChats, setClearedChats] = useState<Record<string, string>>({});
   const isClearingChat = conversation.state.isClearingHistory;

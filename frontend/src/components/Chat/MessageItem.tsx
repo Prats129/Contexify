@@ -2,9 +2,12 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   isPublicConversationUrl,
   summarizeConversationActions,
+  conversationActionLabel,
 } from "@contexify/assistant-core";
 import {
   LuTriangleAlert,
+  LuMic,
+  LuActivity,
   LuCopy,
   LuCheck,
   LuExternalLink,
@@ -70,6 +73,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
     onJumpToMessage,
   }) => {
     const isUser = role === "user";
+    const usesSolidBubble = isUser && origin !== "voice";
     const activityOnly =
       origin === "voice" &&
       !isUser &&
@@ -268,7 +272,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h4
               key={lineIdx}
               className={`text-sm font-bold ${
-                isUser ? "text-white" : "text-(--text-main)"
+                usesSolidBubble ? "text-white" : "text-(--text-main)"
               } mt-2.5 mb-1 flex items-center gap-1.5`}
             >
               {renderInline(line.slice(4), lineIdx)}
@@ -282,7 +286,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h3
               key={lineIdx}
               className={`text-base font-bold ${
-                isUser ? "text-white" : "text-(--text-main)"
+                usesSolidBubble ? "text-white" : "text-(--text-main)"
               } mt-3 mb-1.5`}
             >
               {renderInline(line.slice(3), lineIdx)}
@@ -296,7 +300,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h2
               key={lineIdx}
               className={`text-lg font-bold ${
-                isUser ? "text-white" : "text-(--text-main)"
+                usesSolidBubble ? "text-white" : "text-(--text-main)"
               } mt-3.5 mb-2`}
             >
               {renderInline(line.slice(2), lineIdx)}
@@ -311,7 +315,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <div key={lineIdx} className="flex items-start gap-2 my-1 pl-1">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  isUser ? "bg-white" : "bg-primary-theme"
+                  usesSolidBubble ? "bg-white" : "bg-primary-theme"
                 } shrink-0 mt-2`}
               ></span>
               <div className="flex-1 min-w-0">
@@ -329,7 +333,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <div key={lineIdx} className="flex items-start gap-2 my-1 pl-1">
               <span
                 className={`text-xs font-bold ${
-                  isUser ? "text-white" : "text-primary-theme"
+                  usesSolidBubble ? "text-white" : "text-primary-theme"
                 } shrink-0 mt-0.5 min-w-[1.2rem]`}
               >
                 {num}.
@@ -457,12 +461,12 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               ref={bubbleRef}
               className={`px-3.5 sm:px-4 py-2.5 rounded-2xl text-sm leading-relaxed transition-all duration-300 wrap-break-word select-text cursor-text ${
                 isUser
-                  ? `bg-primary-theme text-white ${
+                  ? `${usesSolidBubble ? "bg-primary-theme text-white" : "bg-primary-light-theme text-(--text-main)"} ${
                       isHighlighted
                         ? "ring-3 ring-primary-theme/50 shadow-lg"
                         : ""
                     }`
-                  : `bg-(--bg-card) border border-(--border-subtle) text-(--text-main) shadow-xs ${
+                  : `${origin === "voice" ? "bg-transparent !px-0 !pb-1 text-base" : "bg-(--bg-card) border border-(--border-subtle) shadow-xs"} text-(--text-main) ${
                       isHighlighted ? "ring-2 ring-primary-theme shadow-md" : ""
                     }`
               }`}
@@ -494,7 +498,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                       ? "cursor-pointer select-none active:scale-[0.99]"
                       : ""
                   } ${
-                    isUser
+                    usesSolidBubble
                       ? "bg-white/15 hover:bg-white/25 border-l-white/80 text-white"
                       : "bg-(--bg-input) hover:bg-(--border-subtle) border-l-primary-theme text-(--text-main)"
                   }`}
@@ -507,16 +511,20 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                   <div className="flex items-center gap-1 font-semibold text-[11px] mb-0.5">
                     <LuCornerUpLeft
                       size={11}
-                      className={isUser ? "text-white" : "text-primary-theme"}
+                      className={
+                        usesSolidBubble ? "text-white" : "text-primary-theme"
+                      }
                     />
                     <span
-                      className={isUser ? "text-white" : "text-primary-theme"}
+                      className={
+                        usesSolidBubble ? "text-white" : "text-primary-theme"
+                      }
                     >
                       {reply_to.role === "user" ? "You" : "Contexify AI"}
                     </span>
                   </div>
                   <p
-                    className={`line-clamp-2 text-[11.5px] ${isUser ? "text-white/85" : "text-(--text-muted)"}`}
+                    className={`line-clamp-2 text-[11.5px] ${usesSolidBubble ? "text-white/85" : "text-(--text-muted)"}`}
                   >
                     {reply_to.content}
                   </p>
@@ -548,54 +556,62 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
           )}
 
           {origin === "voice" && (
-            <p className="mt-2 text-xs text-(--text-muted)">
-              {activityOnly ? "Assistant activity" : "Voice transcript"}
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-(--text-muted)">
+              {activityOnly ? (
+                <LuActivity size={13} aria-hidden="true" />
+              ) : (
+                <LuMic size={13} aria-hidden="true" />
+              )}
+              {activityOnly ? (
+                "Assistant activity"
+              ) : (
+                <span>
+                  <span className="sr-only">Voice transcript</span>
+                  <span aria-hidden="true">Voice</span>
+                </span>
+              )}
               {state && state !== "complete" ? ` · ${state}` : ""}
             </p>
           )}
-          {metadata?.searches?.map((search) => (
-            <details
-              key={search.id}
-              className="mt-2 text-xs"
-              aria-label="Saved web sources"
-            >
-              <summary className="min-h-11 cursor-pointer content-center rounded-full border border-(--border-subtle) px-3 w-fit">
-                {search.status === "complete"
-                  ? `Sources (${search.sources?.length ?? 0})`
-                  : "Web search " + search.status}
-              </summary>
-              <p className="mt-2 text-(--text-muted)">{search.query}</p>
-              {(search.sources ?? [])
-                .filter((source) => isPublicConversationUrl(source.url))
-                .map((source) => (
+          {metadata?.searches?.map((search) => {
+            const sources = (search.sources ?? []).filter((source) =>
+              isPublicConversationUrl(source.url),
+            );
+            return (
+              <details
+                key={search.id}
+                className="mt-2 text-xs"
+                aria-label="Saved web sources"
+              >
+                <summary className="min-h-11 cursor-pointer content-center rounded-full border border-(--border-subtle) px-3 w-fit">
+                  {search.status === "complete"
+                    ? `Sources (${sources.length})`
+                    : "Web search " + search.status}
+                </summary>
+                <p className="mt-2 text-(--text-muted)">{search.query}</p>
+                {sources.map((source) => (
                   <a
                     key={source.url}
                     href={source.url}
                     target="_blank"
                     rel="noopener noreferrer"
                     referrerPolicy="no-referrer"
-                    className="block underline mt-1"
+                    className="mt-1.5 flex min-h-11 flex-col justify-center rounded-xl bg-(--bg-card) px-3 py-2 text-(--text-main) wrap-break-word focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
                   >
-                    {source.title}
-                    <span className="ml-2 text-(--text-muted)">
+                    <span className="font-medium underline">
+                      {source.title || new URL(source.url).hostname}
+                    </span>
+                    <span className="mt-0.5 text-(--text-muted)">
                       {new URL(source.url).hostname}
                     </span>
                   </a>
                 ))}
-            </details>
-          ))}
+              </details>
+            );
+          })}
           {actionSummaries.map((action) => (
             <p key={action.id} className="mt-2 text-xs text-(--text-muted)">
-              {action.capability_id === "media_volume.set"
-                ? "Media volume"
-                : action.capability_id === "brightness.set_app"
-                  ? "App brightness"
-                  : "Open app"}
-              : {action.outcome.replace(/_/g, " ")}
-              {action.evidence === "client_report"
-                ? " (device report; no recorded receipt)"
-                : ""}
-              {action.count > 1 ? ` · ${action.count} actions` : ""}
+              {conversationActionLabel(action)}
             </p>
           ))}
           {/* Action toolbar (ChatGPT & Perplexity style) */}

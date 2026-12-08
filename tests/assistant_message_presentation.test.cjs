@@ -105,7 +105,10 @@ for (const platform of ["web", "android"]) {
         metadata: { actions: [action("one")] },
       });
       assert.match(reply, /The volume is set/);
-      assert.match(reply, /Voice transcript/);
+      assert.match(
+        reply,
+        platform === "android" ? />Voice</ : /Voice transcript/,
+      );
       const loading = render({
         origin: "text",
         content: "",

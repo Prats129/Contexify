@@ -1,5 +1,47 @@
 import type { ConversationState } from "./conversation";
 
+export function conversationStatus(state: ConversationState): string {
+  switch (state.phase) {
+    case "connecting":
+      return "Connecting…";
+    case "approval":
+      return "Approval needed · Mic paused";
+    case "processing":
+      return state.muted ? "Thinking · Mic muted" : "Thinking…";
+    case "responding":
+      return state.muted ? "Speaking · Mic muted" : "Speaking";
+    case "listening":
+      return state.muted ? "Microphone muted" : "Listening";
+    default:
+      return state.message || "Voice is off";
+  }
+}
+
+export function conversationActionLabel(action: {
+  capability_id: string;
+  outcome: string;
+  evidence?: string;
+  count: number;
+}): string {
+  const name =
+    action.capability_id === "media_volume.set"
+      ? "Media volume"
+      : action.capability_id === "brightness.set_app"
+        ? "App brightness"
+        : action.capability_id === "application.open"
+          ? "Open app"
+          : "Device action";
+  const result =
+    action.outcome === "outcome_unknown"
+      ? "Result unknown"
+      : action.outcome === "handoff_requested"
+        ? "Sent to app"
+        : action.outcome.replace(/_/g, " ");
+  const evidence =
+    action.evidence === "client_report" ? " · No device receipt" : "";
+  return `${name} · ${result}${evidence}${action.count > 1 ? ` · ${action.count} actions` : ""}`;
+}
+
 /** Preferences are not credentials. Scope consent to this account, origin and chat. */
 export function conversationConsentKey(
   userId: string,

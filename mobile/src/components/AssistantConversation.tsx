@@ -7,10 +7,12 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
 import { assistantVoice } from "../../modules/assistant-voice";
 import {
   createConversationSession,
+  conversationStatus,
   operationPlan,
   type ConversationState,
 } from "@contexify/assistant-core";
@@ -50,6 +52,7 @@ export function AssistantConversation({
   onReturnToChat?(): void;
 }) {
   const ref = useRef<ReturnType<typeof createConversationSession> | null>(null);
+  const { bottom } = useSafeAreaInsets();
   const callbacks = useRef({
     onHistoryChanged,
     onStateChange,
@@ -360,6 +363,7 @@ export function AssistantConversation({
     icon?: React.ComponentProps<typeof Feather>["name"],
     appearance: {
       danger?: boolean;
+      primary?: boolean;
       label?: boolean;
       expanded?: boolean;
       badge?: boolean;
@@ -387,7 +391,11 @@ export function AssistantConversation({
         alignItems: "center",
         justifyContent: appearance.label ? "flex-start" : "center",
         borderRadius: 28,
-        backgroundColor: appearance.danger ? "#9f2538" : theme.bgCard,
+        backgroundColor: appearance.danger
+          ? "#9f2538"
+          : appearance.primary
+            ? theme.primaryLight
+            : theme.bgCard,
         opacity: disabled ? 0.4 : 1,
       }}
     >
@@ -400,7 +408,11 @@ export function AssistantConversation({
       )}
       {(!icon || appearance.label) && (
         <Text
-          style={{ color: theme.textMain, fontSize: 14, fontWeight: "600" }}
+          style={{
+            color: appearance.danger ? "#fff" : theme.textMain,
+            fontSize: 14,
+            fontWeight: "600",
+          }}
         >
           {label}
         </Text>
@@ -430,24 +442,16 @@ export function AssistantConversation({
       )}
     </TouchableOpacity>
   );
-  const status = state.muted
-    ? "Microphone muted"
-    : state.phase === "approval"
-      ? "Approve in Contexify - Mic paused"
-      : state.phase === "connecting"
-        ? "Connecting..."
-        : state.phase === "responding"
-          ? "Speaking - You can interrupt"
-          : state.phase === "processing"
-            ? "Thinking..."
-            : state.phase === "listening"
-              ? "Listening"
-              : state.message || "Ready to talk";
+  const status =
+    busy && finishingWake.current && active
+      ? "Saving conversation…"
+      : conversationStatus(state);
   return (
     <View
       style={{
-        paddingHorizontal: 16,
-        paddingVertical: 10,
+        paddingHorizontal: 12,
+        paddingTop: 10,
+        paddingBottom: Math.max(10, bottom + 8),
         gap: 8,
         borderTopWidth: 1,
         borderColor: theme.borderSubtle,
@@ -494,27 +498,12 @@ export function AssistantConversation({
               Up to 10 minutes - Uses microphone, data and battery.
             </Text>
           )}
-          {background && (
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Floating button settings"
-              disabled={busy}
-              onPress={configureFloating}
-              style={{ minHeight: 40, justifyContent: "center" }}
-            >
-              <Text style={{ color: theme.textMain, fontSize: 13 }}>
-                {floating
-                  ? "Floating button enabled - Settings"
-                  : "Show a floating button - Set up"}
-              </Text>
-            </TouchableOpacity>
-          )}
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Privacy details"
             accessibilityState={{ expanded: details }}
             onPress={() => setDetails(!details)}
-            style={{ minHeight: 36, justifyContent: "center" }}
+            style={{ minHeight: 48, justifyContent: "center" }}
           >
             <Text style={{ color: theme.textMuted, fontSize: 13 }}>
               {details ? "Hide details" : "Privacy details"}
@@ -534,23 +523,6 @@ export function AssistantConversation({
           )}
         </ScrollView>
       )}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text
-          accessibilityLiveRegion="polite"
-          style={{ color: theme.textMuted, fontSize: 13, flex: 1 }}
-        >
-          {status}
-        </Text>
-        {!minimized &&
-          (consent || background) &&
-          button(
-            "Voice options",
-            () => setMenu(!menu),
-            busy,
-            "more-horizontal",
-            { expanded: menu },
-          )}
-      </View>
       {menu && !minimized && (consent || background) && (
         <View style={{ gap: 4 }}>
           {background &&
@@ -583,59 +555,68 @@ export function AssistantConversation({
         style={{
           flexDirection: "row",
           alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
+          justifyContent: "center",
+          gap: 6,
         }}
       >
+        {state.phase === "connecting" && (
+          <ActivityIndicator
+            size="small"
+            color={theme.textMuted}
+            importantForAccessibility="no"
+          />
+        )}
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{
+            color: theme.textMain,
+            flexShrink: 1,
+            fontSize: 13,
+            fontWeight: "600",
+            textAlign: "center",
+          }}
+        >
+          {status}
+        </Text>
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+        }}
+      >
+        {!minimized &&
+          (consent || background) &&
+          button(
+            "Voice options",
+            () => setMenu(!menu),
+            busy,
+            "more-horizontal",
+            { expanded: menu },
+          )}
         {active ? (
           <>
             {button(
               minimized ? "Expand" : "Minimize",
-              () => setMinimized(!minimized),
+              () => {
+                setMinimized(!minimized);
+                setMenu(false);
+              },
               false,
               minimized ? "maximize-2" : "minimize-2",
               { badge: minimized && state.phase === "approval" },
             )}
-            {!minimized &&
-              button(
-                "Keyboard / End voice",
-                () => {
-                  void finish();
-                },
-                busy,
-                "type",
-              )}
-            {!minimized && (
-              <View
-                accessible
-                accessibilityLabel={status}
-                style={{
-                  flex: 1,
-                  maxWidth: 116,
-                  height: 56,
-                  borderRadius: 28,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: state.muted ? theme.bgCard : "#2864c9",
-                }}
-              >
-                {state.phase === "connecting" ? (
-                  <ActivityIndicator color="#fff" />
-                ) : (
-                  <Feather
-                    name={state.muted ? "mic-off" : "activity"}
-                    size={30}
-                    color={state.muted ? theme.textMuted : "#fff"}
-                  />
-                )}
-              </View>
-            )}
             {button(
-              state.muted ? "Unmute" : "Mute",
+              state.muted ? "Unmute microphone" : "Mute microphone",
               () => {
                 void ref.current?.setMuted(!state.muted);
               },
-              busy || state.phase === "connecting",
+              busy ||
+                state.phase === "connecting" ||
+                state.phase === "approval",
               state.muted ? "mic-off" : "mic",
             )}
             {button(
@@ -645,7 +626,7 @@ export function AssistantConversation({
               },
               busy,
               "x",
-              { danger: true },
+              { danger: true, label: !minimized },
             )}
           </>
         ) : (
@@ -656,13 +637,15 @@ export function AssistantConversation({
                 void start(ref.current, true);
               },
               busy,
+              undefined,
+              { primary: true },
             )}
             {button(
-              "Keyboard / End voice",
+              "Close voice controls",
               () => {
                 void finish();
               },
-              busy,
+              false,
               "x",
             )}
           </>

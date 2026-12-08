@@ -320,7 +320,7 @@ for (const saved of [true, false]) {
     try {
       assert.equal(options.chatSessionId, "owned-chat");
       assert.equal(options.action, undefined);
-      ui.find("button", "Keyboard / End voice").props.onClick();
+      ui.find("button", "End").props.onClick();
       await ui.flush();
       assert.equal(closed, 0);
       finish(saved);
@@ -967,7 +967,7 @@ for (const platform of ["web", "android"])
       );
       const button = ui.find(
         platform === "web" ? "button" : "TouchableOpacity",
-        "Keyboard / End voice",
+        "End",
       );
       (button.props.onClick ?? button.props.onPress)();
       ui.unmount();

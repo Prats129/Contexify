@@ -3,7 +3,6 @@ import {
   LuMic,
   LuMicOff,
   LuX,
-  LuKeyboard,
   LuMinimize2,
   LuMaximize2,
   LuEllipsis,
@@ -11,6 +10,7 @@ import {
 } from "react-icons/lu";
 import {
   createConversationSession,
+  conversationStatus,
   type ConversationAccess,
   type ConversationAudio,
   type ConversationState,
@@ -161,23 +161,14 @@ export function AssistantConversation({
     }
   }
   const buttonClass =
-    "inline-flex h-12 min-w-12 items-center justify-center rounded-full bg-(--bg-card) px-3 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2";
-  const status = state.muted
-    ? "Microphone muted"
-    : state.phase === "connecting"
-      ? "Connecting..."
-      : state.phase === "responding"
-        ? "Speaking - You can interrupt"
-        : state.phase === "processing"
-          ? "Thinking..."
-          : state.phase === "listening"
-            ? "Listening"
-            : state.message || "Ready to talk";
+    "inline-flex h-12 min-w-12 items-center justify-center rounded-full bg-(--bg-card) px-3 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)";
+  const status =
+    busy && active ? "Saving conversation…" : conversationStatus(state);
   return (
     <section
       ref={panel}
       aria-label="Live conversation controls"
-      className={`fixed bottom-3 left-1/2 z-40 w-[calc(100%-2rem)] ${minimized ? "max-w-sm" : "max-w-xl"} -translate-x-1/2 rounded-3xl border border-(--border-subtle) bg-(--bg-app) p-4 text-(--text-main) shadow-xl`}
+      className={`fixed bottom-3 left-1/2 z-40 max-h-[calc(100dvh-2rem)] overflow-y-auto w-[calc(100%-1rem)] ${minimized ? "max-w-sm" : "max-w-xl"} -translate-x-1/2 rounded-3xl border border-(--border-subtle) bg-(--bg-app) p-3 text-(--text-main) shadow-xl`}
     >
       {!active && !minimized && (
         <div className="mb-3 max-h-72 overflow-y-auto">
@@ -226,23 +217,6 @@ export function AssistantConversation({
           )}
         </div>
       )}
-      <div className="mb-2 flex items-center gap-2">
-        <p role="status" className="flex-1 text-sm text-(--text-muted)">
-          {status}
-        </p>
-        {!minimized && consent && (
-          <button
-            type="button"
-            aria-label="Voice options"
-            aria-expanded={menu}
-            className={buttonClass}
-            disabled={busy}
-            onClick={() => setMenu(!menu)}
-          >
-            <LuEllipsis size={22} />
-          </button>
-        )}
-      </div>
       {menu && consent && !minimized && (
         <div className="mb-2">
           <button
@@ -257,90 +231,112 @@ export function AssistantConversation({
           </button>
         </div>
       )}
-      <div className="flex items-center justify-between gap-2">
-        {active ? (
-          <>
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          className={`flex min-h-12 min-w-0 flex-[1_1_8rem] items-center gap-2 rounded-3xl px-3 ${active ? "bg-primary-light-theme" : "bg-(--bg-card)"}`}
+        >
+          <LuAudioLines size={19} className="shrink-0" aria-hidden="true" />
+          <p
+            role="status"
+            className="min-w-0 text-sm font-medium wrap-break-word"
+          >
+            {status}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!minimized && consent && (
             <button
               type="button"
+              aria-label="Voice options"
+              title="Voice options"
+              aria-expanded={menu}
               className={buttonClass}
-              aria-label={minimized ? "Expand" : "Minimize"}
-              onClick={() => setMinimized(!minimized)}
-            >
-              {minimized ? (
-                <LuMaximize2 size={21} />
-              ) : (
-                <LuMinimize2 size={21} />
-              )}
-            </button>
-            {!minimized && (
-              <>
-                <button
-                  type="button"
-                  className={buttonClass}
-                  aria-label="Keyboard / End voice"
-                  disabled={busy}
-                  onClick={() => {
-                    void finish();
-                  }}
-                >
-                  <LuKeyboard size={22} />
-                </button>
-                <div
-                  aria-hidden="true"
-                  className={`flex h-14 max-w-36 flex-1 items-center justify-center rounded-full ${state.muted ? "bg-(--bg-card)" : "bg-blue-600 text-white"}`}
-                >
-                  <LuAudioLines size={30} />
-                </div>
-              </>
-            )}
-            <button
-              type="button"
-              className={buttonClass}
-              aria-label={state.muted ? "Unmute" : "Mute"}
-              disabled={busy || state.phase === "connecting"}
-              onClick={() => {
-                void ref.current?.setMuted(!state.muted);
-              }}
-            >
-              {state.muted ? <LuMicOff size={22} /> : <LuMic size={22} />}
-            </button>
-            <button
-              type="button"
-              className={`${buttonClass} bg-rose-800 text-white`}
-              aria-label="End"
               disabled={busy}
-              onClick={() => {
-                void finish();
-              }}
+              onClick={() => setMenu(!menu)}
             >
-              <LuX size={22} />
+              <LuEllipsis size={22} aria-hidden="true" />
             </button>
-          </>
-        ) : (
-          <>
-            <button
-              type="button"
-              className={`${buttonClass} px-5 text-sm`}
-              disabled={!consent || busy}
-              onClick={() => {
-                void start();
-              }}
-            >
-              Start conversation
-            </button>
-            <button
-              type="button"
-              className={buttonClass}
-              aria-label="Keyboard / End voice"
-              disabled={busy}
-              onClick={() => {
-                void finish();
-              }}
-            >
-              <LuX size={22} />
-            </button>
-          </>
-        )}
+          )}
+          {active ? (
+            <>
+              <button
+                type="button"
+                className={buttonClass}
+                aria-label={minimized ? "Expand" : "Minimize"}
+                title={
+                  minimized
+                    ? "Expand voice controls"
+                    : "Minimize voice controls"
+                }
+                onClick={() => {
+                  setMinimized(!minimized);
+                  setMenu(false);
+                }}
+              >
+                {minimized ? (
+                  <LuMaximize2 size={20} aria-hidden="true" />
+                ) : (
+                  <LuMinimize2 size={20} aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                className={buttonClass}
+                aria-label={state.muted ? "Unmute" : "Mute"}
+                title={state.muted ? "Unmute microphone" : "Mute microphone"}
+                disabled={busy || state.phase === "connecting"}
+                onClick={() => {
+                  void ref.current?.setMuted(!state.muted);
+                }}
+              >
+                {state.muted ? (
+                  <LuMicOff size={20} aria-hidden="true" />
+                ) : (
+                  <LuMic size={20} aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                className={`${buttonClass} gap-1.5 bg-rose-800 text-white`}
+                aria-label="End"
+                title="End voice and return to typing"
+                disabled={busy}
+                onClick={() => {
+                  void finish();
+                }}
+              >
+                <LuX size={20} aria-hidden="true" />
+                {!minimized && (
+                  <span className="text-sm font-semibold">End</span>
+                )}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className={`${buttonClass} bg-primary-light-theme text-sm font-semibold`}
+                disabled={!consent || busy}
+                onClick={() => {
+                  void start();
+                }}
+              >
+                Start conversation
+              </button>
+              <button
+                type="button"
+                className={buttonClass}
+                aria-label="Close voice controls"
+                disabled={busy}
+                onClick={() => {
+                  void finish();
+                }}
+              >
+                <LuX size={20} aria-hidden="true" />
+              </button>
+            </>
+          )}
+        </div>
       </div>
       {onReturnToChat && (
         <button

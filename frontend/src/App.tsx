@@ -8,7 +8,13 @@ import {
   type ConversationAudio,
 } from "@contexify/assistant-core";
 import { useConversationState } from "./hooks/useConversationState";
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+} from "react";
 import { mergeHistoryWindow } from "./services/conversation_store";
 import { apiService } from "./services/api";
 import { Sidebar } from "./components/Sidebar/Sidebar";
@@ -194,12 +200,17 @@ export const App: React.FC = () => {
     setVoiceConsentKey("");
     setVoiceAudio(undefined);
   }, [currentUser?.id]);
-  const displayedMessages =
-    liveChatId &&
-    liveChatId === activeSessionId &&
-    !conversation.state.hasNewerHistory
-      ? projectConversationMessages(messages, liveState.turns, liveChatId)
-      : messages;
+  const hasNewerHistory = conversation.state.hasNewerHistory;
+  const displayedMessages = useMemo(
+    () =>
+      liveChatId &&
+      liveChatId === activeSessionId &&
+      !hasNewerHistory &&
+      liveState.turns.length > 0
+        ? projectConversationMessages(messages, liveState.turns, liveChatId)
+        : messages,
+    [activeSessionId, hasNewerHistory, liveChatId, liveState.turns, messages],
+  );
 
   const [userModalTab, setUserModalTab] = useState<"login" | "register">(
     "login",

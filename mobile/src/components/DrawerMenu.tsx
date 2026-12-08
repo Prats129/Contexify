@@ -751,6 +751,9 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           borderColor: theme.primaryBorder,
                         },
                       ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      accessibilityHint="Long press for chat options"
                       onPress={() => handleSelect(s.id)}
                       onLongPress={(e) => handleSessionLongPress(s, e)}
                       delayLongPress={350}

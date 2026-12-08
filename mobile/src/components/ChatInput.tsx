@@ -9,6 +9,7 @@ import {
   ScrollView,
   Platform,
   Keyboard,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Feather from "@expo/vector-icons/Feather";
@@ -86,21 +87,30 @@ export const ChatInput: React.FC<ChatInputProps> = ({
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(() =>
     Keyboard.isVisible(),
   );
-  const [isExpanded, setIsExpanded] = useState(false);
+  const [isMultiline, setIsExpanded] = useState(false);
+  const { width, fontScale } = useWindowDimensions();
+  const isExpanded =
+    isMultiline || Boolean(onTalk && (width < 360 || fontScale > 1.2));
+  const showSend =
+    !onTalk ||
+    isSending ||
+    query.trim().length > 0 ||
+    attachedMedia.length > 0 ||
+    documents.length > 0;
 
   const handleContentSizeChange = (e: {
     nativeEvent: { contentSize: { height: number } };
   }) => {
     const height = e.nativeEvent.contentSize.height;
     if (height > 36 || query.includes("\n")) {
-      if (!isExpanded) setIsExpanded(true);
+      if (!isMultiline) setIsExpanded(true);
     }
   };
 
   const handleTextChange = (text: string) => {
     onChangeQuery(text);
     if (!text.trim() || (!text.includes("\n") && text.trim().length < 15)) {
-      if (isExpanded) setIsExpanded(false);
+      if (isMultiline) setIsExpanded(false);
     }
   };
 
@@ -257,48 +267,58 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       {onTalk && (
         <TouchableOpacity
           accessibilityRole="button"
-          accessibilityLabel="Talk in this chat"
+          accessibilityLabel="Start live voice conversation"
+          accessibilityState={{ disabled: isSending || isBusy || isUploading }}
           onPress={onTalk}
           disabled={isSending || isBusy || isUploading}
           style={{
-            minHeight: 44,
-            minWidth: 44,
+            minHeight: 48,
+            minWidth: 48,
+            borderRadius: 24,
+            backgroundColor: theme.primaryLight,
+            opacity: isSending || isBusy || isUploading ? 0.4 : 1,
             justifyContent: "center",
             alignItems: "center",
           }}
         >
-          <Ionicons name="pulse" size={24} color={theme.primary} />
+          <Ionicons name="pulse" size={24} color={theme.textMain} />
         </TouchableOpacity>
       )}
       {/* Action: Send or Stop Button */}
-      {isSending ? (
-        <TouchableOpacity
-          style={[styles.stopButton, { backgroundColor: theme.danger }]}
-          onPress={handleStopPress}
-          activeOpacity={0.8}
-        >
-          <View style={styles.stopSquare} />
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity
-          style={[
-            styles.sendButton,
-            {
-              backgroundColor: canSend ? theme.primary : theme.borderSubtle,
-              opacity: canSend ? 1 : 0.4,
-            },
-          ]}
-          onPress={handleSendPress}
-          disabled={!canSend}
-          activeOpacity={0.8}
-        >
-          <Feather
-            name="arrow-up"
-            size={18}
-            color={canSend ? "#ffffff" : theme.textMuted}
-          />
-        </TouchableOpacity>
-      )}
+      {showSend &&
+        (isSending ? (
+          <TouchableOpacity
+            style={[styles.stopButton, { backgroundColor: theme.danger }]}
+            accessibilityRole="button"
+            accessibilityLabel="Stop generating"
+            onPress={handleStopPress}
+            activeOpacity={0.8}
+          >
+            <View style={styles.stopSquare} />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[
+              styles.sendButton,
+              {
+                backgroundColor: canSend ? theme.primary : theme.borderSubtle,
+                opacity: canSend ? 1 : 0.4,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
+            accessibilityState={{ disabled: !canSend }}
+            onPress={handleSendPress}
+            disabled={!canSend}
+            activeOpacity={0.8}
+          >
+            <Feather
+              name="arrow-up"
+              size={18}
+              color={canSend ? "#ffffff" : theme.textMuted}
+            />
+          </TouchableOpacity>
+        ))}
     </View>
   );
 
@@ -486,6 +506,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
         {/* Text Input */}
         <TextInput
+          accessibilityLabel="Message"
           style={[
             isExpanded ? styles.textInputExpanded : styles.textInputCollapsed,
             {

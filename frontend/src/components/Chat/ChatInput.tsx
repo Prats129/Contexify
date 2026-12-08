@@ -302,6 +302,13 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     attachedMedia.length > 0 ||
     isUploading;
 
+  const showSend =
+    !onTalk ||
+    isSending ||
+    Boolean(inputQuery.trim()) ||
+    attachedMedia.length > 0 ||
+    documents.length > 0;
+
   return (
     <div className="p-2 sm:p-4 max-w-4xl w-full mx-auto shrink-0 flex flex-col gap-1.5 sm:gap-2">
       {/* Docked Reply Context Preview */}
@@ -448,6 +455,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
           {/* Center/Top: Textarea (single-line pill initially, full-width at top when expanded) */}
           <textarea
+            aria-label="Message"
             ref={textareaRef}
             value={inputQuery}
             onChange={(e) => setInputQuery(e.target.value)}
@@ -497,8 +505,8 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                 onClick={onTalk}
                 disabled={isSending || isBusy || isUploading}
                 aria-label="Start live voice conversation"
-                title="Talk naturally"
-                className="min-h-11 min-w-11 rounded-full text-primary-theme hover:bg-(--border-subtle) disabled:opacity-50 flex items-center justify-center"
+                title="Start live voice conversation"
+                className="min-h-11 min-w-11 rounded-full bg-primary-light-theme text-(--text-main) hover:bg-(--border-subtle) disabled:opacity-50 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
               >
                 <LuAudioLines size={22} aria-hidden="true" />
               </button>
@@ -663,41 +671,46 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             </div>
 
             {/* Right Action: Stop or Send */}
-            {isSending ? (
-              <button
-                type="button"
-                onClick={onStopGeneration}
-                className="w-8 h-8 rounded-full bg-primary-theme hover:opacity-90 text-white flex items-center justify-center cursor-pointer shrink-0 transition-transform active:scale-95 shadow-md"
-                title="Stop generating"
-              >
-                <div className="w-2.5 h-2.5 bg-white rounded-xs" />
-              </button>
-            ) : (
-              <button
-                type="submit"
-                className="w-8 h-8 rounded-full bg-primary-theme hover:opacity-90 disabled:opacity-30 text-white flex items-center justify-center disabled:cursor-not-allowed shrink-0 disabled:shadow-none transition-all"
-                disabled={
-                  isBusy ||
-                  isUploading ||
-                  (!inputQuery.trim() &&
-                    attachedMedia.length === 0 &&
-                    documents.length === 0)
-                }
-                title={isBusy ? "Loading conversation…" : "Send Question"}
-              >
-                <LuArrowUp size={18} />
-              </button>
-            )}
+            {showSend &&
+              (isSending ? (
+                <button
+                  type="button"
+                  onClick={onStopGeneration}
+                  className="w-8 h-8 rounded-full bg-primary-theme hover:opacity-90 text-white flex items-center justify-center cursor-pointer shrink-0 transition-transform active:scale-95 shadow-md"
+                  aria-label="Stop generating"
+                  title="Stop generating"
+                >
+                  <div className="w-2.5 h-2.5 bg-white rounded-xs" />
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  aria-label="Send message"
+                  className="w-8 h-8 rounded-full bg-primary-theme hover:opacity-90 disabled:opacity-30 text-white flex items-center justify-center disabled:cursor-not-allowed shrink-0 disabled:shadow-none transition-all"
+                  disabled={
+                    isBusy ||
+                    isUploading ||
+                    (!inputQuery.trim() &&
+                      attachedMedia.length === 0 &&
+                      documents.length === 0)
+                  }
+                  title={isBusy ? "Loading conversation…" : "Send Question"}
+                >
+                  <LuArrowUp size={18} />
+                </button>
+              ))}
           </div>
         </div>
       </form>
 
-      <div className="text-center text-[11px] text-(--text-muted) flex items-center justify-center gap-1.5">
-        <LuDatabase size={11} />
-        <span>
-          Persistent Relational Storage • Real-time Stream with Citations
-        </span>
-      </div>
+      {!onTalk && (
+        <div className="text-center text-[11px] text-(--text-muted) flex items-center justify-center gap-1.5">
+          <LuDatabase size={11} />
+          <span>
+            Persistent Relational Storage • Real-time Stream with Citations
+          </span>
+        </div>
+      )}
     </div>
   );
 };

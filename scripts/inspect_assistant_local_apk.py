@@ -233,7 +233,7 @@ def inspect(
         assert host.encode() in archive.read("assets/index.android.bundle")
         bundle = archive.read("assets/index.android.bundle")
         for marker in (
-            b"Keyboard / End voice",
+            b"Close voice controls",
             b"contexify.live-consent.v2:",
             b"Return to voice chat",
             b"Microphone muted",
