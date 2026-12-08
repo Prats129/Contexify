@@ -46,6 +46,8 @@ export interface DeviceControls {
   saveReminderCopy?(userId: string, id: string): Promise<void>;
   requestReminderNotifications?(): Promise<boolean>;
   supportsPlan?(plan: OperationPlan): boolean;
+  supportsExpandedAppCatalog?(): boolean;
+  createApplicationPlanId?(): string | undefined;
   executePlan?(userId: string, plan: OperationPlan): Promise<OperationResult>;
   reconcilePlans?(userId: string): Promise<OperationResult[]>;
   readVolumeContext?(userId: string, signal: AbortSignal): Promise<unknown>;

@@ -158,7 +158,7 @@ export function AssistantPreview({
       if (operation === controlOperation.current)
         setControlMessage(
           (error as { code?: string } | null)?.code === "ERR_APP_UNAVAILABLE"
-            ? "The required app has no single reviewed launcher. Install Spotify or use one reviewed Clock app; you can also open it manually. No part of this plan was started."
+            ? "The requested app has no single reviewed launcher. Check that it’s installed or open it manually. No part of this plan was started."
             : "Plan execution or recovery is unavailable. Use a compatible Android build and signed-in device. Check previous actions before making a new request; nothing will retry automatically.",
         );
     } finally {
@@ -373,6 +373,7 @@ export function AssistantPreview({
         ? (signal) => volumeControls.readVolumeContext!(volumeUserId, signal)
         : undefined,
       volumeControls?.supportsPlan ?? supportedOperationPlan,
+      volumeAllowed ? volumeControls?.createApplicationPlanId : undefined,
     );
     sessionRef.current = session;
     const wake = createWakeSession(
@@ -412,7 +413,13 @@ export function AssistantPreview({
       session.dispose();
       sessionRef.current = null;
     };
-  }, [voiceAllowed, volumeUserId, volumeControls, planningAllowed]);
+  }, [
+    voiceAllowed,
+    volumeUserId,
+    volumeControls,
+    planningAllowed,
+    volumeAllowed,
+  ]);
   useEffect(() => {
     const command = handsFreeCommand;
     const session = sessionRef.current;
@@ -897,7 +904,7 @@ export function AssistantPreview({
                       ? "Type or speak a public test command. Approve each supported action in Android."
                       : "Send a command to review its plan. Device actions are unavailable in this build."
                     : volumeAllowed
-                      ? "AI is off. Type or dictate an exact command, review it, then confirm supported setting changes."
+                      ? "AI is off. Type or dictate an exact command, then confirm supported actions in Android."
                       : Platform.OS === "ios" && remindersAllowed
                         ? "Typed commands are previews here. Use Reminders and settings or iPhone alarms and timers to review private schedules."
                         : "Type or dictate a command, then review the steps. Device actions are unavailable here."}

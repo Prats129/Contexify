@@ -55,6 +55,28 @@ test("only a final app handoff is supported; older binaries preview the whole pl
   );
 });
 
+test("the expanded app catalog requires the compatible binary and exact evidence", (t) => {
+  const native = { operationCapabilitiesV2: () => capabilities };
+  const f = fixture(t, { native });
+  const p = plan([
+    {
+      action: { capability_id: "application.open", application_id: "youtube" },
+    },
+  ]);
+  assert.equal(f.api.supportsPlan(p), false);
+  f.native.createApplicationPlanId = () => id;
+  assert.equal(f.api.supportsExpandedAppCatalog(), true);
+  assert.equal(f.api.supportsPlan(p), true);
+  const evidence = handoff(p);
+  evidence.steps[0].result.application_id = "youtube";
+  assert.throws(() => core.operationResult(evidence, p), /Invalid app handoff/);
+  evidence.steps[0].result.package_id = "com.google.android.youtube";
+  assert.equal(
+    core.operationResult(evidence, p).steps[0].state,
+    "handoff_requested",
+  );
+});
+
 test("handoff evidence never claims app visibility, playback or verified delivery", () => {
   const p = plan();
   const value = core.operationResult(handoff(p), p);

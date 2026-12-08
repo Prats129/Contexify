@@ -10,7 +10,7 @@ internal data class OperationStep(val id: Int, val capability: String, val perce
     when (capability) {
       "media_volume.set" -> require(percent != null && percent in 0..70 && applicationId == null)
       "brightness.set_app" -> require(percent != null && percent in 10..100 && applicationId == null)
-      "application.open" -> require(percent == null && applicationId in setOf("spotify", "clock"))
+      "application.open" -> require(percent == null && ReviewedApplications.packages.containsKey(applicationId))
       else -> throw IllegalArgumentException("The entire plan must have compiled handlers.")
     }
   }

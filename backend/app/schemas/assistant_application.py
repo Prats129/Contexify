@@ -12,6 +12,20 @@ from app.schemas.assistant import (
 from app.schemas.assistant_operations import OperationIdentity
 from app.schemas.assistant_security import SecurityModel
 
+APPLICATION_PACKAGES = {
+    "spotify": ("com.spotify.music",),
+    "clock": (
+        "com.google.android.deskclock",
+        "com.android.deskclock",
+        "com.sec.android.app.clockpackage",
+    ),
+    "whatsapp": ("com.whatsapp",),
+    "youtube": ("com.google.android.youtube",),
+    "google_maps": ("com.google.android.apps.maps",),
+    "chrome": ("com.android.chrome",),
+    "gmail": ("com.google.android.gm",),
+}
+
 
 class ApplicationAction(OpenApplicationAction):
     # Native resolves this from the compiled catalog; the model cannot select it.
@@ -20,13 +34,16 @@ class ApplicationAction(OpenApplicationAction):
         "com.google.android.deskclock",
         "com.android.deskclock",
         "com.sec.android.app.clockpackage",
+        "com.whatsapp",
+        "com.google.android.youtube",
+        "com.google.android.apps.maps",
+        "com.android.chrome",
+        "com.google.android.gm",
     ]
 
     @model_validator(mode="after")
     def validate_handler(self):
-        if (self.application_id == "spotify") != (
-            self.package_id == "com.spotify.music"
-        ):
+        if self.package_id not in APPLICATION_PACKAGES[self.application_id]:
             raise ValueError("Package does not belong to the reviewed application.")
         return self
 

@@ -1,5 +1,10 @@
 import { dataRecord, validateProposal } from "./validation";
 import type { ProposalStep } from "./contracts";
+import {
+  isApplicationId,
+  reviewedApplications,
+  type ApplicationId,
+} from "./applications";
 
 export interface OperationPlan {
   readonly protocol_version: 2;
@@ -49,7 +54,7 @@ export interface OperationResult {
             | "failed"
             | "cancelled"
             | "outcome_unknown";
-          readonly application_id: "spotify" | "clock";
+          readonly application_id: ApplicationId;
           readonly package_id: string;
           readonly receipt_recorded: boolean;
         }
@@ -190,14 +195,6 @@ export function operationResult(
           ["outcome", "application_id", "package_id", "receipt_recorded"],
           ["outcome", "application_id", "package_id", "receipt_recorded"],
         );
-        const packages: Record<string, readonly string[]> = {
-          spotify: ["com.spotify.music"],
-          clock: [
-            "com.google.android.deskclock",
-            "com.android.deskclock",
-            "com.sec.android.app.clockpackage",
-          ],
-        };
         if (
           result.outcome !== step.state ||
           ![
@@ -206,13 +203,11 @@ export function operationResult(
             "cancelled",
             "outcome_unknown",
           ].includes(String(result.outcome)) ||
-          typeof result.application_id !== "string" ||
+          !isApplicationId(result.application_id) ||
           typeof result.package_id !== "string" ||
-          !Object.prototype.hasOwnProperty.call(
-            packages,
-            result.application_id,
+          !reviewedApplications[result.application_id].packages.includes(
+            result.package_id,
           ) ||
-          !packages[result.application_id].includes(result.package_id) ||
           typeof result.receipt_recorded !== "boolean" ||
           (result.outcome === "cancelled" && result.receipt_recorded) ||
           (expected &&

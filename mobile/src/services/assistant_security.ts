@@ -290,7 +290,16 @@ export function createAssistantDeviceSecurity(
         )
       )
         return false;
-      return supportedOperationPlan(plan, capabilities);
+      return (
+        supportedOperationPlan(plan, capabilities) &&
+        (typeof bridge.createApplicationPlanId === "function" ||
+          plan.steps.every(
+            ({ action }) =>
+              action.capability_id !== "application.open" ||
+              action.application_id === "spotify" ||
+              action.application_id === "clock",
+          ))
+      );
     } catch {
       return false;
     }
@@ -1015,6 +1024,22 @@ export function createAssistantDeviceSecurity(
         await api.clearReminderData();
     },
     supportsPlan,
+    supportsExpandedAppCatalog() {
+      try {
+        return (
+          typeof controlBridge("volume").createApplicationPlanId === "function"
+        );
+      } catch {
+        return false;
+      }
+    },
+    createApplicationPlanId() {
+      try {
+        return controlBridge("volume").createApplicationPlanId?.();
+      } catch {
+        return undefined;
+      }
+    },
     async executePlan(
       userId: string,
       plan: OperationPlan,

@@ -76,6 +76,7 @@ interface SecurityModule {
   clearReminders?(): Promise<void>;
   /** Compiled support only; never grants authority. Missing on older binaries. */
   operationCapabilitiesV2?(): unknown;
+  createApplicationPlanId?(): string;
   executePlanV2?(
     origin: string,
     userId: string,

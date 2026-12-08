@@ -14,11 +14,15 @@ from app.core.config import settings
 
 
 def live_config(
-    platform: str, *, web_search: bool = False, voice_end: bool = False
+    platform: str,
+    *,
+    web_search: bool = False,
+    voice_end: bool = False,
+    expanded_app_catalog: bool = False,
 ) -> types.LiveConnectConfig:
     functions = []
     if platform == "android":
-        functions.extend(live_functions())
+        functions.extend(live_functions(expanded_app_catalog=expanded_app_catalog))
     if web_search:
         functions.append(SEARCH_FUNCTION)
     if voice_end:
@@ -87,7 +91,11 @@ def live_config(
 
 @asynccontextmanager
 async def connect_live(
-    platform: str, *, web_search: bool = False, voice_end: bool = False
+    platform: str,
+    *,
+    web_search: bool = False,
+    voice_end: bool = False,
+    expanded_app_catalog: bool = False,
 ) -> AsyncGenerator[live.AsyncSession]:
     require_configured()
     client = genai.Client(
@@ -106,7 +114,12 @@ async def connect_live(
         client._api_client._websocket_ssl_ctx["happy_eyeballs_delay"] = 0.25
         async with client.aio.live.connect(
             model=MODEL,
-            config=live_config(platform, web_search=web_search, voice_end=voice_end),
+            config=live_config(
+                platform,
+                web_search=web_search,
+                voice_end=voice_end,
+                expanded_app_catalog=expanded_app_catalog,
+            ),
         ) as session:
             yield session
     finally:

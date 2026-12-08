@@ -4,6 +4,7 @@ import type {
   OpenApplicationAction,
   VolumeAction,
 } from "./contracts";
+import { isApplicationId } from "./applications";
 
 export type AssistantAction =
   | BrightnessAction
@@ -56,10 +57,7 @@ export function validateAction(value: unknown): AssistantAction {
       ["capability_id", "schema_version", "application_id"],
       ["capability_id", "application_id"],
     );
-    if (
-      action.application_id !== "spotify" &&
-      action.application_id !== "clock"
-    )
+    if (!isApplicationId(action.application_id))
       throw new Error("Unknown application catalog entry.");
     return {
       capability_id: capability,

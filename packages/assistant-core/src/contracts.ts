@@ -45,7 +45,14 @@ export type CreateTaskRequest = {
 export type OpenApplicationAction = {
   capability_id: "application.open";
   schema_version?: 1;
-  application_id: "spotify" | "clock";
+  application_id:
+    | "spotify"
+    | "clock"
+    | "whatsapp"
+    | "youtube"
+    | "google_maps"
+    | "chrome"
+    | "gmail";
 };
 
 export type PlanningActions = {

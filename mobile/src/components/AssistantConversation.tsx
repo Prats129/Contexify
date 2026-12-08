@@ -159,6 +159,19 @@ export function AssistantConversation({
               .then(() => wakeActivation.context)
           : controls.conversationContext!(userId, signal),
       webSearch: true,
+      socket: controls.supportsExpandedAppCatalog?.()
+        ? (url) => {
+            // React Native accepts request headers beyond the DOM signature.
+            const AndroidSocket = WebSocket as unknown as new (
+              url: string,
+              protocols: null,
+              options: { headers: Record<string, string> },
+            ) => WebSocket;
+            return new AndroidSocket(url, null, {
+              headers: { "X-Contexify-App-Catalog": "2" },
+            });
+          }
+        : undefined,
       onEndRequested: wakeActivation
         ? () => {
             void finish();
@@ -199,6 +212,13 @@ export function AssistantConversation({
           return outcome === "pending" || outcome === "skipped"
             ? "failed"
             : (outcome ?? "outcome_unknown");
+        } catch (error) {
+          if (
+            action.capability_id === "application.open" &&
+            (error as { code?: string } | null)?.code === "ERR_APP_UNAVAILABLE"
+          )
+            return "unsupported";
+          throw error;
         } finally {
           signal.removeEventListener("abort", cancel);
         }

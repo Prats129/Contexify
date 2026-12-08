@@ -21,5 +21,10 @@
     <package android:name="com.google.android.deskclock" />
     <package android:name="com.android.deskclock" />
     <package android:name="com.sec.android.app.clockpackage" />
+    <package android:name="com.whatsapp" />
+    <package android:name="com.google.android.youtube" />
+    <package android:name="com.google.android.apps.maps" />
+    <package android:name="com.android.chrome" />
+    <package android:name="com.google.android.gm" />
   </queries>
 </manifest>

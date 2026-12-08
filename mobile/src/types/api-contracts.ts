@@ -374,7 +374,14 @@ export type CreateTaskRequest = {
 export type OpenApplicationAction = {
   capability_id: "application.open";
   schema_version?: 1;
-  application_id: "spotify" | "clock";
+  application_id:
+    | "spotify"
+    | "clock"
+    | "whatsapp"
+    | "youtube"
+    | "google_maps"
+    | "chrome"
+    | "gmail";
 };
 
 export type ProposalStep = {
@@ -691,12 +698,24 @@ export type PercentOperationRequest = {
 export type ApplicationAction = {
   capability_id: "application.open";
   schema_version?: 1;
-  application_id: "spotify" | "clock";
+  application_id:
+    | "spotify"
+    | "clock"
+    | "whatsapp"
+    | "youtube"
+    | "google_maps"
+    | "chrome"
+    | "gmail";
   package_id:
     | "com.spotify.music"
     | "com.google.android.deskclock"
     | "com.android.deskclock"
-    | "com.sec.android.app.clockpackage";
+    | "com.sec.android.app.clockpackage"
+    | "com.whatsapp"
+    | "com.google.android.youtube"
+    | "com.google.android.apps.maps"
+    | "com.android.chrome"
+    | "com.google.android.gm";
 };
 
 export type ApplicationClaim = {

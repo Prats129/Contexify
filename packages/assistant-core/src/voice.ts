@@ -1,4 +1,5 @@
 import { planCommand } from "./planner";
+import { reviewedApplications } from "./applications";
 import {
   operationPlan,
   supportedOperationPlan,
@@ -70,7 +71,7 @@ export function describeAction(value: AssistantAction): string {
     case "brightness.set_app":
       return `Set app brightness to ${action.percent}%.`;
     case "application.open":
-      return `Open ${action.application_id === "spotify" ? "Spotify" : "Clock"}.`;
+      return `Open ${reviewedApplications[action.application_id].label}.`;
   }
 }
 
@@ -81,6 +82,7 @@ export function createCommandSession(
   planner?: CommandPlanner,
   readVolumeContext?: VolumeContextReader,
   supportsPlan: (plan: OperationPlan) => boolean = supportedOperationPlan,
+  createApplicationPlanId?: () => string | undefined,
 ) {
   let state: CommandSessionState = {
     transcript: "",
@@ -254,6 +256,38 @@ export function createCommandSession(
     async review() {
       if (disposed || state.phase !== "idle") return;
       invalidate();
+      const parsed = createApplicationPlanId
+        ? planCommand(state.transcript)
+        : undefined;
+      if (parsed?.status === "proposed" && parsed.proposal.steps.length === 1) {
+        const [step] = parsed.proposal.steps;
+        if (step.action.capability_id === "application.open") {
+          const id = createApplicationPlanId?.();
+          const expiresAt = Date.now() + 180000;
+          const plan = id && operationPlan(id, 1, expiresAt, [step]);
+          if (plan && supportsPlan(plan)) {
+            const review = reviewedCommand(
+              [step.action],
+              "local",
+              expiresAt,
+              undefined,
+              plan,
+            );
+            remember(review);
+            update({
+              reviewed: review,
+              preview: [
+                {
+                  description: describeAction(step.action),
+                  availableOnPlatform: true,
+                },
+              ],
+              message: "Review the app in Android confirmation.",
+            });
+            return;
+          }
+        }
+      }
       if (state.planningConsent && planner) {
         const version = generation;
         const controller = new AbortController();
@@ -343,7 +377,7 @@ export function createCommandSession(
         }
         return;
       }
-      const result = planCommand(state.transcript, "user");
+      const result = parsed ?? planCommand(state.transcript, "user");
       const localReview =
         result.status === "proposed"
           ? reviewedCommand(

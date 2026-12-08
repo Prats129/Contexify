@@ -6,6 +6,7 @@ import math
 import time
 from collections.abc import Awaitable, Callable
 from threading import BoundedSemaphore
+from typing import get_args
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -19,6 +20,7 @@ from app.assistant.planning_provider import (
     ProviderQuotaExceeded,
     ProviderUnavailable,
 )
+from app.schemas.assistant import LegacyApplicationId, OpenApplicationAction
 from app.schemas.assistant_communication import (
     COMMUNICATION_PROPOSAL_ADAPTER,
     CommunicationProposal,
@@ -59,7 +61,14 @@ def parse_proposal(
         raise InvalidProposal(True) from None
     try:
         adapter = COMMUNICATION_PROPOSAL_ADAPTER if communications else PROPOSAL_ADAPTER
-        return adapter.validate_python(value)
+        proposal = adapter.validate_python(value)
+        if isinstance(proposal, PlanningActions) and any(
+            isinstance(step.action, OpenApplicationAction)
+            and step.action.application_id not in get_args(LegacyApplicationId)
+            for step in proposal.steps
+        ):
+            raise InvalidProposal(False)
+        return proposal
     except ValidationError as error:
         # Never repair an authority injection, invalid capability, policy value or DAG.
         fatal = {"extra_forbidden", "union_tag_invalid", "literal_error", "value_error"}

@@ -74,9 +74,10 @@ class ConversationSocketFixture(bootstrap.AssistantSecurityFixture):
 
         return asyncio.run(send())
 
-    def socket(self):
+    def socket(self, headers=None):
         return self.client.websocket_connect(
-            "wss://api.fixture.invalid/api/v1/assistant/conversation/stream"
+            "wss://api.fixture.invalid/api/v1/assistant/conversation/stream",
+            headers=headers or {},
         )
 
 
@@ -97,12 +98,16 @@ class ConversationTests(ConversationSocketFixture):
         self.closed = False
         self.search_enabled = False
         self.voice_end_enabled: bool = False
+        self.expanded_app_catalog: bool = False
 
         @asynccontextmanager
-        async def connect(platform, *, web_search=False, voice_end=False):
+        async def connect(
+            platform, *, web_search=False, voice_end=False, expanded_app_catalog=False
+        ):
             self.assertIn(platform, ("android", "web"))
             self.search_enabled = web_search
             self.voice_end_enabled = voice_end
+            self.expanded_app_catalog = expanded_app_catalog
             try:
                 yield self.provider
             finally:
@@ -584,6 +589,30 @@ class ConversationTests(ConversationSocketFixture):
         ):
             with self.assertRaises(ValueError):
                 parse_device_action("request_media_volume_set", arguments)
+
+    def test_expanded_app_catalog_requires_android_client_opt_in(self):
+        args = {"application_id": "youtube"}
+        with self.assertRaises(ValueError):
+            parse_device_action("request_application_open", args)
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="app-one", name="request_application_open", args=args
+                        )
+                    ]
+                )
+            )
+        ]
+        with self.socket(headers={"X-Contexify-App-Catalog": "2"}) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(proposal["action"]["application_id"], "youtube")
+            socket.send_json({"type": "stop"})
+        self.assertTrue(self.expanded_app_catalog)
 
     def test_web_ticket_requires_csrf_and_matching_socket_origin(self):
         cookie, csrf = self.web_session()

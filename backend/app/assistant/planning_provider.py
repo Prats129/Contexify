@@ -4,12 +4,12 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, get_args
 
 from httpx import HTTPError
 
 from app.assistant.planning_catalog import planning_catalog
-from app.schemas.assistant import Platform
+from app.schemas.assistant import LegacyApplicationId, Platform
 from app.schemas.assistant_communication import COMMUNICATION_PROPOSAL_ADAPTER
 from app.schemas.assistant_planning import PROPOSAL_ADAPTER
 
@@ -78,7 +78,12 @@ def _json_schema(communications: bool = False) -> dict:
         return value
 
     adapter = COMMUNICATION_PROPOSAL_ADAPTER if communications else PROPOSAL_ADAPTER
-    return project(adapter.json_schema())
+    schema = project(adapter.json_schema())
+    if not communications:
+        schema["$defs"]["OpenApplicationAction"]["properties"]["application_id"][
+            "enum"
+        ] = list(get_args(LegacyApplicationId))
+    return schema
 
 
 class GeminiPlanningProvider:

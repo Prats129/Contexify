@@ -68,6 +68,7 @@ async def relay(
     *,
     web_search: bool = False,
     voice_end: bool = False,
+    expanded_app_catalog: bool = False,
 ) -> None:
     pending: dict[str, tuple[str, str]] = {}
     seen: set[str] = set()
@@ -380,7 +381,11 @@ async def relay(
                             await respond(call.id, call.name, "unsupported")
                             continue
                         try:
-                            proposal = parse_device_action(call.name, call.args)
+                            proposal = parse_device_action(
+                                call.name,
+                                call.args,
+                                expanded_app_catalog=expanded_app_catalog,
+                            )
                         except ValueError:
                             await respond(call.id, call.name, "failed")
                             continue
@@ -526,6 +531,10 @@ async def stream(socket: WebSocket):
         authority = await run_in_threadpool(
             conversation.claim_ticket, value["ticket"], origin
         )
+        expanded_app_catalog = (
+            authority.platform == "android"
+            and socket.headers.get("x-contexify-app-catalog") == "2"
+        )
         history = []
         if authority.chat_session_id:
             from app.services.conversation_context import prepare_saved_context
@@ -539,6 +548,8 @@ async def stream(socket: WebSocket):
                 capabilities["web_search"] = True
             if voice_end:
                 capabilities["voice_end"] = True
+            if expanded_app_catalog:
+                capabilities["expanded_app_catalog"] = True
             context = connect_live(authority.platform, **capabilities)
             provider = await context.__aenter__()
         try:
@@ -561,7 +572,12 @@ async def stream(socket: WebSocket):
                 await run_in_threadpool(conversation.authorize, authority)
             stage = "streaming"
             await relay(
-                socket, provider, authority, web_search=web_search, voice_end=voice_end
+                socket,
+                provider,
+                authority,
+                web_search=web_search,
+                voice_end=voice_end,
+                expanded_app_catalog=expanded_app_catalog,
             )
         finally:
             # A browser disconnect/server cancellation must not interrupt

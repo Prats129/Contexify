@@ -158,6 +158,7 @@ class AssistantDeviceSecurityModule : Module() {
     Name("AssistantDeviceSecurity")
     // Compiled support only: no package query, permission or authority is granted.
     Function("operationCapabilitiesV2") { listOf("media_volume.set", "brightness.set_app", "application.open") }
+    Function("createApplicationPlanId") { UUID.randomUUID().toString() }
     Function("reminderSupport") { Build.VERSION.SDK_INT >= 26 }
     Function("alarmHandoffSupport") { Build.VERSION.SDK_INT >= 26 }
     AsyncFunction("executeAlarmHandoff") { origin: String, user: String, installation: String, management: String, encoded: String, promise: Promise ->
