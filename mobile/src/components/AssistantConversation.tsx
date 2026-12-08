@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   AppState,
   ScrollView,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -23,6 +23,11 @@ import {
 import type { WakeLiveActivation } from "../services/assistant_hands_free_live";
 import type { DeviceControls } from "../services/assistant_device_controls";
 import type { AppTheme } from "../theme/colors";
+
+const dockPadding = 12;
+const controlSize = 48;
+const controlGap = 6;
+const sideWidth = controlSize * 2 + controlGap;
 
 export function AssistantConversation({
   userId,
@@ -52,7 +57,8 @@ export function AssistantConversation({
   onReturnToChat?(): void;
 }) {
   const ref = useRef<ReturnType<typeof createConversationSession> | null>(null);
-  const { bottom } = useSafeAreaInsets();
+  const { bottom, left, right } = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
   const callbacks = useRef({
     onHistoryChanged,
     onStateChange,
@@ -383,8 +389,8 @@ export function AssistantConversation({
       disabled={disabled}
       onPress={action}
       style={{
-        minHeight: 48,
-        minWidth: 48,
+        minHeight: controlSize,
+        minWidth: controlSize,
         paddingHorizontal: appearance.label ? 16 : icon ? 12 : 18,
         flexDirection: "row",
         gap: 10,
@@ -446,10 +452,46 @@ export function AssistantConversation({
     busy && finishingWake.current && active
       ? "Saving conversation…"
       : conversationStatus(state);
+  // Equal space on either side keeps the status centered as controls move.
+  const statusSpace =
+    width - left - right - 2 * (dockPadding + sideWidth + controlGap);
+  const minStatusWidth = 100 * fontScale + 16;
+  const statusInRow = active && statusSpace >= minStatusWidth;
+  const optionsInRow = !active || statusSpace >= minStatusWidth + 24;
+  const voiceOptions =
+    !minimized && (consent || background)
+      ? button("Voice options", () => setMenu(!menu), busy, "more-horizontal", {
+          expanded: menu,
+        })
+      : null;
+  const statusDisplay = (
+    <View
+      style={{
+        flex: statusInRow ? 1 : undefined,
+        minHeight: active ? controlSize : undefined,
+        justifyContent: "center",
+        paddingHorizontal: 8,
+        borderRadius: 24,
+        backgroundColor: active ? theme.primaryLight : undefined,
+      }}
+    >
+      <Text
+        accessibilityLiveRegion="polite"
+        style={{
+          color: theme.textMain,
+          fontSize: 13,
+          fontWeight: "600",
+          textAlign: "center",
+        }}
+      >
+        {status}
+      </Text>
+    </View>
+  );
   return (
     <View
       style={{
-        paddingHorizontal: 12,
+        paddingHorizontal: dockPadding,
         paddingTop: 10,
         paddingBottom: Math.max(10, bottom + 8),
         gap: 8,
@@ -551,86 +593,72 @@ export function AssistantConversation({
             )}
         </View>
       )}
+      {!optionsInRow && voiceOptions && (
+        <View style={{ alignSelf: "flex-end" }}>{voiceOptions}</View>
+      )}
+      {!statusInRow && statusDisplay}
       <View
         style={{
           flexDirection: "row",
+          flexWrap: statusInRow ? "nowrap" : "wrap",
           alignItems: "center",
           justifyContent: "center",
-          gap: 6,
+          gap: controlGap,
         }}
       >
-        {state.phase === "connecting" && (
-          <ActivityIndicator
-            size="small"
-            color={theme.textMuted}
-            importantForAccessibility="no"
-          />
-        )}
-        <Text
-          accessibilityLiveRegion="polite"
-          style={{
-            color: theme.textMain,
-            flexShrink: 1,
-            fontSize: 13,
-            fontWeight: "600",
-            textAlign: "center",
-          }}
-        >
-          {status}
-        </Text>
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 6,
-        }}
-      >
-        {!minimized &&
-          (consent || background) &&
-          button(
-            "Voice options",
-            () => setMenu(!menu),
-            busy,
-            "more-horizontal",
-            { expanded: menu },
-          )}
         {active ? (
           <>
-            {button(
-              minimized ? "Expand" : "Minimize",
-              () => {
-                setMinimized(!minimized);
-                setMenu(false);
-              },
-              false,
-              minimized ? "maximize-2" : "minimize-2",
-              { badge: minimized && state.phase === "approval" },
-            )}
-            {button(
-              state.muted ? "Unmute microphone" : "Mute microphone",
-              () => {
-                void ref.current?.setMuted(!state.muted);
-              },
-              busy ||
-                state.phase === "connecting" ||
-                state.phase === "approval",
-              state.muted ? "mic-off" : "mic",
-            )}
-            {button(
-              "End",
-              () => {
-                void finish();
-              },
-              busy,
-              "x",
-              { danger: true, label: !minimized },
-            )}
+            <View
+              style={{
+                flexDirection: "row",
+                gap: controlGap,
+                width: statusInRow ? sideWidth : undefined,
+              }}
+            >
+              {optionsInRow && voiceOptions}
+              {button(
+                minimized ? "Expand" : "Minimize",
+                () => {
+                  setMinimized(!minimized);
+                  setMenu(false);
+                },
+                false,
+                minimized ? "maximize-2" : "minimize-2",
+                { badge: minimized && state.phase === "approval" },
+              )}
+            </View>
+            {statusInRow && statusDisplay}
+            <View
+              style={{
+                flexDirection: "row",
+                gap: controlGap,
+                width: statusInRow ? sideWidth : undefined,
+              }}
+            >
+              {button(
+                state.muted ? "Unmute microphone" : "Mute microphone",
+                () => {
+                  void ref.current?.setMuted(!state.muted);
+                },
+                busy ||
+                  state.phase === "connecting" ||
+                  state.phase === "approval",
+                state.muted ? "mic-off" : "mic",
+              )}
+              {button(
+                "End",
+                () => {
+                  void finish();
+                },
+                busy,
+                "x",
+                { danger: true },
+              )}
+            </View>
           </>
         ) : (
           <>
+            {voiceOptions}
             {button(
               "Start conversation",
               () => {

@@ -119,7 +119,7 @@ test("live projection orders delayed user transcripts, deduplicates checkpoints 
 });
 
 for (const platform of ["web", "android"]) {
-  function setup(initialConsent, saved = true) {
+  function setup(initialConsent, saved = true, windowDimensions) {
     let forgotten = 0;
     let starts = 0,
       stops = 0,
@@ -170,6 +170,7 @@ for (const platform of ["web", "android"]) {
       },
       "AssistantConversation",
       {
+        windowDimensions,
         conversationFactory: () => session,
         conversationAudio: {
           createMobileConversationAudio: () => ({}),
@@ -195,6 +196,49 @@ for (const platform of ["web", "android"]) {
     assert.ok(node, label);
     (node.props.onClick ?? node.props.onPress)();
   };
+  if (platform === "android")
+    test("Android: voice status stays centered and options move above cramped controls", async () => {
+      const contains = (node, target) =>
+        node === target ||
+        (Array.isArray(node)
+          ? node.some((child) => contains(child, target))
+          : node?.props && contains(node.props.children, target));
+
+      for (const [width, fontScale, inlineStatus, inlineOptions] of [
+        [360, 1, true, false],
+        [440, 1, true, true],
+        [360, 1.6, false, false],
+      ]) {
+        const { ui, publish } = setup({ background: true }, true, {
+          width,
+          fontScale,
+        });
+        try {
+          await ui.flush();
+          publish("connecting");
+          const dock = ui.render();
+          const status = ui.find("Text", "Connecting");
+          const menu = ui.find(kind, "Voice options");
+          const end = ui.find(kind, "End");
+          assert.ok(status && menu && end);
+          assert.equal(status.props.style.textAlign, "center");
+          assert.ok(!contains(end, "End"));
+          assert.equal(end.props.accessibilityLabel, "End");
+
+          const rows = dock.props.children.flat(Infinity);
+          const controls = rows.find((row) => contains(row, end));
+          assert.equal(Boolean(contains(controls, status)), inlineStatus);
+          assert.equal(Boolean(contains(controls, menu)), inlineOptions);
+          if (!inlineOptions) {
+            const menuRow = rows.find((row) => contains(row, menu));
+            assert.equal(menuRow.props.style.alignSelf, "flex-end");
+            assert.ok(rows.indexOf(menuRow) < rows.indexOf(controls));
+          }
+        } finally {
+          ui.unmount();
+        }
+      }
+    });
   if (platform === "android")
     test("Android: minimized confirmation badge clears when the request ends without restarting voice", async () => {
       const f = setup({ background: true });

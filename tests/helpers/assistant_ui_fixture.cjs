@@ -225,6 +225,13 @@ function assistantUI(
             request: async () => "granted",
           },
           Keyboard: { dismiss() {} },
+          useWindowDimensions: () => ({
+            width: 390,
+            height: 800,
+            fontScale: 1,
+            scale: 1,
+            ...ports.windowDimensions,
+          }),
           Modal: "Modal",
           KeyboardAvoidingView: "KeyboardAvoidingView",
           View: "View",
@@ -238,7 +245,9 @@ function assistantUI(
           ScrollView: "ScrollView",
         };
       if (name === "react-native-safe-area-context")
-        return { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) };
+        return {
+          useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+        };
       if (name.endsWith("/assistant_conversation_audio"))
         return ports.conversationAudio;
       if (name.endsWith("/assistant_voice"))
