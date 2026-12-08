@@ -30,7 +30,9 @@ export function conversationActionLabel(action: {
         ? "App brightness"
         : action.capability_id === "application.open"
           ? "Open app"
-          : "Device action";
+          : action.capability_id === "system.control"
+            ? "Android control"
+            : "Device action";
   const result =
     action.outcome === "outcome_unknown"
       ? "Result unknown"

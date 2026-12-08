@@ -19,10 +19,16 @@ def live_config(
     web_search: bool = False,
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
+    system_controls: bool = False,
 ) -> types.LiveConnectConfig:
     functions = []
     if platform == "android":
-        functions.extend(live_functions(expanded_app_catalog=expanded_app_catalog))
+        functions.extend(
+            live_functions(
+                expanded_app_catalog=expanded_app_catalog,
+                system_controls=system_controls,
+            )
+        )
     if web_search:
         functions.append(SEARCH_FUNCTION)
     if voice_end:
@@ -96,6 +102,7 @@ async def connect_live(
     web_search: bool = False,
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
+    system_controls: bool = False,
 ) -> AsyncGenerator[live.AsyncSession]:
     require_configured()
     client = genai.Client(
@@ -119,6 +126,7 @@ async def connect_live(
                 web_search=web_search,
                 voice_end=voice_end,
                 expanded_app_catalog=expanded_app_catalog,
+                system_controls=system_controls,
             ),
         ) as session:
             yield session

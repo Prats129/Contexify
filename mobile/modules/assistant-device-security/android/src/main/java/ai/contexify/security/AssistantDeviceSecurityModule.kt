@@ -60,6 +60,11 @@ class AssistantDeviceSecurityModule : Module() {
       require(marker(installation).isFile && marker(installation).readText(Charsets.UTF_8) == binding(origin, user))
     }, ::publicKey, ::sign, controlRunning, HandoffControl.ALARM)
   }
+  private val systemControls by lazy {
+    ReviewedHandoffExecutor(::context, { appContext.currentActivity }, { origin, user, installation ->
+      require(marker(installation).isFile && marker(installation).readText(Charsets.UTF_8) == binding(origin, user))
+    }, ::publicKey, ::sign, controlRunning, HandoffControl.SYSTEM)
+  }
   private fun reminderWork(promise: Promise, action: (Long) -> String) {
     check(!planRunning.get())
     val ticket = reminders.begin()
@@ -124,6 +129,7 @@ class AssistantDeviceSecurityModule : Module() {
     brightness.cancel()
     application.cancel()
     alarms.cancel()
+    systemControls.cancel()
     reminders.cancel()
     brightnessEffect.restore()
     approvals.clear()
@@ -215,6 +221,25 @@ class AssistantDeviceSecurityModule : Module() {
     AsyncFunction("deviceControlReadiness") {
       DeviceControlReadiness.inspect(context(), appContext.currentActivity)
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("executeSystemControl") { origin: String, user: String, installation: String,
+      management: String, target: String, planId: String, expiresAt: Double, promise: Promise ->
+      unlocked()
+      ExecutionGate.requireEnabled(context())
+      check(!planRunning.get())
+      val operation = OperationIdentity(planId, 1, 0)
+      val action = SystemTarget.parse(target)
+      val now = System.currentTimeMillis()
+      require(expiresAt.isFinite() && expiresAt * 1000 > now && expiresAt * 1000 <= now + 185000)
+      val ticket = systemControls.begin()
+      kotlin.concurrent.thread(name = "AssistantSystemControl", isDaemon = true) {
+        try {
+          promise.resolve(systemControls.executeSystem(origin, user, installation, management,
+            action, ticket, operation, (expiresAt * 1000).toLong()))
+        } catch (_: Exception) {
+          promise.resolve("outcome_unknown")
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
     // The native worker obtains and consumes authority directly over HTTPS.
     AsyncFunction("executeVolume") { origin: String, user: String, installation: String, management: String, percent: Int, promise: Promise ->
       check(!planRunning.get())
@@ -225,7 +250,7 @@ class AssistantDeviceSecurityModule : Module() {
         catch (_: Exception) { promise.reject("ERR_VOLUME", "Volume control is unavailable. Check media volume before trying again.", null) }
       }
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("cancelVolume") { planGeneration.incrementAndGet(); volume.cancel(); if (planRunning.get()) { brightness.cancel(); application.cancel() }; reminders.cancel() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("cancelVolume") { planGeneration.incrementAndGet(); volume.cancel(); if (planRunning.get()) { brightness.cancel(); application.cancel() }; reminders.cancel(); systemControls.cancel() }.runOnQueue(Queues.MAIN)
     AsyncFunction("readVolumeContext") { origin: String, user: String, installation: String ->
       check(!planRunning.get())
       volume.readVolumeContext(origin, user, installation)

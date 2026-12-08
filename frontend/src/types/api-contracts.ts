@@ -1043,3 +1043,13 @@ export type ConversationSource = {
   title: string;
   url: string;
 };
+
+export type SystemControlAction = {
+  capability_id: "system.control";
+  schema_version?: 1;
+  target:
+    | "flashlight_on"
+    | "flashlight_off"
+    | "wifi_settings"
+    | "bluetooth_settings";
+};

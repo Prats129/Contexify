@@ -53,6 +53,7 @@ def action_record(
         "media_volume.set": "assistant_volume_tasks",
         "brightness.set_app": "assistant_brightness_tasks",
         "application.open": "assistant_application_tasks",
+        "system.control": "assistant_system_tasks",
     }.get(capability)
     record = {
         "id": key,

@@ -23,6 +23,7 @@ from app.api.v1.endpoints import (
     assistant_planning,
     assistant_reminder,
     assistant_security,
+    assistant_system,
     assistant_volume,
     chat,
     document,
@@ -141,6 +142,11 @@ app.include_router(
     assistant_application.router,
     prefix=f"{settings.API_V1_STR}/assistant/application",
     tags=["Assistant application"],
+)
+app.include_router(
+    assistant_system.router,
+    prefix=f"{settings.API_V1_STR}/assistant/system",
+    tags=["Assistant system controls"],
 )
 app.include_router(
     assistant_volume.router,

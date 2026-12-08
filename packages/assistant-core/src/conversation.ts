@@ -1,6 +1,7 @@
 import { dataRecord, validateAction, type AssistantAction } from "./validation";
 import { PlanningError, type PlanningContext } from "./planning";
-import type { ConversationConsent } from "./contracts";
+import type { ConversationConsent, SystemControlAction } from "./contracts";
+import { validateSystemControlAction } from "./system-controls";
 
 export interface ConversationContext extends PlanningContext {
   /** Existing authenticated authority ceiling; never a refresh token. */
@@ -181,7 +182,7 @@ export function createConversationSession(options: {
   onEndRequested?: () => void;
   socket?: (url: string) => WebSocket;
   action?: (
-    action: AssistantAction,
+    action: AssistantAction | SystemControlAction,
     id: string,
     expiresAt: number,
     signal: AbortSignal,
@@ -648,7 +649,10 @@ export function createConversationSession(options: {
                 });
             } else if (value.type === "action") {
               if (finishResolve) return;
-              const action = validateAction(value.action);
+              const action =
+                value.action?.capability_id === "system.control"
+                  ? validateSystemControlAction(value.action)
+                  : validateAction(value.action);
               if (
                 actionController ||
                 typeof value.id !== "string" ||

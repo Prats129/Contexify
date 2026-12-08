@@ -6,6 +6,7 @@ from pydantic import BeforeValidator, Field, model_validator
 
 from app.schemas.assistant import ActionInput, VersionOne
 from app.schemas.assistant_security import SecurityModel
+from app.schemas.assistant_system import SystemControlAction
 
 
 def explicit_consent(value: object) -> bool:
@@ -48,4 +49,4 @@ class BackgroundConversationAccess(SecurityModel):
 
 
 class ConversationAction(SecurityModel):
-    action: ActionInput
+    action: ActionInput | SystemControlAction

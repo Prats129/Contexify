@@ -1,6 +1,8 @@
 import type { PercentExecutionResult } from "../../modules/assistant-device-security";
 import type {
   ConversationAccess,
+  ConversationOutcome,
+  SystemTarget,
   OperationPlan,
   OperationResult,
   PlanningAccess,
@@ -47,6 +49,13 @@ export interface DeviceControls {
   requestReminderNotifications?(): Promise<boolean>;
   supportsPlan?(plan: OperationPlan): boolean;
   supportsExpandedAppCatalog?(): boolean;
+  supportsSystemControl?(): boolean;
+  runSystemControl?(
+    userId: string,
+    target: SystemTarget,
+    operationId?: string,
+    expiresAt?: number,
+  ): Promise<ConversationOutcome>;
   createApplicationPlanId?(): string | undefined;
   executePlan?(userId: string, plan: OperationPlan): Promise<OperationResult>;
   reconcilePlans?(userId: string): Promise<OperationResult[]>;

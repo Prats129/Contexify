@@ -10,6 +10,53 @@ const {
   isPublicConversationUrl,
 } = loadCore("packages/assistant-core/src/conversation.ts");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+const { systemCommand, systemControlMessage } = loadCore(
+  "packages/assistant-core/src/system-controls.ts",
+);
+
+test("local system commands accept exact targets and describe settings as a handoff", () => {
+  assert.equal(systemCommand("Turn on the flashlight."), "flashlight_on");
+  assert.equal(systemCommand("Turn the torch off!"), "flashlight_off");
+  assert.equal(systemCommand("Open Wi-Fi settings"), "wifi_settings");
+  assert.equal(systemCommand("Open Bluetooth settings"), "bluetooth_settings");
+  assert.equal(
+    systemCommand("Open Wi-Fi settings then turn Wi-Fi off"),
+    undefined,
+  );
+  assert.match(
+    systemControlMessage("wifi_settings", "handoff_requested"),
+    /Change the setting in Android/,
+  );
+});
+
+test("Live passes a structured settings target through the existing approval callback", async () => {
+  const seen = [];
+  const f = fixture({
+    async action(action) {
+      seen.push(action.target);
+      return "handoff_requested";
+    },
+  });
+  try {
+    const ws = await f.ready();
+    const id = "11111111-1111-4111-8111-111111111111";
+    ws.emit({
+      type: "action",
+      id,
+      expires_at: Date.now() / 1000 + 30,
+      action: { capability_id: "system.control", target: "wifi_settings" },
+    });
+    await tick();
+    assert.deepEqual(seen, ["wifi_settings"]);
+    assert.deepEqual(JSON.parse(ws.sent.at(-1)), {
+      type: "action_result",
+      id,
+      outcome: "handoff_requested",
+    });
+  } finally {
+    f.session.dispose();
+  }
+});
 
 function fixture(overrides = {}) {
   const sockets = [];

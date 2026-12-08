@@ -14,9 +14,7 @@ from app.db import database
 from app.db.turso_http import close_http_client
 
 
-class AssistantBrightnessTests(bootstrap.AssistantSecurityFixture):
-    api = core.AssistantCoreTests.api
-
+class AssistantBrightnessTests(core.AssistantAPIFixture):
     def setUp(self):
         super().setUp()
         self.prepare()
@@ -368,7 +366,7 @@ class AssistantBrightnessTests(bootstrap.AssistantSecurityFixture):
                 conn.execute(
                     "SELECT MAX(version) AS version FROM assistant_schema_versions"
                 ).fetchone()["version"],
-                8,
+                10,
             )
         response = self.create()
         self.assertEqual(response.headers["cache-control"], "no-store")

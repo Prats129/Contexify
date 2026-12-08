@@ -99,15 +99,22 @@ class ConversationTests(ConversationSocketFixture):
         self.search_enabled = False
         self.voice_end_enabled: bool = False
         self.expanded_app_catalog: bool = False
+        self.system_controls: bool = False
 
         @asynccontextmanager
         async def connect(
-            platform, *, web_search=False, voice_end=False, expanded_app_catalog=False
+            platform,
+            *,
+            web_search=False,
+            voice_end=False,
+            expanded_app_catalog=False,
+            system_controls=False,
         ):
             self.assertIn(platform, ("android", "web"))
             self.search_enabled = web_search
             self.voice_end_enabled = voice_end
             self.expanded_app_catalog = expanded_app_catalog
+            self.system_controls = system_controls
             try:
                 yield self.provider
             finally:
@@ -613,6 +620,37 @@ class ConversationTests(ConversationSocketFixture):
             self.assertEqual(proposal["action"]["application_id"], "youtube")
             socket.send_json({"type": "stop"})
         self.assertTrue(self.expanded_app_catalog)
+
+    def test_system_tool_is_available_only_after_android_negotiation(self):
+        args = {"target": "bluetooth_settings"}
+        with self.assertRaises(ValueError):
+            parse_device_action("request_system_control", args)
+        with self.assertRaises(ValueError):
+            parse_device_action(
+                "request_system_control", {**args, "intent": ""}, system_controls=True
+            )
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="system-one", name="request_system_control", args=args
+                        )
+                    ]
+                )
+            )
+        ]
+        with self.socket(headers={"X-Contexify-System-Controls": "1"}) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(
+                proposal["action"],
+                {"capability_id": "system.control", "schema_version": 1, **args},
+            )
+            socket.send_json({"type": "stop"})
+        self.assertTrue(self.system_controls)
 
     def test_web_ticket_requires_csrf_and_matching_socket_origin(self):
         cookie, csrf = self.web_session()

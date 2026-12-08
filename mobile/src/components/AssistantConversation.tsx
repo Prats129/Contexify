@@ -134,6 +134,8 @@ export function AssistantConversation({
     }
   }
   useEffect(() => {
+    const appCatalog = controls.supportsExpandedAppCatalog?.();
+    const systemControls = controls.supportsSystemControl?.();
     const session = createConversationSession({
       audio: createMobileConversationAudio({
         wake: wakeActivation
@@ -159,19 +161,25 @@ export function AssistantConversation({
               .then(() => wakeActivation.context)
           : controls.conversationContext!(userId, signal),
       webSearch: true,
-      socket: controls.supportsExpandedAppCatalog?.()
-        ? (url) => {
-            // React Native accepts request headers beyond the DOM signature.
-            const AndroidSocket = WebSocket as unknown as new (
-              url: string,
-              protocols: null,
-              options: { headers: Record<string, string> },
-            ) => WebSocket;
-            return new AndroidSocket(url, null, {
-              headers: { "X-Contexify-App-Catalog": "2" },
-            });
-          }
-        : undefined,
+      socket:
+        appCatalog || systemControls
+          ? (url) => {
+              // React Native accepts request headers beyond the DOM signature.
+              const AndroidSocket = WebSocket as unknown as new (
+                url: string,
+                protocols: null,
+                options: { headers: Record<string, string> },
+              ) => WebSocket;
+              return new AndroidSocket(url, null, {
+                headers: {
+                  ...(appCatalog ? { "X-Contexify-App-Catalog": "2" } : {}),
+                  ...(systemControls
+                    ? { "X-Contexify-System-Controls": "1" }
+                    : {}),
+                },
+              });
+            }
+          : undefined,
       onEndRequested: wakeActivation
         ? () => {
             void finish();
@@ -195,18 +203,25 @@ export function AssistantConversation({
             if (signal.aborted || AppState.currentState === "active") done();
           });
         }
-        if (
-          signal.aborted ||
-          AppState.currentState !== "active" ||
-          !controls.executePlan
-        )
+        if (signal.aborted || AppState.currentState !== "active")
           return "cancelled";
-        const plan = operationPlan(id, 1, expiry * 1000, [{ action }]);
-        if (!controls.supportsPlan?.(plan)) return "unsupported";
         const cancel = () => controls.cancel();
         signal.addEventListener("abort", cancel, { once: true });
         try {
           if (signal.aborted) return "cancelled";
+          if (action.capability_id === "system.control") {
+            if (!systemControls || !controls.runSystemControl)
+              return "unsupported";
+            return await controls.runSystemControl(
+              userId,
+              action.target,
+              id,
+              expiry,
+            );
+          }
+          if (!controls.executePlan) return "unsupported";
+          const plan = operationPlan(id, 1, expiry * 1000, [{ action }]);
+          if (!controls.supportsPlan?.(plan)) return "unsupported";
           const result = await controls.executePlan(userId, plan);
           const outcome = result.steps[0]?.state;
           return outcome === "pending" || outcome === "skipped"

@@ -22,7 +22,8 @@ import org.json.JSONObject
 internal enum class HandoffControl(val mode: String, val capability: String, val execution: String,
   val title: String, val button: String) {
   APPLICATION("application", "application.open", "android_application_handoff", "Open reviewed app", "Open app"),
-  ALARM("alarm", "alarm.handoff", "android_alarm_handoff", "Send request to Clock", "Send to Clock")
+  ALARM("alarm", "alarm.handoff", "android_alarm_handoff", "Send request to Clock", "Send to Clock"),
+  SYSTEM("system", "system.control", "android_system_control", "Confirm Android action", "Confirm")
 }
 
 internal data class HandoffOutcome(val outcome: String, val recorded: Boolean)
@@ -146,8 +147,33 @@ internal class ReviewedHandoffExecutor(
     return mapOf("protocol_version" to 1, "outcome" to result.outcome, "request_kind" to target.request.kind,
       "package_id" to target.app.packageId, "receipt_recorded" to result.recorded)
   }
+  fun executeSystem(origin: String, user: String, installation: String, management: String,
+    target: SystemTarget, ticket: Long, operation: OperationIdentity, validUntil: Long): String {
+    require(control == HandoffControl.SYSTEM)
+    val effect = try {
+      onMain {
+        active(ticket); binding(origin, user, installation)
+        SystemControls.prepare(requireNotNull(activity()), target)
+      }
+    } catch (_: Exception) {
+      running.set(false)
+      return if (ticket == generation.get()) "unsupported" else "cancelled"
+    }
+    val args = JSONObject().put("capability_id", control.capability).put("schema_version", 1)
+      .put("target", target.wire)
+    return try {
+      val result = executeHandoff(origin, user, installation, management, args, target.disclosure,
+        effect.dispatch, ticket, operation, validUntil, mutableMapOf(), effect.observe)
+      if (result.outcome in setOf("verified", "handoff_requested") && !result.recorded) "outcome_unknown"
+      else result.outcome
+    } finally {
+      effect.close()
+    }
+  }
+
   private fun executeHandoff(origin: String, user: String, installation: String, management: String, args: JSONObject, message: String, dispatch: () -> Unit,
-    ticket: Long, operation: OperationIdentity, validUntil: Long, sessions: MutableMap<String, String>): HandoffOutcome {
+    ticket: Long, operation: OperationIdentity, validUntil: Long, sessions: MutableMap<String, String>,
+    observe: (() -> String)? = null): HandoffOutcome {
     var claimed = false
     var outcome = "failed"
     var recorded = false
@@ -192,8 +218,9 @@ internal class ReviewedHandoffExecutor(
           check(System.currentTimeMillis() < validUntil && System.currentTimeMillis() / 1000.0 < expiry && SystemClock.elapsedRealtime() < monotonicExpiry)
           dispatch()
           handedOff.set(true)
-          outcome = "handoff_requested"
+          outcome = if (observe == null) "handoff_requested" else "outcome_unknown"
         }
+        if (observe != null) outcome = observe()
         // Only fixed receipt endpoints remain after backgrounding. No further OS calls.
         runCatching {
           val result = JSONObject().put("expected_revision", 3).put("claim_id", claimId).put("outcome", outcome)
@@ -208,7 +235,7 @@ internal class ReviewedHandoffExecutor(
         }
       }
     } catch (_: Exception) {
-      outcome = if (handedOff.get()) "handoff_requested" else if (claimed) "outcome_unknown"
+      outcome = if (handedOff.get()) outcome else if (claimed) "outcome_unknown"
         else if (ticket != generation.get()) "cancelled" else "failed"
     } finally { handedOff.set(false); running.set(false) }
     return HandoffOutcome(outcome, recorded)

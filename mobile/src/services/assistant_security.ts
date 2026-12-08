@@ -23,6 +23,9 @@ import {
   planningPath,
   conversationPath,
   type ConversationContext,
+  type ConversationOutcome,
+  type SystemTarget,
+  isSystemTarget,
   operationPlan,
   operationResult,
   supportedOperationPlan,
@@ -1024,6 +1027,61 @@ export function createAssistantDeviceSecurity(
         await api.clearReminderData();
     },
     supportsPlan,
+    supportsSystemControl() {
+      try {
+        return (
+          typeof controlBridge("volume").executeSystemControl === "function"
+        );
+      } catch {
+        return false;
+      }
+    },
+    async runSystemControl(
+      userId: string,
+      target: SystemTarget,
+      operationId?: string,
+      expiresAt?: number,
+    ): Promise<ConversationOutcome> {
+      if (!isSystemTarget(target))
+        throw Error("Unsupported Android system action.");
+      const bridge = controlBridge("volume");
+      const id = operationId ?? bridge.createApplicationPlanId?.();
+      const expiry = expiresAt ?? Date.now() / 1000 + 120;
+      if (!bridge.executeSystemControl || !id) return "unsupported";
+      if (controlBusy || busy)
+        throw Error("A device operation is already in progress.");
+      controlBusy = true;
+      const generation = version;
+      try {
+        const binding = await readBinding(userId);
+        if (!binding) return "unsupported";
+        const management = await api.openSession(userId);
+        const selectedHost = await host();
+        if (binding.host !== selectedHost || generation !== version)
+          return "cancelled";
+        const outcome = await bridge.executeSystemControl(
+          binding.host,
+          userId,
+          binding.installationId,
+          management.access_token,
+          target,
+          id,
+          expiry,
+        );
+        if (generation !== version) return "outcome_unknown";
+        const success = target.startsWith("flashlight_")
+          ? "verified"
+          : "handoff_requested";
+        if (outcome === success) return success;
+        return outcome === "failed" ||
+          outcome === "cancelled" ||
+          outcome === "unsupported"
+          ? outcome
+          : "outcome_unknown";
+      } finally {
+        controlBusy = false;
+      }
+    },
     supportsExpandedAppCatalog() {
       try {
         return (

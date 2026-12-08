@@ -398,3 +398,13 @@ export type ConversationTicket = {
   connect_before: number;
   protocol_version?: 1;
 };
+
+export type SystemControlAction = {
+  capability_id: "system.control";
+  schema_version?: 1;
+  target:
+    | "flashlight_on"
+    | "flashlight_off"
+    | "wifi_settings"
+    | "bluetooth_settings";
+};

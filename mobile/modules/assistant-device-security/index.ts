@@ -77,6 +77,15 @@ interface SecurityModule {
   /** Compiled support only; never grants authority. Missing on older binaries. */
   operationCapabilitiesV2?(): unknown;
   createApplicationPlanId?(): string;
+  executeSystemControl?(
+    origin: string,
+    userId: string,
+    installationId: string,
+    managementToken: string,
+    target: string,
+    operationId: string,
+    expiresAt: number,
+  ): Promise<unknown>;
   executePlanV2?(
     origin: string,
     userId: string,

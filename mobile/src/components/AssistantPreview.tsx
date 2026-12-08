@@ -22,6 +22,8 @@ import {
   type CommandSessionState,
   describeOperationResult,
   supportedOperationPlan,
+  systemCommand,
+  systemControlMessage,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
 import {
@@ -282,6 +284,44 @@ export function AssistantPreview({
     handsFreeProcessing.current = false;
     if (importedHandsFree.current)
       onHandsFreeCommandComplete?.(importedHandsFree.current);
+  }
+  async function reviewCommand() {
+    setControlMessage("");
+    const target = systemCommand(
+      sessionRef.current?.getSnapshot().transcript ?? "",
+    );
+    if (
+      !target ||
+      !volumeAllowed ||
+      !volumeUserId ||
+      !volumeControls?.runSystemControl ||
+      !volumeControls.supportsSystemControl?.()
+    ) {
+      await sessionRef.current?.review();
+      return;
+    }
+    if (controlRunning.current || AppState.currentState !== "active") return;
+    // Discard any old reviewed command before requesting a fresh native approval.
+    sessionRef.current?.setTranscript(
+      sessionRef.current.getSnapshot().transcript,
+    );
+    controlRunning.current = true;
+    const operation = ++controlOperation.current;
+    setControlBusy(true);
+    try {
+      const outcome = await volumeControls.runSystemControl(
+        volumeUserId,
+        target,
+      );
+      if (operation === controlOperation.current)
+        setControlMessage(systemControlMessage(target, outcome));
+    } catch {
+      if (operation === controlOperation.current)
+        setControlMessage(systemControlMessage(target, "outcome_unknown"));
+    } finally {
+      controlRunning.current = false;
+      setControlBusy(false);
+    }
   }
   function clearCommand() {
     finishHandsFreeHandoff();
@@ -1083,8 +1123,7 @@ export function AssistantPreview({
                     state?.planningConsent ? "Send command" : "Review command",
                     () => {
                       Keyboard.dismiss();
-                      setControlMessage("");
-                      void sessionRef.current?.review();
+                      void reviewCommand();
                     },
                     busy || !state?.transcript.trim(),
                   )}

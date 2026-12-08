@@ -17,6 +17,8 @@
   </application>
   <!-- Only the reviewed launch catalog is visible; never enumerate installed apps. -->
   <queries>
+    <intent><action android:name="android.settings.WIFI_SETTINGS" /></intent>
+    <intent><action android:name="android.settings.BLUETOOTH_SETTINGS" /></intent>
     <package android:name="com.spotify.music" />
     <package android:name="com.google.android.deskclock" />
     <package android:name="com.android.deskclock" />
