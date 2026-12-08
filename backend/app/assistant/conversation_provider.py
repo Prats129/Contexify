@@ -20,6 +20,7 @@ def live_config(
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
     system_controls: bool = False,
+    clock_timers: bool = False,
 ) -> types.LiveConnectConfig:
     functions = []
     if platform == "android":
@@ -27,6 +28,7 @@ def live_config(
             live_functions(
                 expanded_app_catalog=expanded_app_catalog,
                 system_controls=system_controls,
+                clock_timers=clock_timers,
             )
         )
     if web_search:
@@ -103,6 +105,7 @@ async def connect_live(
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
     system_controls: bool = False,
+    clock_timers: bool = False,
 ) -> AsyncGenerator[live.AsyncSession]:
     require_configured()
     client = genai.Client(
@@ -127,6 +130,7 @@ async def connect_live(
                 voice_end=voice_end,
                 expanded_app_catalog=expanded_app_catalog,
                 system_controls=system_controls,
+                clock_timers=clock_timers,
             ),
         ) as session:
             yield session

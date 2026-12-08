@@ -916,7 +916,7 @@ export type ReminderIdentityRequest = {
 export type AlarmAction = {
   capability_id?: "alarm.handoff";
   schema_version?: 1;
-  request_kind: "set_alarm" | "show_alarms";
+  request_kind: "set_alarm" | "show_alarms" | "set_timer";
   package_id:
     | "com.google.android.deskclock"
     | "com.android.deskclock"
@@ -1052,4 +1052,11 @@ export type SystemControlAction = {
     | "flashlight_off"
     | "wifi_settings"
     | "bluetooth_settings";
+};
+
+export type ClockTimerAction = {
+  capability_id: "clock.timer";
+  schema_version?: 1;
+  duration_seconds: number;
+  clock?: "auto" | "google" | "android" | "samsung";
 };

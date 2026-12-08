@@ -15,7 +15,7 @@ from app.schemas.assistant import (
     LegacyApplicationId,
     OpenApplicationAction,
 )
-from app.schemas.assistant_conversation import ConversationAction
+from app.schemas.assistant_conversation import ClockTimerAction, ConversationAction
 from app.schemas.assistant_system import SystemControlAction
 
 
@@ -57,6 +57,14 @@ SYSTEM_PARAMETERS = {
     "required": ["target"],
     "additionalProperties": False,
 }
+TIMER_TOOL = "request_clock_timer"
+_TIMER_FIELDS = ClockTimerAction.model_json_schema()["properties"]
+TIMER_PARAMETERS = {
+    "type": "object",
+    "properties": {key: _TIMER_FIELDS[key] for key in ("duration_seconds", "clock")},
+    "required": ["duration_seconds"],
+    "additionalProperties": False,
+}
 LEGACY_APPS = get_args(LegacyApplicationId)
 END_CONVERSATION_FUNCTION = {
     "name": "end_conversation",
@@ -72,7 +80,10 @@ END_CONVERSATION_FUNCTION = {
 
 
 def live_functions(
-    *, expanded_app_catalog: bool = False, system_controls: bool = False
+    *,
+    expanded_app_catalog: bool = False,
+    system_controls: bool = False,
+    clock_timers: bool = False,
 ) -> list[dict]:
     def tool_parameters(capability: str, parameters: dict) -> dict:
         result = deepcopy(parameters)
@@ -100,6 +111,16 @@ def live_functions(
                 "parameters_json_schema": deepcopy(SYSTEM_PARAMETERS),
             }
         )
+    if clock_timers:
+        tools.append(
+            {
+                "name": TIMER_TOOL,
+                "description": "Request an Android Clock countdown for an exact duration in seconds. "
+                "Ask if the duration is missing or ambiguous. Specify a Clock app only if the user names one. "
+                "Wait for native approval and the actual result. A handoff is not proof the timer started.",
+                "parameters_json_schema": deepcopy(TIMER_PARAMETERS),
+            }
+        )
     return tools
 
 
@@ -109,7 +130,17 @@ def parse_device_action(
     *,
     expanded_app_catalog: bool = False,
     system_controls: bool = False,
+    clock_timers: bool = False,
 ) -> ConversationAction:
+    if name == TIMER_TOOL and clock_timers and isinstance(arguments, dict):
+        if "duration_seconds" not in arguments or set(arguments) - {
+            "duration_seconds",
+            "clock",
+        }:
+            raise ValueError("Unexpected timer tool arguments.")
+        return ConversationAction.model_validate(
+            {"action": {**arguments, "capability_id": "clock.timer"}}
+        )
     if name == SYSTEM_TOOL and system_controls and isinstance(arguments, dict):
         if set(arguments) != {"target"}:
             raise ValueError("Unexpected system tool arguments.")

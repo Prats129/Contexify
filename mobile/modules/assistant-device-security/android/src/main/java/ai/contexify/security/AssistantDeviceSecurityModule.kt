@@ -160,6 +160,34 @@ class AssistantDeviceSecurityModule : Module() {
     else -> throw IllegalArgumentException("Unsupported plan capability.")
   }
 
+  private fun clockWork(origin: String, user: String, installation: String, management: String,
+    operation: OperationIdentity, expiresAt: Long?, promise: Promise, request: () -> AlarmRequest) {
+    unlocked()
+    ExecutionGate.requireEnabled(context())
+    check(!planRunning.get() && Build.VERSION.SDK_INT >= 26)
+    val ticket = alarms.begin()
+    kotlin.concurrent.thread(name = "AssistantClockHandoff", isDaemon = true) {
+      var executorOwnsRelease = false
+      try {
+        val input = request()
+        val target = foreground { alarms.preflightAlarm(origin, user, installation, input) }
+        val sessions = mutableMapOf<String, String>()
+        alarms.validateOperationBinding(origin, user, installation, management, sessions)
+        executorOwnsRelease = true
+        promise.resolve(alarms.executeAlarm(origin, user, installation, management, target, ticket,
+          operation, expiresAt ?: System.currentTimeMillis() + 120000, sessions))
+      } catch (error: AlarmInputException) {
+        promise.reject("ERR_ALARM_" + error.reason.uppercase(), "Review the Clock request.", null)
+      } catch (_: ApplicationUnavailable) {
+        promise.reject("ERR_ALARM_HANDLER", "Select an installed reviewed Clock that handles this request, or open Clock manually.", null)
+      } catch (error: NativeControlRejected) {
+        promise.reject(if (error.status == 401) "ERR_ALARM_AUTH" else "ERR_ALARM_SERVER", "Clock authority is unavailable. Check Clock before making a new request.", null)
+      } catch (_: Exception) {
+        promise.reject("ERR_ALARM", "Clock request interrupted or unavailable. Check Clock before making a new request.", null)
+      } finally { if (!executorOwnsRelease) controlRunning.set(false) }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("AssistantDeviceSecurity")
     // Compiled support only: no package query, permission or authority is granted.
@@ -168,27 +196,18 @@ class AssistantDeviceSecurityModule : Module() {
     Function("reminderSupport") { Build.VERSION.SDK_INT >= 26 }
     Function("alarmHandoffSupport") { Build.VERSION.SDK_INT >= 26 }
     AsyncFunction("executeAlarmHandoff") { origin: String, user: String, installation: String, management: String, encoded: String, promise: Promise ->
-      unlocked(); ExecutionGate.requireEnabled(context()); check(!planRunning.get() && Build.VERSION.SDK_INT >= 26)
-      val ticket = alarms.begin()
-      kotlin.concurrent.thread(name = "AssistantAlarmHandoff", isDaemon = true) {
-        var executorOwnsRelease = false
-        try {
-          val request = AlarmHandoff.parse(encoded)
-          val target = foreground { alarms.preflightAlarm(origin, user, installation, request) }
-          val sessions = mutableMapOf<String, String>()
-          alarms.validateOperationBinding(origin, user, installation, management, sessions)
-          executorOwnsRelease = true
-          promise.resolve(alarms.executeAlarm(origin, user, installation, management, target, ticket,
-            OperationIdentity(UUID.randomUUID().toString(), 1, 0), System.currentTimeMillis() + 120000, sessions))
-        } catch (error: AlarmInputException) {
-          promise.reject("ERR_ALARM_" + error.reason.uppercase(), "Review the alarm time, label, days or selected Clock.", null)
-        } catch (_: ApplicationUnavailable) {
-          promise.reject("ERR_ALARM_HANDLER", "Select an installed reviewed Clock that handles this request, or open Clock manually.", null)
-        } catch (error: NativeControlRejected) {
-          promise.reject(if (error.status == 401) "ERR_ALARM_AUTH" else "ERR_ALARM_SERVER", "Alarm authority is unavailable. Check Clock before making a new request.", null)
-        } catch (_: Exception) {
-          promise.reject("ERR_ALARM", "Alarm request interrupted or unavailable. Check Clock before making a new request.", null)
-        } finally { if (!executorOwnsRelease) controlRunning.set(false) }
+      clockWork(origin, user, installation, management,
+        OperationIdentity(UUID.randomUUID().toString(), 1, 0), null, promise) {
+        AlarmHandoff.parse(encoded)
+      }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("executeClockTimer") { origin: String, user: String, installation: String,
+      management: String, encoded: String, planId: String, expiresAt: Double, promise: Promise ->
+      val now = System.currentTimeMillis()
+      require(expiresAt.isFinite() && expiresAt * 1000 > now && expiresAt * 1000 <= now + 185000)
+      clockWork(origin, user, installation, management, OperationIdentity(planId, 1, 0),
+        (expiresAt * 1000).toLong(), promise) {
+        AlarmHandoff.parseTimer(encoded)
       }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("cancelAlarmHandoffs") { alarms.cancel() }.runOnQueue(Queues.MAIN)

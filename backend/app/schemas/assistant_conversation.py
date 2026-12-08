@@ -48,5 +48,12 @@ class BackgroundConversationAccess(SecurityModel):
     scope: Literal["conversation:live"]
 
 
+class ClockTimerAction(SecurityModel):
+    capability_id: Literal["clock.timer"]
+    schema_version: VersionOne = 1
+    duration_seconds: int = Field(ge=1, le=86400)
+    clock: Literal["auto", "google", "android", "samsung"] = "auto"
+
+
 class ConversationAction(SecurityModel):
-    action: ActionInput | SystemControlAction
+    action: ActionInput | SystemControlAction | ClockTimerAction

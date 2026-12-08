@@ -24,6 +24,8 @@ import {
   supportedOperationPlan,
   systemCommand,
   systemControlMessage,
+  clockTimerCommand,
+  describeClockTimerOutcome,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
 import {
@@ -287,37 +289,56 @@ export function AssistantPreview({
   }
   async function reviewCommand() {
     setControlMessage("");
-    const target = systemCommand(
-      sessionRef.current?.getSnapshot().transcript ?? "",
-    );
+    const session = sessionRef.current;
+    if (!session) return;
+    const text = session.getSnapshot().transcript;
+    const target = systemCommand(text);
+    const timer = clockTimerCommand(text);
+    const runSystem = volumeControls?.runSystemControl;
+    const runTimer = volumeControls?.requestClockTimer;
     if (
-      !target ||
-      !volumeAllowed ||
-      !volumeUserId ||
-      !volumeControls?.runSystemControl ||
-      !volumeControls.supportsSystemControl?.()
+      timer === null &&
+      volumeAllowed &&
+      volumeControls?.supportsClockTimer?.()
     ) {
-      await sessionRef.current?.review();
+      setControlMessage(
+        "Say or type an exact duration from 1 second to 24 hours, such as “set a timer for 5 minutes”.",
+      );
+      return;
+    }
+    const execute =
+      volumeAllowed && volumeUserId
+        ? timer && runTimer && volumeControls?.supportsClockTimer?.()
+          ? () => runTimer(volumeUserId, timer)
+          : target && runSystem && volumeControls?.supportsSystemControl?.()
+            ? () => runSystem(volumeUserId, target)
+            : undefined
+        : undefined;
+    if (!execute) {
+      await session.review();
       return;
     }
     if (controlRunning.current || AppState.currentState !== "active") return;
     // Discard any old reviewed command before requesting a fresh native approval.
-    sessionRef.current?.setTranscript(
-      sessionRef.current.getSnapshot().transcript,
-    );
+    session.setTranscript(text);
     controlRunning.current = true;
     const operation = ++controlOperation.current;
     setControlBusy(true);
     try {
-      const outcome = await volumeControls.runSystemControl(
-        volumeUserId,
-        target,
-      );
+      const outcome = await execute();
       if (operation === controlOperation.current)
-        setControlMessage(systemControlMessage(target, outcome));
+        setControlMessage(
+          target
+            ? systemControlMessage(target, outcome)
+            : describeClockTimerOutcome(outcome),
+        );
     } catch {
       if (operation === controlOperation.current)
-        setControlMessage(systemControlMessage(target, "outcome_unknown"));
+        setControlMessage(
+          target
+            ? systemControlMessage(target, "outcome_unknown")
+            : describeClockTimerOutcome("outcome_unknown"),
+        );
     } finally {
       controlRunning.current = false;
       setControlBusy(false);

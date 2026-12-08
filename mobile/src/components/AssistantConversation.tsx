@@ -136,6 +136,7 @@ export function AssistantConversation({
   useEffect(() => {
     const appCatalog = controls.supportsExpandedAppCatalog?.();
     const systemControls = controls.supportsSystemControl?.();
+    const clockTimers = controls.supportsClockTimer?.();
     const session = createConversationSession({
       audio: createMobileConversationAudio({
         wake: wakeActivation
@@ -162,7 +163,7 @@ export function AssistantConversation({
           : controls.conversationContext!(userId, signal),
       webSearch: true,
       socket:
-        appCatalog || systemControls
+        appCatalog || systemControls || clockTimers
           ? (url) => {
               // React Native accepts request headers beyond the DOM signature.
               const AndroidSocket = WebSocket as unknown as new (
@@ -176,6 +177,7 @@ export function AssistantConversation({
                   ...(systemControls
                     ? { "X-Contexify-System-Controls": "1" }
                     : {}),
+                  ...(clockTimers ? { "X-Contexify-Clock-Timers": "1" } : {}),
                 },
               });
             }
@@ -209,6 +211,11 @@ export function AssistantConversation({
         signal.addEventListener("abort", cancel, { once: true });
         try {
           if (signal.aborted) return "cancelled";
+          if (action.capability_id === "clock.timer") {
+            if (!clockTimers || !controls.requestClockTimer)
+              return "unsupported";
+            return await controls.requestClockTimer(userId, action, id, expiry);
+          }
           if (action.capability_id === "system.control") {
             if (!systemControls || !controls.runSystemControl)
               return "unsupported";

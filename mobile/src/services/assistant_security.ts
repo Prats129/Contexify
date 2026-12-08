@@ -12,6 +12,8 @@ import {
   alarmDraft,
   alarmHandoffResult,
   type AlarmDraft,
+  type ClockTimerAction,
+  validateClockTimerAction,
   reminderDraft,
   reminderSnapshot,
   reminderResult,
@@ -381,6 +383,12 @@ export function createAssistantDeviceSecurity(
       throw new Error(
         "Alarm handoffs require an updated compatible Android build.",
       );
+    return bridge;
+  }
+  function timerBridge() {
+    const bridge = alarmBridge();
+    if (!bridge.executeClockTimer)
+      throw new Error("Clock timers require an updated Android build.");
     return bridge;
   }
   async function privateControlRequest<T>(
@@ -878,6 +886,60 @@ export function createAssistantDeviceSecurity(
           ),
         (value) => alarmHandoffResult(value, request.kind, request.clock),
         alarmBridge,
+      );
+    },
+    supportsClockTimer() {
+      try {
+        timerBridge();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async requestClockTimer(
+      userId: string,
+      action: ClockTimerAction,
+      operationId?: string,
+      expiresAt = Date.now() / 1000 + 120,
+    ): Promise<ConversationOutcome> {
+      const timer = validateClockTimerAction(action);
+      const clock = timer.clock ?? "auto";
+      if (expiresAt <= Date.now() / 1000) return "cancelled";
+      return privateControlRequest<ConversationOutcome>(
+        userId,
+        async (bridge, selected, token) => {
+          const id = operationId ?? bridge.createApplicationPlanId?.();
+          if (!id || expiresAt <= Date.now() / 1000) return "cancelled";
+          try {
+            return await bridge.executeClockTimer!(
+              selected.host,
+              userId,
+              selected.installationId,
+              token,
+              JSON.stringify({
+                duration_seconds: timer.duration_seconds,
+                clock,
+              }),
+              id,
+              expiresAt,
+            );
+          } catch (error) {
+            if (
+              (error as { code?: string } | null)?.code === "ERR_ALARM_HANDLER"
+            )
+              return "unsupported";
+            throw error;
+          }
+        },
+        (value) => {
+          if (value === "unsupported" || value === "cancelled") return value;
+          const result = alarmHandoffResult(value, "set_timer", clock);
+          return result.outcome === "handoff_requested" &&
+            !result.receipt_recorded
+            ? "outcome_unknown"
+            : result.outcome;
+        },
+        timerBridge,
       );
     },
     reminderSupported(): boolean {

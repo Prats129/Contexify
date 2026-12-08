@@ -1,6 +1,11 @@
 import { dataRecord, validateAction, type AssistantAction } from "./validation";
 import { PlanningError, type PlanningContext } from "./planning";
-import type { ConversationConsent, SystemControlAction } from "./contracts";
+import type {
+  ClockTimerAction,
+  ConversationConsent,
+  SystemControlAction,
+} from "./contracts";
+import { validateClockTimerAction } from "./alarms";
 import { validateSystemControlAction } from "./system-controls";
 
 export interface ConversationContext extends PlanningContext {
@@ -182,7 +187,7 @@ export function createConversationSession(options: {
   onEndRequested?: () => void;
   socket?: (url: string) => WebSocket;
   action?: (
-    action: AssistantAction | SystemControlAction,
+    action: AssistantAction | SystemControlAction | ClockTimerAction,
     id: string,
     expiresAt: number,
     signal: AbortSignal,
@@ -652,7 +657,9 @@ export function createConversationSession(options: {
               const action =
                 value.action?.capability_id === "system.control"
                   ? validateSystemControlAction(value.action)
-                  : validateAction(value.action);
+                  : value.action?.capability_id === "clock.timer"
+                    ? validateClockTimerAction(value.action)
+                    : validateAction(value.action);
               if (
                 actionController ||
                 typeof value.id !== "string" ||

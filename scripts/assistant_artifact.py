@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION_CODE = 36
-VERSION_NAME = "1.5.2-assistant-test36"
-APK_FILENAME = "Contexify-Assistant-UI-Test-1.5.2-36.apk"
+VERSION_CODE = 37
+VERSION_NAME = "1.5.3-assistant-test37"
+APK_FILENAME = "Contexify-Assistant-Phase1-Test-1.5.3-37.apk"
 SOURCE_DIRS = (
     "mobile/src",
     "mobile/modules",

@@ -100,6 +100,7 @@ class ConversationTests(ConversationSocketFixture):
         self.voice_end_enabled: bool = False
         self.expanded_app_catalog: bool = False
         self.system_controls: bool = False
+        self.clock_timers: bool = False
 
         @asynccontextmanager
         async def connect(
@@ -109,12 +110,14 @@ class ConversationTests(ConversationSocketFixture):
             voice_end=False,
             expanded_app_catalog=False,
             system_controls=False,
+            clock_timers=False,
         ):
             self.assertIn(platform, ("android", "web"))
             self.search_enabled = web_search
             self.voice_end_enabled = voice_end
             self.expanded_app_catalog = expanded_app_catalog
             self.system_controls = system_controls
+            self.clock_timers = clock_timers
             try:
                 yield self.provider
             finally:
@@ -651,6 +654,40 @@ class ConversationTests(ConversationSocketFixture):
             )
             socket.send_json({"type": "stop"})
         self.assertTrue(self.system_controls)
+
+    def test_clock_timer_tool_requires_android_opt_in_and_exact_duration(self):
+        args = {"duration_seconds": 300, "clock": "samsung"}
+        with self.assertRaises(ValueError):
+            parse_device_action("request_clock_timer", args)
+        for invalid in (0, True, "300", 1.5, 86401):
+            with self.assertRaises(ValueError):
+                parse_device_action(
+                    "request_clock_timer",
+                    {**args, "duration_seconds": invalid},
+                    clock_timers=True,
+                )
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="timer-one", name="request_clock_timer", args=args
+                        )
+                    ]
+                )
+            )
+        ]
+        with self.socket(headers={"X-Contexify-Clock-Timers": "1"}) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(
+                proposal["action"],
+                {"capability_id": "clock.timer", "schema_version": 1, **args},
+            )
+            socket.send_json({"type": "stop"})
+        self.assertTrue(self.clock_timers)
 
     def test_web_ticket_requires_csrf_and_matching_socket_origin(self):
         cookie, csrf = self.web_session()

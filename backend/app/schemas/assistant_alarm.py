@@ -17,13 +17,13 @@ from app.schemas.assistant_security import SecurityModel
 class AlarmAction(SecurityModel):
     capability_id: Literal["alarm.handoff"] = "alarm.handoff"
     schema_version: VersionOne = 1
-    request_kind: Literal["set_alarm", "show_alarms"]
+    request_kind: Literal["set_alarm", "show_alarms", "set_timer"]
     package_id: Literal[
         "com.google.android.deskclock",
         "com.android.deskclock",
         "com.sec.android.app.clockpackage",
     ]
-    # Salted native commitment: no label, time or recurrence reaches the server.
+    # Salted native commitment: private Clock arguments are not sent in the operation.
     commitment: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 

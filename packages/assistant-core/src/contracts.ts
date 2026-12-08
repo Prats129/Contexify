@@ -408,3 +408,10 @@ export type SystemControlAction = {
     | "wifi_settings"
     | "bluetooth_settings";
 };
+
+export type ClockTimerAction = {
+  capability_id: "clock.timer";
+  schema_version?: 1;
+  duration_seconds: number;
+  clock?: "auto" | "google" | "android" | "samsung";
+};

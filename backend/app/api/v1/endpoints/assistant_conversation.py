@@ -24,6 +24,7 @@ from app.assistant.conversation_search import (
 from app.assistant.conversation_tools import (
     DEVICE_TOOLS,
     SYSTEM_TOOL,
+    TIMER_TOOL,
     parse_device_action,
 )
 from app.core.concurrency import run_blocking
@@ -74,7 +75,13 @@ async def relay(
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
     system_controls: bool = False,
+    clock_timers: bool = False,
 ) -> None:
+    device_tools = set(DEVICE_TOOLS)
+    if system_controls:
+        device_tools.add(SYSTEM_TOOL)
+    if clock_timers:
+        device_tools.add(TIMER_TOOL)
     pending: dict[str, tuple[str, str]] = {}
     seen: set[str] = set()
     provider_calls: set[str] = set()
@@ -376,9 +383,9 @@ async def relay(
                             await search_event(search_info[1], query, "searching", [])
                             search_task = asyncio.create_task(read_web(*search_info))
                             continue
-                        if authority.platform != "android" or (
-                            call.name not in DEVICE_TOOLS
-                            and not (system_controls and call.name == SYSTEM_TOOL)
+                        if (
+                            authority.platform != "android"
+                            or call.name not in device_tools
                         ):
                             await respond(call.id, call.name, "unsupported")
                             continue
@@ -391,6 +398,7 @@ async def relay(
                                 call.args,
                                 expanded_app_catalog=expanded_app_catalog,
                                 system_controls=system_controls,
+                                clock_timers=clock_timers,
                             )
                         except ValueError:
                             await respond(call.id, call.name, "failed")
@@ -545,6 +553,10 @@ async def stream(socket: WebSocket):
             authority.platform == "android"
             and socket.headers.get("x-contexify-system-controls") == "1"
         )
+        clock_timers = (
+            authority.platform == "android"
+            and socket.headers.get("x-contexify-clock-timers") == "1"
+        )
         history = []
         if authority.chat_session_id:
             from app.services.conversation_context import prepare_saved_context
@@ -562,6 +574,8 @@ async def stream(socket: WebSocket):
                 capabilities["expanded_app_catalog"] = True
             if system_controls:
                 capabilities["system_controls"] = True
+            if clock_timers:
+                capabilities["clock_timers"] = True
             context = connect_live(authority.platform, **capabilities)
             provider = await context.__aenter__()
         try:
@@ -591,6 +605,7 @@ async def stream(socket: WebSocket):
                 voice_end=voice_end,
                 expanded_app_catalog=expanded_app_catalog,
                 system_controls=system_controls,
+                clock_timers=clock_timers,
             )
         finally:
             # A browser disconnect/server cancellation must not interrupt

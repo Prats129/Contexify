@@ -1,4 +1,5 @@
 import { dataRecord } from "./validation";
+import type { ClockTimerAction } from "./contracts";
 
 export interface AlarmDraft {
   kind: "set_alarm" | "show_alarms";
@@ -9,7 +10,7 @@ export interface AlarmDraft {
 }
 export interface AlarmHandoffResult {
   protocol_version: 1;
-  request_kind: AlarmDraft["kind"];
+  request_kind: AlarmDraft["kind"] | "set_timer";
   outcome: "handoff_requested" | "failed" | "outcome_unknown" | "cancelled";
   package_id: string;
   receipt_recorded: boolean;
@@ -41,7 +42,7 @@ export function alarmDraft(value: unknown): AlarmDraft {
 }
 export function alarmHandoffResult(
   value: unknown,
-  kind: AlarmDraft["kind"],
+  kind: AlarmHandoffResult["request_kind"],
   clock: AlarmDraft["clock"] = "auto",
 ): AlarmHandoffResult {
   const fields = [
@@ -84,7 +85,9 @@ export function describeAlarmHandoff(result: AlarmHandoffResult): string {
       return (
         (result.request_kind === "show_alarms"
           ? "Clock alarm-list handoff requested. Review, change or cancel alarms in Clock."
-          : "Clock handoff requested. Check the time, sound and enabled state in Clock. Contexify cannot verify that an alarm was created.") +
+          : result.request_kind === "set_timer"
+            ? "Timer sent to Clock. Check Clock to confirm it started."
+            : "Clock handoff requested. Check the time, sound and enabled state in Clock. Contexify cannot verify that an alarm was created.") +
         (result.receipt_recorded
           ? ""
           : " The server receipt is unavailable. Do not repeat the request automatically.")
@@ -95,5 +98,103 @@ export function describeAlarmHandoff(result: AlarmHandoffResult): string {
       return "Outcome unknown. Clock may have received this request. Check Clock before making another request.";
     default:
       return "Clock handoff failed. Check the selected Clock and app settings before trying a new request.";
+  }
+}
+
+const clockNames = {
+  "google clock": "google",
+  "android clock": "android",
+  "samsung clock": "samsung",
+} as const;
+
+export function validateClockTimerAction(value: unknown): ClockTimerAction {
+  const fields = [
+    "capability_id",
+    "schema_version",
+    "duration_seconds",
+    "clock",
+  ];
+  const action = dataRecord(value, fields, [
+    "capability_id",
+    "duration_seconds",
+  ]);
+  const duration = action.duration_seconds;
+  const clock = action.clock ?? "auto";
+  if (
+    action.capability_id !== "clock.timer" ||
+    (action.schema_version !== undefined && action.schema_version !== 1) ||
+    typeof duration !== "number" ||
+    !Number.isInteger(duration) ||
+    duration < 1 ||
+    duration > 86400 ||
+    action.clock === null ||
+    typeof clock !== "string" ||
+    !["auto", "google", "samsung", "android"].includes(clock)
+  )
+    throw Error(
+      "A Clock timer needs an exact duration from 1 second to 24 hours.",
+    );
+  return {
+    capability_id: "clock.timer",
+    schema_version: 1,
+    duration_seconds: duration,
+    clock: clock as AlarmDraft["clock"],
+  };
+}
+
+/** Undefined is unrelated input. Null is a timer request missing exact supported arguments. */
+export function clockTimerCommand(
+  text: string,
+): ClockTimerAction | null | undefined {
+  const command = text
+    .trim()
+    .replace(/[.!]$/, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  const prefix = /^(?:set|start)(?: (?:a|the))? timer\b/;
+  const suffix = / (?:in|using) (google clock|android clock|samsung clock)$/;
+  const clockName = suffix.exec(command)?.[1] as
+    | keyof typeof clockNames
+    | undefined;
+  const draft = command.replace(suffix, "");
+  let duration = /^(?:set|start)(?: (?:a|the))? timer for (.+)$/.exec(
+    draft,
+  )?.[1];
+  const adjective =
+    /^(?:set|start)(?: a)? (\d{1,5})[- ](hours?|minutes?|seconds?) timer$/.exec(
+      draft,
+    );
+  if (adjective) duration = `${adjective[1]} ${adjective[2]}`;
+  if (!duration) return prefix.test(draft) ? null : undefined;
+  const parts =
+    /^(?:(\d{1,5}) hours? ?)?(?:(\d{1,5}) minutes? ?)?(?:(\d{1,5}) seconds?)?$/.exec(
+      duration.replace(/ and /g, " "),
+    );
+  if (!parts) return null;
+  const seconds =
+    Number(parts[1] ?? 0) * 3600 +
+    Number(parts[2] ?? 0) * 60 +
+    Number(parts[3] ?? 0);
+  if (seconds < 1 || seconds > 86400) return null;
+  return {
+    capability_id: "clock.timer",
+    duration_seconds: seconds,
+    clock: clockName ? clockNames[clockName] : "auto",
+  };
+}
+
+export function describeClockTimerOutcome(outcome: string): string {
+  switch (outcome) {
+    case "handoff_requested":
+      return "Timer sent to Clock. Check Clock to confirm it started.";
+    case "cancelled":
+      return "Timer request cancelled.";
+    case "unsupported":
+      return "Choose an installed Samsung, Google or Android Clock, or open Clock manually.";
+    case "failed":
+      return "Clock could not receive the timer request.";
+    default:
+      return "Check Clock before trying again. The timer result could not be confirmed.";
   }
 }

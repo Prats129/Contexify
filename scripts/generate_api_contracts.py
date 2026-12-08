@@ -40,6 +40,7 @@ from app.schemas import (  # noqa: E402
 MODELS = (
     assistant_conversation.ConversationConsent,
     assistant_conversation.ConversationTicket,
+    assistant_conversation.ClockTimerAction,
     assistant_system.SystemControlAction,
     assistant_communication.CommunicationProposal,
     assistant_communication.CommunicationPlanningResponse,

@@ -12,6 +12,7 @@ import type {
   ReminderCopyPage,
   AlarmDraft,
   AlarmHandoffResult,
+  ClockTimerAction,
   AppleAlarmDraft,
   AppleAlarmSnapshot,
 } from "@contexify/assistant-core";
@@ -31,6 +32,13 @@ export interface DeviceControls {
     userId: string,
     draft: AlarmDraft,
   ): Promise<AlarmHandoffResult>;
+  supportsClockTimer?(): boolean;
+  requestClockTimer?(
+    userId: string,
+    action: ClockTimerAction,
+    operationId?: string,
+    expiresAt?: number,
+  ): Promise<ConversationOutcome>;
   reminderSupported?(): boolean;
   readReminders?(userId: string): Promise<ReminderSnapshot>;
   createReminder?(

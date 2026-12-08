@@ -12,12 +12,10 @@ import test_assistant_volume as volume_tests
 
 from app.assistant import alarm
 from app.db import database
+from app.services.conversation_history import action_record
 
 
-class AlarmTests(bootstrap.AssistantSecurityFixture):
-    api = volume_tests.AssistantVolumeTests.api
-    claim_body = volume_tests.AssistantVolumeTests.claim_body
-
+class AlarmTests(volume_tests.AssistantVolumeFixture):
     def setUp(self):
         super().setUp()
         self.prepare()
@@ -117,6 +115,42 @@ class AlarmTests(bootstrap.AssistantSecurityFixture):
         )
         self.assertEqual(self.create().json()["state"], "handoff_requested")
 
+    def test_timer_history_requires_a_signed_timer_handoff(self):
+        kind = {
+            "capability_id": "alarm.handoff",
+            "request_kind": "set_timer",
+            "commitment": "b" * 64,
+            "package_id": "com.sec.android.app.clockpackage",
+        }
+        response = self.create(kind)
+        self.assertEqual(response.status_code, 200, response.text)
+        task = response.json()
+        path = self.path(task)
+        body = self.claim_body(self.authorize(task))
+        claim = self.api("POST", path + "/claim", json=body)
+        self.assertEqual(claim.status_code, 200, claim.text)
+        result = {
+            "expected_revision": 3,
+            "claim_id": claim.json()["claim_id"],
+            "outcome": "handoff_requested",
+        }
+        key = self.identity()["plan_id"]
+        before = action_record(
+            self.alice.id, self.device, key, "clock.timer", "handoff_requested"
+        )
+        self.assertEqual(before["outcome"], "outcome_unknown")
+        challenge = self.api("POST", path + "/receipt-challenge", json=result)
+        self.assertEqual(challenge.status_code, 200, challenge.text)
+        receipt = self.api(
+            "POST", path + "/receipt", json={**result, **self.proof(challenge.json())}
+        )
+        self.assertEqual(receipt.status_code, 200, receipt.text)
+        evidence = action_record(
+            self.alice.id, self.device, key, "clock.timer", "failed"
+        )
+        self.assertEqual(evidence["outcome"], "handoff_requested")
+        self.assertEqual(evidence["evidence"], "device_receipt")
+
     def test_only_reviewed_committed_requests_are_accepted_without_private_content(
         self,
     ):
@@ -126,7 +160,7 @@ class AlarmTests(bootstrap.AssistantSecurityFixture):
             "commitment": "a" * 64,
             "package_id": "com.sec.android.app.clockpackage",
         }
-        for kind in ("set_alarm", "show_alarms"):
+        for kind in ("set_alarm", "show_alarms", "set_timer"):
             for package in (
                 "com.google.android.deskclock",
                 "com.android.deskclock",
@@ -142,6 +176,7 @@ class AlarmTests(bootstrap.AssistantSecurityFixture):
             {"request_kind": "dismiss_alarm"},
             {"label": "PRIVATE-ALARM-MARKER"},
             {"hour": 7},
+            {"request_kind": "set_timer", "duration_seconds": 60},
             {"extras": {"SKIP_UI": True}},
             {"intent": "android.intent.action.CALL"},
             {"commitment": "invalid"},
@@ -285,7 +320,7 @@ class AlarmTests(bootstrap.AssistantSecurityFixture):
 
 
 class TursoAlarmTests(AlarmTests):
-    setUp = volume_tests.TursoAssistantVolumeTests.setUp
+    setUp = volume_tests.AssistantVolumeFixture.setUp_turso
 
 
 if __name__ == "__main__":

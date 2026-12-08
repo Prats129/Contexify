@@ -42,6 +42,15 @@ interface SecurityModule {
     payload: string,
   ): Promise<unknown>;
   cancelAlarmHandoffs?(): Promise<void>;
+  executeClockTimer?(
+    origin: string,
+    userId: string,
+    installationId: string,
+    managementToken: string,
+    payload: string,
+    operationId: string,
+    expiresAt: number,
+  ): Promise<unknown>;
   reminderSupport?(): boolean;
   readReminders?(
     origin: string,

@@ -20,6 +20,82 @@ const result = (extra = {}) => ({
   ...extra,
 });
 
+test("timer commands parse exact relative durations and an optional reviewed Clock", () => {
+  const timer = core.clockTimerCommand(
+    "Set a timer for 1 hour and 5 minutes in Samsung Clock.",
+  );
+  assert.deepEqual(timer, {
+    capability_id: "clock.timer",
+    duration_seconds: 3900,
+    clock: "samsung",
+  });
+  assert.equal(
+    core.clockTimerCommand("Start a 5-minute timer").duration_seconds,
+    300,
+  );
+  for (const text of [
+    "Set a timer",
+    "Set a timer for 25 hours",
+    "Set a timer for 0 seconds",
+    "Set a timer for 5 minutes then open Spotify",
+  ])
+    assert.equal(core.clockTimerCommand(text), null);
+  assert.equal(core.clockTimerCommand("Tell me about timers"), undefined);
+  assert.throws(() =>
+    core.validateClockTimerAction({ ...timer, clock: "unknown.package" }),
+  );
+  assert.throws(() =>
+    core.validateClockTimerAction({ ...timer, duration_seconds: 0.5 }),
+  );
+});
+
+test("timer handoff uses the approved Clock, private duration and stable Live operation ID", async (t) => {
+  let calls = 0;
+  const id = "11111111-1111-4111-8111-111111111111";
+  const expiresAt = Date.now() / 1000 + 30;
+  const f = fixture(t, {
+    native: {
+      alarmHandoffSupport: () => true,
+      executeAlarmHandoff: async () =>
+        assert.fail("Timer must use its exact bridge"),
+      executeClockTimer: async (
+        _host,
+        _user,
+        _installation,
+        _token,
+        payload,
+        operation,
+        expiry,
+      ) => {
+        calls++;
+        assert.deepEqual(JSON.parse(payload), {
+          duration_seconds: 300,
+          clock: "samsung",
+        });
+        assert.equal(operation, id);
+        assert.equal(expiry, expiresAt);
+        return result({ request_kind: "set_timer" });
+      },
+    },
+  });
+  const old = global.fetch;
+  const bodies = [];
+  global.fetch = async (url, options) => {
+    bodies.push(options?.body ?? "");
+    return old(url, options);
+  };
+  assert.equal(f.api.supportsClockTimer(), true);
+  const timer = core.clockTimerCommand(
+    "Set a timer for 5 minutes in Samsung Clock",
+  );
+  assert.equal(
+    await f.api.requestClockTimer(f.binding.userId, timer, id, expiresAt),
+    "handoff_requested",
+  );
+  assert.equal(calls, 1);
+  assert.doesNotMatch(bodies.join(""), /duration_seconds/);
+});
+
 test("alarm drafts reject unknown commands, private upload fields, invalid time and repeats", () => {
   assert.deepEqual(core.alarmDraft(draft), draft);
   for (const change of [
