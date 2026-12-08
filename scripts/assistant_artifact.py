@@ -8,9 +8,9 @@ from pathlib import Path
 from typing import TypedDict
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION_CODE = 23
-VERSION_NAME = "1.4.3-assistant-test23"
-APK_FILENAME = "Contexify-Assistant-M8-Wake-Test-1.4.3-23.apk"
+VERSION_CODE = 36
+VERSION_NAME = "1.5.2-assistant-test36"
+APK_FILENAME = "Contexify-Assistant-UI-Test-1.5.2-36.apk"
 SOURCE_DIRS = (
     "mobile/src",
     "mobile/modules",
@@ -20,6 +20,9 @@ SOURCE_DIRS = (
     "mobile/android/app/src",
     "mobile/node_modules/@siteed/sherpa-onnx.rn/android/src/main/jniLibs",
     "mobile/node_modules/@siteed/sherpa-onnx.rn/prebuilt/include",
+    "mobile/node_modules/react-native-audio-api/src",
+    "mobile/node_modules/react-native-audio-api/common/cpp",
+    "mobile/node_modules/react-native-audio-api/android/src/main",
 )
 SOURCE_FILES = (
     "scripts/assistant_artifact.py",
@@ -33,6 +36,9 @@ SOURCE_FILES = (
     "mobile/app.json",
     "mobile/package.json",
     "mobile/package-lock.json",
+    "mobile/node_modules/react-native-audio-api/package.json",
+    "mobile/node_modules/react-native-audio-api/android/build.gradle",
+    "mobile/node_modules/react-native-audio-api/android/CMakeLists.txt",
     "mobile/.npmrc",
     "mobile/native-dependencies.json",
     "mobile/scripts/check-native-dependencies.cjs",

@@ -375,7 +375,7 @@ def _migrate_reminder_v7(conn) -> None:
     conn.execute("INSERT INTO assistant_schema_versions(version) VALUES(7)")
 
 
-def migrate_assistant_security(conn) -> None:
+def _migrate_alarm_v8(conn) -> None:
     _migrate_reminder_v7(conn)
     if conn.execute(
         "SELECT 1 FROM assistant_schema_versions WHERE version=8"
@@ -420,3 +420,25 @@ def migrate_assistant_security(conn) -> None:
         "CREATE INDEX idx_alarm_tasks_device ON assistant_alarm_tasks(device_id)"
     )
     conn.execute("INSERT INTO assistant_schema_versions(version) VALUES(8)")
+
+
+def migrate_assistant_security(conn) -> None:
+    _migrate_alarm_v8(conn)
+    if conn.execute(
+        "SELECT 1 FROM assistant_schema_versions WHERE version=9"
+    ).fetchone():
+        return
+    # Only authority/lease metadata. Audio, transcripts and provider context stay in memory.
+    conn.execute("""CREATE TABLE assistant_conversation_sessions (
+        id TEXT PRIMARY KEY, ticket_hash TEXT NOT NULL UNIQUE,
+        session_hash TEXT NOT NULL, user_id TEXT NOT NULL, device_id TEXT,
+        platform TEXT NOT NULL, origin TEXT NOT NULL, api_origin TEXT NOT NULL,
+        ticket_expires_at REAL NOT NULL, expires_at REAL NOT NULL,
+        lease_expires_at REAL NOT NULL, claimed_at REAL,
+        FOREIGN KEY(session_hash) REFERENCES assistant_security_sessions(token_hash) ON DELETE CASCADE,
+        FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+    )""")
+    conn.execute(
+        "CREATE INDEX idx_conversation_owner ON assistant_conversation_sessions(user_id,expires_at)"
+    )
+    conn.execute("INSERT INTO assistant_schema_versions(version) VALUES(9)")

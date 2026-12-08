@@ -103,6 +103,11 @@ function setup(
     planningUserId: userId,
     planningAccess: controls,
   });
+  const localCommands = ui.find("TouchableOpacity", "Local commands");
+  if (localCommands) {
+    localCommands.props.onPress();
+    ui.render();
+  }
   t.after(() => ui.unmount());
   function send() {
     if (platform === "android") {

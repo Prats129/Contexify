@@ -24,13 +24,28 @@ function config(env = {}) {
 function withoutPlatformPlugin(value) {
   return {
     ...value,
+    android: {
+      ...value.android,
+      blockedPermissions: value.android.blockedPermissions.includes(
+        "android.permission.SYSTEM_ALERT_WINDOW",
+      )
+        ? value.android.blockedPermissions
+        : [
+            "android.permission.SYSTEM_ALERT_WINDOW",
+            ...value.android.blockedPermissions,
+          ],
+    },
     plugins: value.plugins.filter(
       (item) =>
-        !Array.isArray(item) ||
-        ![
-          "./plugins/with-assistant-platform",
-          "./plugins/with-assistant-wake",
-        ].includes(item[0]),
+        item !== "./plugins/with-assistant-live-audio" &&
+        (!Array.isArray(item) ||
+          ![
+            "./plugins/with-assistant-live-audio",
+            "./plugins/with-assistant-platform",
+            "./plugins/with-assistant-wake",
+            "./plugins/with-assistant-execution",
+            "react-native-audio-api",
+          ].includes(item[0])),
     ),
   };
 }
@@ -51,9 +66,102 @@ test("normal app identity, backend profiles and existing plugins are preserved",
     profiles.preview.env.EXPO_PUBLIC_API_URL,
     profiles.production.env.EXPO_PUBLIC_API_URL,
   );
+  for (const profile of [profiles.preview, profiles.production]) {
+    assert.equal(profile.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED, "true");
+    assert.equal(profile.autoIncrement, true);
+    const normal = config(profile.env);
+    assert.deepEqual(withoutPlatformPlugin(normal), base);
+    assert.equal(
+      normal.plugins.find(
+        (plugin) =>
+          Array.isArray(plugin) &&
+          plugin[0] === "./plugins/with-assistant-execution",
+      )[1].enabled,
+      false,
+    );
+    assert.equal(
+      normal.plugins.find(
+        (plugin) =>
+          Array.isArray(plugin) &&
+          plugin[0] === "./plugins/with-assistant-wake",
+      )[1].enabled,
+      false,
+    );
+  }
 });
 
-test("all Android variants block overlay and broad storage access while preserving assistant permissions", () => {
+test("live audio reuses the microphone service without extra codecs or task-removal restart", () => {
+  const plugin = config(profiles.preview.env).plugins.find(
+    (value) => Array.isArray(value) && value[0] === "react-native-audio-api",
+  );
+  assert.equal(plugin[1].enableFFmpeg, false);
+  assert.equal(plugin[1].disableStaticExternalLibs, true);
+  assert.equal(plugin[1].iosBackgroundMode, false);
+  assert.equal(
+    config().plugins.find(
+      (value) => Array.isArray(value) && value[0] === "react-native-audio-api",
+    )[1].androidForegroundService,
+    false,
+  );
+  assert.equal(plugin[1].androidForegroundService, true);
+  assert.deepEqual(plugin[1].androidFSTypes, ["microphone"]);
+  assert.equal(plugin[1].androidFSStopWithTask, true);
+  assert.deepEqual(plugin[1].androidPermissions, [
+    "android.permission.RECORD_AUDIO",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+    "android.permission.POST_NOTIFICATIONS",
+  ]);
+});
+
+test("live-audio build integration preserves host configuration and is idempotent", () => {
+  const module = { exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync("mobile/plugins/with-assistant-live-audio.js", "utf8"),
+    {
+      module,
+      require(name) {
+        assert.equal(name, "expo/config-plugins");
+        return {
+          withProjectBuildGradle: (value, action) => action(value),
+          withAndroidManifest: (value, action) => action(value),
+        };
+      },
+    },
+  );
+  const original = "// retained host configuration\n";
+  const config = { modResults: { language: "groovy", contents: original } };
+  const result = module.exports(config);
+  assert.ok(result.modResults.contents.startsWith(original));
+  const once = result.modResults.contents;
+  assert.equal(module.exports(result).modResults.contents, once);
+  result.modResults.manifest = {
+    "uses-permission": [
+      { $: { "android:name": "android.permission.RECORD_AUDIO" } },
+      {
+        $: {
+          "android:name": "android.permission.SYSTEM_ALERT_WINDOW",
+          "tools:node": "remove",
+        },
+      },
+    ],
+  };
+  module.exports(result, { enabled: true });
+  module.exports(result, { enabled: true });
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(result.modResults.manifest["uses-permission"])),
+    [
+      { $: { "android:name": "android.permission.RECORD_AUDIO" } },
+      { $: { "android:name": "android.permission.SYSTEM_ALERT_WINDOW" } },
+    ],
+  );
+  assert.throws(() =>
+    module.exports({ modResults: { language: "kotlin", contents: original } }),
+  );
+});
+
+test("Android variants block broad storage; only Live-enabled builds permit the opt-in floating control", () => {
   const variants = [
     config(),
     config(profiles.production.env),
@@ -74,7 +182,19 @@ test("all Android variants block overlay and broad storage access while preservi
   } = require("../mobile/node_modules/@expo/config-plugins/build/android/Permissions");
   for (const variant of variants) {
     const blocked = variant.android.blockedPermissions;
-    for (const permission of unnecessary)
+    const liveOverlay = variant.plugins.find(
+      (item) =>
+        Array.isArray(item) &&
+        item[0] === "./plugins/with-assistant-live-audio",
+    )[1].enabled;
+    assert.equal(
+      blocked.includes("android.permission.SYSTEM_ALERT_WINDOW"),
+      !liveOverlay,
+    );
+    for (const permission of unnecessary.filter(
+      (permission) =>
+        !liveOverlay || !permission.endsWith("SYSTEM_ALERT_WINDOW"),
+    ))
       assert.ok(blocked.includes(permission), variant.name);
     assert.ok(!blocked.includes("android.permission.RECORD_AUDIO"));
     if (variant.android.package !== "ai.contexify.app.assistantverification") {
@@ -108,7 +228,16 @@ test("all Android variants block overlay and broad storage access while preservi
     for (const permission of unnecessary) {
       assert.deepEqual(
         permissions.filter((entry) => entry.$["android:name"] === permission),
-        [{ $: { "android:name": permission, "tools:node": "remove" } }],
+        [
+          {
+            $: {
+              "android:name": permission,
+              ...(blocked.includes(permission)
+                ? { "tools:node": "remove" }
+                : {}),
+            },
+          },
+        ],
       );
     }
     assert.ok(permissions.includes(microphone));
@@ -225,7 +354,14 @@ test("shared execution opt-in is a native config change and cannot enable the of
     ASSISTANT_VOLUME_TEST_API_ORIGIN: "https://volume.fixture.invalid",
     EXPO_PUBLIC_API_URL: "https://volume.fixture.invalid",
   });
-  assert.ok(enabled.plugins.includes("./plugins/with-assistant-execution"));
+  assert.equal(
+    enabled.plugins.find(
+      (plugin) =>
+        Array.isArray(plugin) &&
+        plugin[0] === "./plugins/with-assistant-execution",
+    )[1].enabled,
+    true,
+  );
   assert.equal(enabled.android.package, "ai.contexify.app.assistantvolumetest");
   assert.notEqual(enabled.android.package, base.android.package);
   assert.equal(enabled.updates.enabled, false);
@@ -291,7 +427,7 @@ test("native manifest opt-in is explicit, preserves other metadata and is idempo
       },
     },
   );
-  module.exports({});
+  module.exports({}, { enabled: true });
   const manifest = {
     $: {},
     application: [
@@ -331,6 +467,23 @@ test("native manifest opt-in is explicit, preserves other metadata and is idempo
     "android:value",
   );
   assert.equal(manifest.$["xmlns:tools"], "http://schemas.android.com/tools");
+  // Reusing a previously enabled generated project must explicitly turn execution off.
+  module.exports({});
+  transform(mod);
+  transform(mod);
+  assert.equal(manifest.application[0]["meta-data"].length, 2);
+  assert.equal(
+    manifest.application[0]["meta-data"][1].$["android:value"],
+    "false",
+  );
+  assert.equal(
+    manifest.application[0]["meta-data"][0].$["android:value"],
+    "preserved",
+  );
+  assert.throws(
+    () => module.exports({}, { enabled: "true" }),
+    /must be boolean/,
+  );
 });
 
 test("mismatched test-entry/native-identity flags fail the build configuration", () => {
@@ -384,10 +537,63 @@ test("verification entry never imports the normal app, accounts or backend trans
   }
 });
 
-test("native-version and package versions match for the new binary", () => {
-  assert.equal(base.version, "1.4.3");
+test("native-version and package versions match and separate Live from the old runtime", () => {
+  assert.equal(base.version, "1.4.4");
+  assert.equal(base.runtimeVersion.policy, "appVersion");
   assert.equal(require("../mobile/package.json").version, base.version);
   const lock = require("../mobile/package-lock.json");
   assert.equal(lock.version, base.version);
   assert.equal(lock.packages[""].version, base.version);
+});
+
+test("normal Talk entry stays unavailable on unsupported native platforms and guest sessions", () => {
+  const source = ts.createSourceFile(
+    "App.tsx",
+    fs.readFileSync("mobile/App.tsx", "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+    ts.ScriptKind.TSX,
+  );
+  let expression;
+  function visit(node) {
+    if (
+      ts.isJsxSelfClosingElement(node) &&
+      node.tagName.getText(source) === "ChatInput"
+    ) {
+      const attribute = node.attributes.properties.find(
+        (item) =>
+          ts.isJsxAttribute(item) && item.name.getText(source) === "onTalk",
+      );
+      expression = attribute.initializer.expression.getText(source);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  assert.ok(expression);
+  const script = ts.transpileModule(
+    `const handler = ${expression}; if (handler) handler();`,
+    {
+      compilerOptions: { target: ts.ScriptTarget.ES2020 },
+    },
+  ).outputText;
+  for (const [os, version, user, expected] of [
+    ["android", 31, { id: "signed-in-user" }, 1],
+    ["android", 37, { id: "signed-in-user" }, 1],
+    ["android", 30, { id: "signed-in-user" }, 0],
+    ["ios", 37, { id: "signed-in-user" }, 0],
+    ["android", 37, { id: "guest_synthetic" }, 0],
+    ["android", 37, null, 0],
+  ]) {
+    let opened = 0;
+    vm.runInNewContext(script, {
+      Platform: { OS: os, Version: version },
+      isAuthReady: true,
+      currentUser: user,
+      process: { env: { EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED: "true" } },
+      openVoiceChat: () => {
+        opened++;
+      },
+    });
+    assert.equal(opened, expected, `${os} ${version}`);
+  }
 });

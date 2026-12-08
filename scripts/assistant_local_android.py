@@ -7,6 +7,7 @@ Run after Expo prebuild with the isolated assistant-volume-test configuration.
 import argparse
 import ipaddress
 import json
+import os
 import re
 import shutil
 import xml.etree.ElementTree as ET
@@ -51,6 +52,13 @@ def prepare(host: str):
         or any(not isinstance(name, str) or not name.strip() for name in blocked)
     ):
         raise RuntimeError("The reviewed Android blocked-permission policy is missing.")
+    # Match app.config.js: Live alone permits the optional floating return button.
+    # Keep the base/offline policy and all broad-storage blocks unchanged.
+    live_voice = os.environ.get("EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED") == "true"
+    if live_voice:
+        blocked = [
+            name for name in blocked if name != "android.permission.SYSTEM_ALERT_WINDOW"
+        ]
     gradle = project / "build.gradle"
     content = gradle.read_text(encoding="utf-8")
     if f"applicationId '{PACKAGE}'" not in content:
@@ -103,6 +111,17 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
 """
     if core_inputs not in content:
         content += core_inputs
+    # Gradle invokes Ninja directly, bypassing CMAKE_BUILD_PARALLEL_LEVEL. The
+    # isolated PC test build must also bound the app/codegen C++ compilation.
+    native_jobs = """
+android.defaultConfig.externalNativeBuild.cmake.arguments.addAll([
+    '-DCMAKE_JOB_POOLS=assistant_compile=1;assistant_link=1',
+    '-DCMAKE_JOB_POOL_COMPILE=assistant_compile',
+    '-DCMAKE_JOB_POOL_LINK=assistant_link'
+])
+"""
+    if native_jobs not in content:
+        content += native_jobs
     gradle.write_text(content, encoding="utf-8")
     application = (
         project
@@ -163,12 +182,17 @@ tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
             "FOREGROUND_SERVICE",
             "FOREGROUND_SERVICE_MICROPHONE",
             "WAKE_LOCK",
+            *(("SYSTEM_ALERT_WINDOW",) if live_voice else ()),
         ):
             name = "android.permission." + permission
-            if not any(
-                node.get(f"{{{ANDROID}}}name") == name
+            existing = [
+                node
                 for node in root.findall("uses-permission")
-            ):
+                if node.get(f"{{{ANDROID}}}name") == name
+            ]
+            for node in existing:
+                node.attrib.pop(f"{{{TOOLS}}}node", None)
+            if not existing:
                 ET.SubElement(root, "uses-permission", {f"{{{ANDROID}}}name": name})
         for node in list(root):
             if (

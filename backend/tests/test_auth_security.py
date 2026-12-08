@@ -8998,7 +8998,7 @@ class WebSearchTests(unittest.TestCase):
             )
         )
         self.service = namespace["web_search_service"]
-        self.requests = namespace["requests"]
+        self.httpx = namespace["httpx"]
         self.adapter_mocks = {}
         self.result = {
             "title": "Fixture source",
@@ -9030,7 +9030,7 @@ class WebSearchTests(unittest.TestCase):
         self.adapters([], [], [])
         self.assertEqual(self.service.search("fixture"), [])
         for name in ("fetch_google_live_articles", "search_bing", "search_duckduckgo"):
-            self.adapter_mocks[name].side_effect = self.requests.Timeout(
+            self.adapter_mocks[name].side_effect = self.httpx.ReadTimeout(
                 "private fixture URL"
             )
         with self.assertRaises(WebSearchError) as caught:
@@ -9038,7 +9038,9 @@ class WebSearchTests(unittest.TestCase):
         self.assertNotIn("private", str(caught.exception))
 
     def test_partial_failure_keeps_real_evidence_without_inventing_sources(self):
-        self.adapters(self.requests.Timeout(), [self.result], [])
+        from app.core.errors import WebSearchError
+
+        self.adapters(WebSearchError(), [self.result], [])
         self.assertEqual(self.service.search("fixture"), [self.result])
         self.adapter_mocks["search_duckduckgo"].assert_not_called()
 
@@ -9150,43 +9152,99 @@ class WebSearchTests(unittest.TestCase):
     def test_response_budget_status_size_deadline_and_closure(self):
         from app.core.errors import WebSearchError
 
-        response = Mock(status_code=200)
-        response.__enter__ = Mock(return_value=response)
-        response.__exit__ = Mock(return_value=False)
-        response.iter_content.return_value = [b"fixture"]
-        with patch.object(self.requests, "request", return_value=response) as request:
+        service = self.service
+        httpx = self.httpx
+        closed = []
+        status, chunks, delay = 200, [b"fixture"], 0
+
+        class Body(httpx.AsyncByteStream):
+            async def __aiter__(self):
+                for chunk in chunks:
+                    if delay:
+                        await asyncio.sleep(delay)
+                    yield chunk
+
+            async def aclose(self):
+                closed.append(True)
+
+        async def handle(request):
+            return httpx.Response(status, stream=Body())
+
+        original_client = httpx.AsyncClient
+        clients = []
+
+        def client(**options):
+            result = original_client(transport=httpx.MockTransport(handle), **options)
+            clients.append(result)
+            return result
+
+        with patch.object(httpx, "AsyncClient", side_effect=client) as factory:
             self.assertEqual(
-                self.service._read_response(
+                service._read_response(
                     "GET", "https://www.bing.com/search", time.monotonic() + 10
                 ),
                 b"fixture",
             )
-            self.assertFalse(request.call_args.kwargs["allow_redirects"])
-            self.assertTrue(request.call_args.kwargs["stream"])
-            for status, chunks in (
+            self.assertFalse(factory.call_args.kwargs["follow_redirects"])
+            self.assertEqual(factory.call_args.kwargs["timeout"], 4)
+            for next_status, next_chunks in (
                 (503, []),
                 (302, []),
-                (200, [b"x" * (self.service.MAX_RESPONSE_BYTES + 1)]),
+                (200, [b"x" * (service.MAX_RESPONSE_BYTES + 1)]),
             ):
-                response.status_code = status
-                response.iter_content.return_value = chunks
+                status, chunks = next_status, next_chunks
                 with self.subTest(status=status), self.assertRaises(WebSearchError):
-                    self.service._read_response(
+                    service._read_response(
                         "GET", "https://www.bing.com/search", time.monotonic() + 10
                     )
-            self.assertEqual(response.__exit__.call_count, 4)
-            request.reset_mock()
+            self.assertEqual(len(closed), 4)
+            self.assertTrue(all(item.is_closed for item in clients))
+            factory.reset_mock()
             with self.assertRaises(WebSearchError):
-                self.service._read_response(
+                service._read_response(
                     "GET", "https://www.bing.com/search", time.monotonic() - 1
                 )
-            request.assert_not_called()
-            response.status_code = 200
-            response.iter_content.return_value = [b"trickle"]
-            with patch("time.monotonic", side_effect=[0, 0, 2]):
+            factory.assert_not_called()
+            status, chunks, delay = 200, [b"trickle"], 0.1
+            # A slow body must release the response and client within this
+            # attempt's budget, leaving time for the next provider.
+            with patch.object(service, "REQUEST_TIMEOUT_SECONDS", 0.02):
                 with self.assertRaises(WebSearchError):
-                    self.service._read_response("GET", "https://www.bing.com/search", 1)
-            self.assertEqual(response.__exit__.call_count, 1)
+                    service._read_response(
+                        "GET", "https://www.bing.com/search", time.monotonic() + 10
+                    )
+            self.assertEqual(len(closed), 5)
+            self.assertTrue(all(item.is_closed for item in clients))
+
+    def test_transport_failure_is_safe_and_leaves_time_for_fallback(self):
+        httpx = self.httpx
+        original_client = httpx.AsyncClient
+        attempts = []
+
+        async def handle(request):
+            attempts.append(request.url.host)
+            if request.url.host == "news.google.com":
+                if slow_primary:
+                    await asyncio.sleep(0.1)
+                raise httpx.ConnectTimeout("private transport details")
+            return httpx.Response(
+                200,
+                content=b'<ol id="b_results"><li class="b_algo"><h2><a href="https://example.invalid/current">Current</a></h2><p>Verified excerpt</p></li></ol>',
+            )
+
+        def client(**options):
+            return original_client(transport=httpx.MockTransport(handle), **options)
+
+        for slow_primary in (False, True):
+            attempts.clear()
+            with (
+                self.subTest(slow_primary=slow_primary),
+                patch.object(httpx, "AsyncClient", side_effect=client),
+                patch.object(self.service, "REQUEST_TIMEOUT_SECONDS", 0.02),
+            ):
+                results = self.service.search("synthetic public query", 1)
+            self.assertEqual(attempts, ["news.google.com", "www.bing.com"])
+            self.assertEqual(results[0]["url"], "https://example.invalid/current")
 
 
 class TextStreamingTests(unittest.TestCase):

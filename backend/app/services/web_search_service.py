@@ -1,5 +1,6 @@
 """Bounded search excerpts from fixed search endpoints, never full-page evidence."""
 
+import asyncio
 import base64
 import binascii
 import ipaddress
@@ -8,7 +9,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List
 
-import requests
+import httpx
 from bs4 import BeautifulSoup
 
 from app.core.errors import WebSearchError
@@ -19,32 +20,49 @@ class WebSearchService:
     MAX_RESULTS = 6
     MAX_RESPONSE_BYTES = 1_048_576
     SEARCH_TIMEOUT_SECONDS = 15
+    REQUEST_TIMEOUT_SECONDS = 4
 
     def _read_response(self, method: str, url: str, deadline: float, **kwargs) -> bytes:
+        # Both callers run search in a bounded worker. Keep that interface while
+        # using HTTPX/AnyIO's IPv4/IPv6 connection racing: Requests tries resolved
+        # addresses serially and can exhaust the whole search budget on one host.
+        return asyncio.run(self._read_response_async(method, url, deadline, **kwargs))
+
+    async def _read_response_async(
+        self, method: str, url: str, deadline: float, **kwargs
+    ) -> bytes:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise WebSearchError()
-        # Only fixed provider endpoints are fetched. Result URLs are never fetched.
-        with requests.request(
-            method,
-            url,
-            headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9"},
-            timeout=min(4, remaining),
-            stream=True,
-            allow_redirects=False,
-            **kwargs,
-        ) as response:
-            if response.status_code != 200 or time.monotonic() >= deadline:
-                raise WebSearchError()
-            body = bytearray()
-            for chunk in response.iter_content(chunk_size=16_384):
-                if (
-                    time.monotonic() >= deadline
-                    or len(body) + len(chunk) > self.MAX_RESPONSE_BYTES
-                ):
-                    raise WebSearchError()
-                body.extend(chunk)
-            return bytes(body)
+        timeout = min(self.REQUEST_TIMEOUT_SECONDS, remaining)
+        try:
+            # Bound the complete attempt, not just each individual socket read.
+            # Only fixed endpoints are fetched; never follow a provider redirect.
+            async with (
+                asyncio.timeout(timeout),
+                httpx.AsyncClient(
+                    headers={
+                        "User-Agent": "Mozilla/5.0",
+                        "Accept-Language": "en-US,en;q=0.9",
+                    },
+                    timeout=timeout,
+                    follow_redirects=False,
+                ) as client,
+            ):
+                async with client.stream(method, url, **kwargs) as response:
+                    if response.status_code != 200 or time.monotonic() >= deadline:
+                        raise WebSearchError()
+                    body = bytearray()
+                    async for chunk in response.aiter_bytes(chunk_size=16_384):
+                        if (
+                            time.monotonic() >= deadline
+                            or len(body) + len(chunk) > self.MAX_RESPONSE_BYTES
+                        ):
+                            raise WebSearchError()
+                        body.extend(chunk)
+                    return bytes(body)
+        except (httpx.HTTPError, TimeoutError) as error:
+            raise WebSearchError() from error
 
     @staticmethod
     def _decode_bing_url(raw_url: str) -> str:
@@ -243,7 +261,7 @@ class WebSearchService:
                 found = provider(query, limit, deadline)
                 results = self._normalize_results(results + found, limit)
             except (
-                requests.RequestException,
+                httpx.HTTPError,
                 ET.ParseError,
                 ValueError,
                 WebSearchError,

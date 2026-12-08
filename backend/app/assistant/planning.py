@@ -34,7 +34,9 @@ class PlanningAuthority:
     expires_at: float
 
 
-def _parent(conn, session: security.SecuritySession):
+def _parent(
+    conn, session: security.SecuritySession, *, allow_conversation: bool = False
+):
     row = conn.execute(
         "SELECT s.*,d.platform,d.revoked_at,d.origin AS device_origin "
         "FROM assistant_security_sessions s LEFT JOIN assistant_devices d "
@@ -46,9 +48,15 @@ def _parent(conn, session: security.SecuritySession):
         or row["expires_at"] <= time.time()
         or row["api_origin"] != settings.ASSISTANT_API_ORIGIN
         or row["device_id"] != session.device_id
-        or row["kind"] not in ("web", "device")
+        or row["kind"]
+        not in (
+            ("web", "device", "conversation")
+            if allow_conversation
+            else ("web", "device")
+        )
+        or (row["kind"] == "conversation" and row["platform"] != "android")
         or (
-            row["kind"] == "device"
+            row["kind"] in ("device", "conversation")
             and (
                 row["revoked_at"] is not None
                 or row["device_origin"] != settings.ASSISTANT_API_ORIGIN

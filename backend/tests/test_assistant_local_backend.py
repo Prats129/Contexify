@@ -8,7 +8,8 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -47,6 +48,59 @@ class LocalBackendTests(unittest.TestCase):
             self.assertNotIn("KEYRING", config)
             self.assertNotIn("inherited-fixture", config)
 
+    def test_web_loopback_reuses_prepared_state_and_origin_without_a_lan_probe(self):
+        host = "192.168.137.1"
+        state = local.lan_state(host)
+        with self.assertRaises(ValueError):
+            local.web_loopback_state(host)
+        self.assertFalse(state.exists())
+        state.mkdir()
+        for name in (
+            "assistant-local-test-state",
+            "ca.pem",
+            "server.pem",
+            "server.key.pem",
+        ):
+            (state / name).write_text("synthetic fixture")
+        argv = [
+            "test",
+            "--lan-host",
+            host,
+            "--web-loopback",
+            "--web-client",
+            "--live-conversation",
+            "--confirm-free-tier",
+        ]
+        with (
+            patch.object(sys, "argv", argv),
+            patch.object(local, "ORIGIN", local.ORIGIN),
+            patch.object(local, "serve") as serve,
+            patch.object(local, "pilot_backend_ready") as probe,
+        ):
+            local.main()
+            self.assertEqual(local.STATE, state)
+            self.assertEqual(local.ORIGIN, "https://localhost")
+            self.assertTrue(serve.call_args.args[0].web_loopback)
+            probe.assert_not_called()
+        run = Mock()
+        args = SimpleNamespace(
+            lan_host=host,
+            web_loopback=True,
+            live_conversation=False,
+            live_planner=False,
+            flash_lite_evaluation=False,
+            account_storage=False,
+            web_client=True,
+        )
+        with (
+            patch.object(local, "create_app", return_value=object()),
+            patch.dict(sys.modules, {"uvicorn": SimpleNamespace(run=run)}),
+        ):
+            local.serve(args)
+        self.assertEqual(run.call_args.kwargs["host"], "127.0.0.1")
+        self.assertEqual(run.call_args.kwargs["port"], 443)
+        self.assertFalse(run.call_args.kwargs["proxy_headers"])
+
     def test_missing_or_oversized_key_is_rejected_without_replacement(self):
         with self.assertRaises(RuntimeError):
             local.load_private_storage_keyring()
@@ -62,6 +116,37 @@ class LocalBackendTests(unittest.TestCase):
         with patch.object(local, "configure", return_value=self.root):
             with self.assertRaisesRegex(RuntimeError, "protected test-storage key"):
                 local.create_app(account_storage=True)
+
+    def test_web_test_build_is_explicit_and_never_serves_state_files(self):
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        app = FastAPI()
+        with self.assertRaisesRegex(RuntimeError, "isolated Web test build"):
+            local.mount_web_client(app)
+        directory = self.root / "web-client"
+        (directory / "assets").mkdir(parents=True)
+        (directory / "index.html").write_text("<title>synthetic web client</title>")
+        (directory / "assets/capture.js").write_text("// synthetic capture worklet")
+        (self.root / "private-test-state.txt").write_text("must not be served")
+
+        @app.get("/api/v1/health")
+        def health():
+            return {"status": "synthetic"}
+
+        local.mount_web_client(app)
+        with TestClient(app) as client:
+            self.assertIn("synthetic web client", client.get("/").text)
+            self.assertEqual(client.get("/assets/capture.js").status_code, 200)
+            self.assertEqual(
+                client.get("/api/v1/health").json(), {"status": "synthetic"}
+            )
+            for path in (
+                "/api/v1/missing",
+                "/private-test-state.txt",
+                "/%2e%2e/private-test-state.txt",
+            ):
+                self.assertEqual(client.get(path).status_code, 404)
 
     @unittest.skipUnless(os.name == "nt", "Windows user protection is required")
     def test_protected_key_is_validated_reused_and_never_replaced(self):

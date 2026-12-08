@@ -1,6 +1,6 @@
 {
   "name": "mobile",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "main": "index.ts",
   "dependencies": {
     "@contexify/assistant-core": "file:../packages/assistant-core",
@@ -21,6 +21,7 @@
     "expo-web-browser": "~58.0.6",
     "react": "19.3.0",
     "react-native": "0.88.0",
+    "react-native-audio-api": "1.0.2",
     "react-native-safe-area-context": "~5.10.1"
   },
   "devDependencies": {
@@ -30,6 +31,7 @@
   "scripts": {
     "native:check": "node scripts/check-native-dependencies.cjs",
     "eas-build-pre-install": "node scripts/check-native-dependencies.cjs --install-policy",
+    "eas-build-post-install": "node scripts/check-native-dependencies.cjs",
     "start": "expo start --go",
     "android": "expo start --android",
     "ios": "expo start --ios",
@@ -40,6 +42,10 @@
     "update": "eas update --channel preview --environment preview"
   },
   "private": true,
+  "react-native-audio-api": {
+    "enableFFmpeg": false,
+    "disableStaticExternalLibs": true
+  },
   "engines": {
     "node": "^22.13.0 || ^24.3.0 || ^26.0.0 || >=27.0.0"
   },

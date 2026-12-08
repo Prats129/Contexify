@@ -391,6 +391,9 @@ function mobileHistory() {
   const context = {
     exports: {},
     messages: conversation.state.messages,
+    get displayedMessages() {
+      return conversation.state.messages;
+    },
     conversation,
     conversationStore: { active: conversation },
     historyGestureRef: {

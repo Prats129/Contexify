@@ -123,6 +123,26 @@ class ConfigurationTests(unittest.TestCase):
         self.assertFalse(config.ASSISTANT_SIMULATION_ENABLED)
         self.assertFalse(config.ASSISTANT_EXECUTION_ENABLED)
 
+    def test_conversation_requires_security_and_explicit_free_tier_acknowledgement(
+        self,
+    ):
+        self.assertFalse(self.config().ASSISTANT_CONVERSATION_ENABLED)
+        for extra in ({}, {"ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED": True}):
+            with self.assertRaises(ValidationError):
+                self.config(ASSISTANT_CONVERSATION_ENABLED=True, **extra)
+        base = dict(
+            ASSISTANT_SECURITY_ENABLED=True,
+            ASSISTANT_API_ORIGIN="https://api.fixture.invalid",
+            ASSISTANT_WEB_ORIGINS=["https://web.fixture.invalid"],
+            CORS_ORIGINS=["https://web.fixture.invalid"],
+            ASSISTANT_CONVERSATION_ENABLED=True,
+        )
+        with self.assertRaises(ValidationError):
+            self.config(**base)
+        config = self.config(**base, ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED=True)
+        self.assertFalse(config.ASSISTANT_PLANNING_ENABLED)
+        self.assertFalse(config.ASSISTANT_EXECUTION_ENABLED)
+
     def test_request_budgets_are_configurable_and_cannot_be_disabled_with_zero(self):
         names = [
             name for name in Settings.model_fields if name.startswith("RATE_LIMIT_")

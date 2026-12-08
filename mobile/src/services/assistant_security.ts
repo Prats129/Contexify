@@ -21,6 +21,8 @@ import {
   type ReminderKind,
   planningJson,
   planningPath,
+  conversationPath,
+  type ConversationContext,
   operationPlan,
   operationResult,
   supportedOperationPlan,
@@ -34,6 +36,7 @@ import {
 import type { VolumeExecutionResult } from "../../modules/assistant-device-security";
 
 const BINDING_KEY = "contexify_assistant_binding_v1";
+const BACKGROUND_KEY = "contexify_conversation_access_v1";
 const storageOptions = {
   keychainService: "ai.contexify.assistant.v1",
   keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -54,6 +57,12 @@ export function createAssistantDeviceSecurity(
   let version = 0;
   let controlBusy = false;
   const requests = new Set<AbortController>();
+  let backgroundWrite: Promise<unknown> = Promise.resolve();
+  function backgroundStore<T>(operation: () => Promise<T>): Promise<T> {
+    const next = backgroundWrite.catch(() => {}).then(operation);
+    backgroundWrite = next;
+    return next;
+  }
   async function host(): Promise<string> {
     const selected = await getHost();
     const url = new URL(selected);
@@ -473,7 +482,274 @@ export function createAssistantDeviceSecurity(
       (value) => reminderResult(value, kind, expectedId),
     );
   }
+  async function accessContext(
+    userId: string,
+    signal: AbortSignal,
+    live = false,
+  ): Promise<ConversationContext> {
+    const generation = version;
+    const selectedHost = await host();
+    const parentUrl = `${selectedHost}/api/v1/assistant/security/device-session`;
+    const authorization = (await authHeaders(parentUrl)).Authorization;
+    let binding = await readBinding(userId);
+    if (
+      (!binding && !(live && Platform.OS === "android")) ||
+      !authorization ||
+      userId.startsWith("guest_") ||
+      signal.aborted ||
+      generation !== version
+    )
+      throw new Error(
+        "Enroll this account and device before using AI planning.",
+      );
+    const abort = () => api.cancel();
+    signal.addEventListener("abort", abort, { once: true });
+    let management: DeviceSessionResponse;
+    try {
+      // Explicit Live start can register a conversation-only phone without
+      // enabling native execution. Reuse the existing key/proof enrollment.
+      if (!binding) {
+        await api.enroll(userId);
+        if (signal.aborted || generation !== version)
+          throw new Error("Conversation setup was cancelled.");
+        binding = await readBinding(userId);
+        if (!binding || signal.aborted || generation !== version)
+          throw new Error("Conversation setup was cancelled.");
+      }
+      management = await api.openSession(userId);
+    } finally {
+      signal.removeEventListener("abort", abort);
+    }
+    if (
+      signal.aborted ||
+      generation !== version ||
+      management.scope !== "security:manage" ||
+      typeof management.access_token !== "string" ||
+      !management.access_token ||
+      !Number.isFinite(management.expires_at)
+    )
+      throw new Error("Planning sign-in changed.");
+    async function current(requestSignal: AbortSignal, revoking = false) {
+      if (
+        requestSignal.aborted ||
+        (!revoking && generation !== version) ||
+        management.expires_at * 1000 <= Date.now() ||
+        selectedHost !== (await host()) ||
+        authorization !== (await authHeaders(parentUrl)).Authorization ||
+        requestSignal.aborted ||
+        (!revoking && generation !== version)
+      )
+        throw new Error("Planning sign-in changed.");
+    }
+    await current(signal);
+    return {
+      userId,
+      deviceId: binding.deviceId,
+      socketUrl:
+        selectedHost.replace("https:", "wss:") +
+        "/api/v1/assistant/conversation/stream",
+      expiresAt: management.expires_at * 1000,
+      check: (signal) => current(signal),
+      async request(path, body, parent) {
+        const endpoint = live ? conversationPath(path) : planningPath(path);
+        // Cancellation must still allow best-effort withdrawal of the old grant.
+        // Host, parent login, expiry and the server's grant ownership remain checked.
+        const revoking = path.endsWith("/revoke");
+        await current(parent, revoking);
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        parent.addEventListener("abort", abort, { once: true });
+        requests.add(controller);
+        if (parent.aborted) controller.abort();
+        try {
+          const result = await planningJson(
+            selectedHost + endpoint,
+            {
+              method: "POST",
+              credentials: "omit",
+              headers: {
+                Authorization: `Bearer ${management.access_token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(body),
+            },
+            controller.signal,
+          );
+          await current(controller.signal, revoking);
+          return result;
+        } finally {
+          parent.removeEventListener("abort", abort);
+          requests.delete(controller);
+          controller.abort();
+        }
+      },
+    };
+  }
+
   const api = {
+    async prepareBackgroundConversation(
+      userId: string,
+      chat: string,
+      signal: AbortSignal,
+    ): Promise<ConversationContext> {
+      const context = await accessContext(userId, signal, true);
+      const grant = (await context.request(
+        "/background-access",
+        {
+          consent: true,
+          consent_policy_version: 1,
+          data_scope: "non_sensitive_live_audio",
+          chat_session_id: chat,
+          history_consent: true,
+        },
+        signal,
+      )) as {
+        access_token: string;
+        device_id: string;
+        expires_at: number;
+        scope: string;
+      };
+      if (
+        grant.scope !== "conversation:live" ||
+        typeof grant.access_token !== "string" ||
+        grant.access_token.length < 32 ||
+        grant.access_token.length > 128 ||
+        grant.device_id !== context.deviceId ||
+        !Number.isFinite(grant.expires_at) ||
+        grant.expires_at * 1000 <= Date.now()
+      )
+        throw Error("Invalid automatic voice access.");
+      await backgroundStore(async () => {
+        await context.check(signal);
+        await SecureStore.setItemAsync(
+          BACKGROUND_KEY,
+          JSON.stringify({
+            userId,
+            host: await host(),
+            deviceId: grant.device_id,
+            token: grant.access_token,
+            expiresAt: grant.expires_at * 1000,
+          }),
+          storageOptions,
+        );
+        try {
+          await context.check(signal);
+        } catch (error) {
+          await SecureStore.deleteItemAsync(BACKGROUND_KEY, storageOptions);
+          throw error;
+        }
+      });
+      return api.backgroundConversationContext(userId, signal);
+    },
+    async backgroundConversationContext(
+      userId: string,
+      signal: AbortSignal,
+    ): Promise<ConversationContext> {
+      const generation = version,
+        selectedHost = await host();
+      await backgroundWrite.catch(() => {});
+      const raw = await SecureStore.getItemAsync(
+        BACKGROUND_KEY,
+        storageOptions,
+      );
+      const grant = raw ? JSON.parse(raw) : null;
+      const parentUrl =
+        selectedHost + "/api/v1/assistant/security/device-session";
+      const authorization = (await authHeaders(parentUrl)).Authorization;
+      const binding = await readBinding(userId);
+      if (
+        !grant ||
+        grant.userId !== userId ||
+        grant.host !== selectedHost ||
+        grant.deviceId !== binding?.deviceId ||
+        typeof grant.token !== "string" ||
+        grant.token.length < 32 ||
+        grant.token.length > 128 ||
+        !Number.isFinite(grant.expiresAt) ||
+        !authorization
+      )
+        throw Error("Enable automatic voice while signed in first.");
+      const check = async (requestSignal: AbortSignal) => {
+        if (
+          requestSignal.aborted ||
+          generation !== version ||
+          grant.expiresAt <= Date.now() ||
+          selectedHost !== (await host()) ||
+          authorization !== (await authHeaders(parentUrl)).Authorization ||
+          requestSignal.aborted ||
+          generation !== version
+        )
+          throw Error("Automatic voice sign-in expired or changed.");
+      };
+      await check(signal);
+      return {
+        userId,
+        deviceId: grant.deviceId,
+        expiresAt: grant.expiresAt,
+        socketUrl:
+          selectedHost.replace("https:", "wss:") +
+          "/api/v1/assistant/conversation/stream",
+        check,
+        async request(path, body, requestSignal) {
+          if (path !== "/sessions")
+            throw Error("Invalid background conversation request.");
+          await check(requestSignal);
+          const result = await planningJson(
+            selectedHost + conversationPath(path),
+            {
+              method: "POST",
+              credentials: "omit",
+              headers: {
+                Authorization: `Bearer ${grant.token}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify(body),
+            },
+            requestSignal,
+          );
+          await check(requestSignal);
+          return result;
+        },
+      };
+    },
+    async disableBackgroundConversation(): Promise<void> {
+      const raw = await backgroundStore(async () => {
+        const value = await SecureStore.getItemAsync(
+          BACKGROUND_KEY,
+          storageOptions,
+        );
+        await SecureStore.deleteItemAsync(BACKGROUND_KEY, storageOptions);
+        return value;
+      });
+      const grant = raw ? JSON.parse(raw) : null;
+      if (
+        !grant ||
+        grant.host !== (await host()) ||
+        typeof grant.token !== "string"
+      )
+        return;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      try {
+        await planningJson(
+          grant.host + conversationPath("/background-access/revoke"),
+          {
+            method: "POST",
+            credentials: "omit",
+            headers: {
+              Authorization: `Bearer ${grant.token}`,
+              "Content-Type": "application/json",
+            },
+            body: "{}",
+          },
+          controller.signal,
+        );
+      } catch {
+        /* Locally discarded; server also binds access to parent login/device revocation. */
+      } finally {
+        clearTimeout(timer);
+      }
+    },
     appleAlarmSupported(): boolean {
       try {
         return (
@@ -814,91 +1090,17 @@ export function createAssistantDeviceSecurity(
     ): Promise<VolumeExecutionResult> {
       return changeControl("volume", userId, percent, contextId);
     },
-    async planningContext(
+    planningContext(
       userId: string,
       signal: AbortSignal,
     ): Promise<PlanningContext> {
-      const generation = version;
-      const selectedHost = await host();
-      const parentUrl = `${selectedHost}/api/v1/assistant/security/device-session`;
-      const authorization = (await authHeaders(parentUrl)).Authorization;
-      const binding = await readBinding(userId);
-      if (
-        !binding ||
-        !authorization ||
-        signal.aborted ||
-        generation !== version
-      )
-        throw new Error(
-          "Enroll this account and device before using AI planning.",
-        );
-      const abort = () => api.cancel();
-      signal.addEventListener("abort", abort, { once: true });
-      let management: DeviceSessionResponse;
-      try {
-        management = await api.openSession(userId);
-      } finally {
-        signal.removeEventListener("abort", abort);
-      }
-      if (
-        signal.aborted ||
-        generation !== version ||
-        management.scope !== "security:manage" ||
-        typeof management.access_token !== "string" ||
-        !management.access_token ||
-        !Number.isFinite(management.expires_at)
-      )
-        throw new Error("Planning sign-in changed.");
-      async function current(requestSignal: AbortSignal, revoking = false) {
-        if (
-          requestSignal.aborted ||
-          (!revoking && generation !== version) ||
-          management.expires_at * 1000 <= Date.now() ||
-          selectedHost !== (await host()) ||
-          authorization !== (await authHeaders(parentUrl)).Authorization ||
-          requestSignal.aborted ||
-          (!revoking && generation !== version)
-        )
-          throw new Error("Planning sign-in changed.");
-      }
-      await current(signal);
-      return {
-        userId,
-        deviceId: binding.deviceId,
-        async request(path, body, parent) {
-          const endpoint = planningPath(path);
-          // Cancellation must still allow best-effort withdrawal of the old grant.
-          // Host, parent login, expiry and the server's grant ownership remain checked.
-          const revoking = path.endsWith("/revoke");
-          await current(parent, revoking);
-          const controller = new AbortController();
-          const abort = () => controller.abort();
-          parent.addEventListener("abort", abort, { once: true });
-          requests.add(controller);
-          if (parent.aborted) controller.abort();
-          try {
-            const result = await planningJson(
-              selectedHost + endpoint,
-              {
-                method: "POST",
-                credentials: "omit",
-                headers: {
-                  Authorization: `Bearer ${management.access_token}`,
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify(body),
-              },
-              controller.signal,
-            );
-            await current(controller.signal, revoking);
-            return result;
-          } finally {
-            parent.removeEventListener("abort", abort);
-            requests.delete(controller);
-            controller.abort();
-          }
-        },
-      };
+      return accessContext(userId, signal);
+    },
+    conversationContext(
+      userId: string,
+      signal: AbortSignal,
+    ): Promise<ConversationContext> {
+      return accessContext(userId, signal, true);
     },
     async enableVolume(userId: string): Promise<void> {
       if (Platform.OS === "ios") reminderBridge();
@@ -943,12 +1145,24 @@ export function createAssistantDeviceSecurity(
         const enrollmentUrl = `${selectedHost}/api/v1/assistant/security/enrollment`;
         const parentAuthorization = (await authHeaders(enrollmentUrl))
           .Authorization;
+        if (!parentAuthorization || generation !== version)
+          throw new Error(
+            "Device enrollment was cancelled or sign-in is unavailable.",
+          );
         if (await SecureStore.getItemAsync(BINDING_KEY, storageOptions))
           throw new Error(
             "Disable the existing device binding before enrolling again.",
           );
         const key = await deviceSecurity().createKey(selectedHost, userId);
         created = key.installation_id;
+        if (
+          generation !== version ||
+          parentAuthorization !==
+            (await authHeaders(enrollmentUrl)).Authorization
+        )
+          throw new Error(
+            "Device enrollment was cancelled or your sign-in changed.",
+          );
         const challenge = await post<ChallengeResponse>(
           selectedHost,
           "/enrollment/challenge",

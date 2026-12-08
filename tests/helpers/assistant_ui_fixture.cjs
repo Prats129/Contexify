@@ -116,21 +116,26 @@ function assistantUI(
   };
   const filename = [
     "ReminderManager",
+    "AssistantConversation",
     "AlarmManager",
     "AppleAssistantTools",
     "AppleAlarmManager",
     "CommunicationManager",
-    "WakePerformanceCheck",
     "HandsFreeMode",
     "OpenSourceNotices",
   ].includes(component)
-    ? `mobile/src/components/${component}.tsx`
+    ? component === "AssistantConversation" && platform === "web"
+      ? "frontend/src/components/Modals/AssistantConversation.tsx"
+      : `mobile/src/components/${component}.tsx`
     : platform === "android" || platform === "ios"
       ? "mobile/src/components/AssistantPreview.tsx"
       : "frontend/src/components/Modals/AssistantPreview.tsx";
   const source = fs
     .readFileSync(filename, "utf8")
-    .replaceAll("import.meta.env.VITE_ASSISTANT_VOICE_ENABLED", '"false"');
+    .replaceAll(
+      "import.meta.env.VITE_ASSISTANT_VOICE_ENABLED",
+      JSON.stringify(ports.voiceEnabled ? "true" : "false"),
+    );
   const code = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -159,9 +164,9 @@ function assistantUI(
       if (name === "./AppleAlarmManager")
         return { AppleAlarmManager: () => jsx("AppleAlarmManager", {}) };
       if (name === "./AlarmManager")
-        return { AlarmManager: () => jsx("AlarmManager", {}) };
+        return { AlarmManager: (props) => jsx("AlarmManager", props) };
       if (name === "./ReminderManager")
-        return { ReminderManager: () => jsx("ReminderManager", {}) };
+        return { ReminderManager: (props) => jsx("ReminderManager", props) };
       if (name === "./ClarificationForm") {
         const filename =
           platform === "android"
@@ -195,11 +200,20 @@ function assistantUI(
       }
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
-      if (name === "@contexify/assistant-core") return core;
+      if (name === "@expo/vector-icons/Feather") return { default: "Feather" };
+      if (name === "react-icons/lu")
+        return new Proxy({}, { get: (_, name) => String(name) });
+      if (name.endsWith("/assistant-voice"))
+        return { assistantVoice: () => ports.nativeVoice ?? null };
+      if (name === "@contexify/assistant-core")
+        return ports.conversationFactory
+          ? { ...core, createConversationSession: ports.conversationFactory }
+          : core;
       if (name === "react-native")
         return {
           Platform: { OS: platform, Version: ports.androidVersion },
           AppState: appState,
+          Linking: ports.linking ?? { openURL: async () => {} },
           PermissionsAndroid: ports.permissions ?? {
             PERMISSIONS: { RECORD_AUDIO: "android.permission.RECORD_AUDIO" },
             RESULTS: {
@@ -211,6 +225,13 @@ function assistantUI(
             request: async () => "granted",
           },
           Keyboard: { dismiss() {} },
+          useWindowDimensions: () => ({
+            width: 390,
+            height: 800,
+            fontScale: 1,
+            scale: 1,
+            ...ports.windowDimensions,
+          }),
           Modal: "Modal",
           KeyboardAvoidingView: "KeyboardAvoidingView",
           View: "View",
@@ -224,7 +245,11 @@ function assistantUI(
           ScrollView: "ScrollView",
         };
       if (name === "react-native-safe-area-context")
-        return { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) };
+        return {
+          useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+        };
+      if (name.endsWith("/assistant_conversation_audio"))
+        return ports.conversationAudio;
       if (name.endsWith("/assistant_voice"))
         return {
           createMobileVoiceAdapter: () => voice,
@@ -242,8 +267,6 @@ function assistantUI(
       if (name.endsWith("/assistant_platform")) return ports.apple;
       if (name.endsWith("/assistant_communications"))
         return ports.communications;
-      if (name.endsWith("/assistant_wake_performance"))
-        return ports.performance;
       if (name.endsWith("/assistant-wake")) return ports.nativeWake;
       if (name.endsWith("/assistant_brightness"))
         return load("mobile/src/services/assistant_brightness.ts");

@@ -62,7 +62,6 @@ interface DrawerMenuProps {
   onOpenAuth: () => void;
   onOpenProfile: () => void;
   onOpenNotices?: () => void;
-  onOpenWakePerformance?: () => void;
   onOpenBackgroundWake?: () => void;
   onToggleTheme: () => void;
   onOpenServerConfig: () => void;
@@ -99,7 +98,6 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   onOpenAuth,
   onOpenProfile,
   onOpenNotices,
-  onOpenWakePerformance,
   onOpenBackgroundWake,
   onToggleTheme,
   onOpenServerConfig,
@@ -753,6 +751,9 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           borderColor: theme.primaryBorder,
                         },
                       ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      accessibilityHint="Long press for chat options"
                       onPress={() => handleSelect(s.id)}
                       onLongPress={(e) => handleSessionLongPress(s, e)}
                       delayLongPress={350}
@@ -861,24 +862,6 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                 }}
               >
                 <Text style={{ color: theme.textMuted }}>Hands-free mode</Text>
-              </TouchableOpacity>
-            )}
-            {Platform.OS === "android" && onOpenWakePerformance && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                onPress={() => {
-                  onClose();
-                  onOpenWakePerformance();
-                }}
-                style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  paddingVertical: 8,
-                }}
-              >
-                <Text style={{ color: theme.textMuted }}>
-                  Local wake performance
-                </Text>
               </TouchableOpacity>
             )}
             {Platform.OS === "android" && onOpenNotices && (

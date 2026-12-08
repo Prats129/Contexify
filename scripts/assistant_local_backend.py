@@ -47,6 +47,19 @@ def lan_state(host: str) -> Path:
     return STATE_ROOT / ("backend-" + str(address).replace(".", "-"))
 
 
+def web_loopback_state(host: str) -> Path:
+    """Reuse prepared test TLS/accounts without creating or replacing trust."""
+    state = lan_state(host)
+    required = ("assistant-local-test-state", "ca.pem", "server.pem", "server.key.pem")
+    if state.is_symlink() or any(
+        not (state / name).is_file() or (state / name).is_symlink() for name in required
+    ):
+        raise ValueError(
+            "Web loopback requires the existing prepared LAN test state/TLS."
+        )
+    return state
+
+
 def pilot_backend_ready(host: str) -> bool:
     """Read-only, pinned local probe. False means connection refused, not any error."""
     state = lan_state(host)
@@ -233,7 +246,7 @@ def prepare_tls(state: Path) -> None:
     )
 
 
-def configure(live_planner: bool = False) -> Path:
+def configure(live_planner: bool = False, live_conversation: bool = False) -> Path:
     STATE.mkdir(parents=True, exist_ok=True)
     marker = STATE / "assistant-local-test-state"
     if not marker.exists():
@@ -259,6 +272,10 @@ def configure(live_planner: bool = False) -> Path:
         "ASSISTANT_SIMULATION_ENABLED": "true",
         "ASSISTANT_EXECUTION_ENABLED": "true",
         "ASSISTANT_PLANNING_ENABLED": str(live_planner).lower(),
+        "ASSISTANT_CONVERSATION_ENABLED": str(live_conversation).lower(),
+        "ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED": str(live_conversation).lower(),
+        "DEFAULT_LLM_MODEL": "gemini-3.5-flash-lite",
+        "FALLBACK_LLM_MODELS": "[]",
         "ASSISTANT_API_ORIGIN": ORIGIN,
         "ASSISTANT_WEB_ORIGINS": json.dumps([ORIGIN]),
         "CORS_ORIGINS": json.dumps([ORIGIN]),
@@ -328,21 +345,35 @@ def load_private_storage_keyring() -> str:
     return encoded
 
 
+def mount_web_client(app):
+    """Serve only the dedicated test build, alongside the existing test API."""
+    from fastapi.staticfiles import StaticFiles
+
+    directory = STATE_ROOT / "web-client"
+    if directory.is_symlink() or not (directory / "index.html").is_file():
+        raise RuntimeError(
+            "Prepare the isolated Web test build before --web-client startup."
+        )
+    app.mount("/", StaticFiles(directory=directory, html=True), name="test-web-client")
+
+
 def create_app(
     live_planner: bool = False,
     *,
     flash_lite_evaluation: bool = False,
     account_storage: bool = False,
+    live_conversation: bool = False,
+    web_client: bool = False,
 ):
     if flash_lite_evaluation and not live_planner:
         raise ValueError(
             "The public evaluation budget requires an explicit live planner."
         )
-    data = configure(live_planner)
+    data = configure(live_planner, live_conversation)
     if account_storage:
         os.environ["ASSISTANT_PRIVATE_DATA_KEYRING"] = load_private_storage_keyring()
     provider = None
-    if live_planner:
+    if live_planner or live_conversation:
         from app.assistant.public_evaluation import (
             PublicEvaluationProvider,
             google_addresses,
@@ -351,10 +382,14 @@ def create_app(
         )
 
         addresses = google_addresses()
-        provider = PublicEvaluationProvider(
-            load_key(), flash_lite_evaluation=flash_lite_evaluation
-        )
-        sys.addaudithook(network_guard(addresses))
+        key = load_key()
+        if live_planner:
+            provider = PublicEvaluationProvider(
+                key, flash_lite_evaluation=flash_lite_evaluation
+            )
+        if live_conversation:
+            os.environ["GEMINI_API_KEY"] = key
+        sys.addaudithook(network_guard(addresses, allow_search=live_conversation))
     else:
         sys.addaudithook(deny_external_network)
     from fastapi import APIRouter, FastAPI, Request
@@ -367,6 +402,7 @@ def create_app(
         assistant_alarm,
         assistant_application,
         assistant_brightness,
+        assistant_conversation,
         assistant_planning,
         assistant_reminder,
         assistant_security,
@@ -447,7 +483,7 @@ def create_app(
         return assistant_validation_error(request, error)
 
     app.add_exception_handler(RequestValidationError, validation_error)
-    # Reuse auth and assistant handlers; expose no general chat, mail, cloud or upload endpoints.
+    # Reuse auth/assistant handlers; no mail, cloud or upload endpoints.
     selected = APIRouter()
     selected.routes.extend(
         route
@@ -471,7 +507,58 @@ def create_app(
     )
     # The ordinary practice host remains offline; only explicit live evaluation binds a provider.
     app.include_router(assistant_planning.router, prefix="/api/v1/assistant/planning")
+    app.include_router(
+        assistant_conversation.router, prefix="/api/v1/assistant/conversation"
+    )
+    if live_conversation:
+        mount_saved_text_chat(app)
+    if web_client:
+        mount_web_client(app)
     return app
+
+
+def mount_saved_text_chat(app) -> None:
+    """Public-text practice only, reusing canonical auth, SSE and persistence.
+
+    The live evaluation flag is the existing explicit provider authorization.
+    The ordinary offline host exposes no text-generation endpoint.
+    """
+    from fastapi import Depends, HTTPException
+
+    from app.api.v1.endpoints import chat
+    from app.core.concurrency import run_blocking
+    from app.core.rate_limits import Budget, consume_budgets, require_ai_budget
+    from app.core.security import Principal
+    from app.schemas.chat import ChatMode, ChatRequest
+    from app.services.chat_routing import ChatRoutingPolicy
+    from app.services.orchestrator import ChatOrchestrator
+
+    class TextOnlyRouting(ChatRoutingPolicy):
+        def choose_route(self, request, mode, document_ids, history):
+            return ChatMode.AUTO, None
+
+    # This process uses a disposable database and never hosts the production app.
+    chat.chat_orchestrator = ChatOrchestrator(TextOnlyRouting())
+
+    @app.post("/api/v1/chat/stream")
+    async def saved_text_chat(
+        request: ChatRequest, principal: Principal = Depends(require_ai_budget)
+    ):
+        if principal.user_id.startswith("guest_"):
+            raise HTTPException(403, "Sign into the isolated test account first.")
+        if (
+            request.attachments
+            or request.mode not in (None, ChatMode.AUTO)
+            or len(request.message or "") > 2000
+        ):
+            raise HTTPException(
+                422, "Use short public text in Auto mode for this evaluation."
+            )
+        await run_blocking(
+            consume_budgets,
+            [Budget("saved-chat-evaluation", "all", 30, 86400)],
+        )
+        return await chat.chat_stream(request, principal)
 
 
 def main():
@@ -490,6 +577,21 @@ def main():
         help="Check the prepared PC test backend without starting or changing it.",
     )
     parser.add_argument("--live-planner", action="store_true")
+    parser.add_argument(
+        "--live-conversation",
+        action="store_true",
+        help="Allow explicitly consented non-sensitive Gemini Live audio; no paid/model fallback.",
+    )
+    parser.add_argument(
+        "--web-client",
+        action="store_true",
+        help="Serve the dedicated local Web test build from the test HTTPS origin.",
+    )
+    parser.add_argument(
+        "--web-loopback",
+        action="store_true",
+        help="Serve Web on HTTPS localhost using the prepared --lan-host TLS/accounts; no hotspot needed.",
+    )
     parser.add_argument("--confirm-free-tier", action="store_true")
     parser.add_argument(
         "--account-storage",
@@ -506,13 +608,27 @@ def main():
         help="Explicit private LAN IPv4 address for manual phone testing without USB.",
     )
     args = parser.parse_args()
+    if args.web_loopback and (
+        not args.web_client or not args.lan_host or args.pilot or args.pilot_status
+    ):
+        parser.error(
+            "--web-loopback requires --web-client and prepared --lan-host state; it cannot use LAN pilot checks."
+        )
+    if args.web_client and (
+        not args.live_conversation or args.prepare_only or args.pilot_status
+    ):
+        parser.error(
+            "--web-client requires live-conversation server startup, not preparation/status mode."
+        )
     if args.prepare_only and (args.pilot or args.pilot_status):
         parser.error("Pilot preflight cannot prepare or replace test state/TLS files.")
     if args.pilot or args.pilot_status:
         args.lan_host = args.lan_host or "192.168.137.1"
     if args.flash_lite_evaluation and not args.live_planner:
         parser.error("--flash-lite-evaluation requires --live-planner.")
-    if args.live_planner and (not args.confirm_free_tier or args.prepare_only):
+    if (args.live_planner or args.live_conversation) and (
+        not args.confirm_free_tier or args.prepare_only
+    ):
         parser.error(
             "Live evaluation requires --confirm-free-tier and cannot run in preparation mode."
         )
@@ -520,10 +636,18 @@ def main():
         parser.error("Account storage is a server option, not TLS/config preparation.")
     if args.lan_host:
         try:
-            STATE = lan_state(args.lan_host)
+            STATE = (
+                web_loopback_state(args.lan_host)
+                if args.web_loopback
+                else lan_state(args.lan_host)
+            )
         except ValueError:
-            parser.error("LAN testing requires an explicit private IPv4 address.")
-        ORIGIN = "https://" + args.lan_host
+            parser.error(
+                "A private IPv4 address and, for Web loopback, prepared test state/TLS are required."
+            )
+        ORIGIN = (
+            "https://localhost" if args.web_loopback else "https://" + args.lan_host
+        )
     if args.pilot or args.pilot_status:
         try:
             ready = pilot_backend_ready(args.lan_host)
@@ -566,7 +690,7 @@ def main():
 
 
 def serve(args):
-    if args.live_planner:
+    if args.live_planner or args.live_conversation:
         import logging
 
         for name in ("google_genai", "httpx", "httpcore"):
@@ -575,10 +699,14 @@ def serve(args):
         args.live_planner,
         flash_lite_evaluation=args.flash_lite_evaluation,
         account_storage=args.account_storage,
+        live_conversation=args.live_conversation,
+        web_client=args.web_client,
     )
     import uvicorn
 
     host, port = (args.lan_host, 443) if args.lan_host else ("127.0.0.1", 8443)
+    if args.web_loopback:
+        host, port = "127.0.0.1", 443
     print(
         "Local assistant API: HTTPS test service; no phone debugging or remote control is used."
     )
@@ -593,6 +721,8 @@ def serve(args):
         ssl_certfile=str(STATE / "server.pem"),
         proxy_headers=False,
         access_log=False,
+        ws_max_size=16384,
+        ws_max_queue=4,
     )
 
 

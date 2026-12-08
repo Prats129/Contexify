@@ -6,6 +6,17 @@ module.exports = () => {
   const execution =
     process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true";
   const volumeTest = process.env.APP_VARIANT === "assistant-volume-test";
+  const liveAudioEnabled =
+    !verification && process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true";
+  const liveAndroid = liveAudioEnabled
+    ? {
+        ...base.android,
+        blockedPermissions: (base.android.blockedPermissions ?? []).filter(
+          (permission) =>
+            permission !== "android.permission.SYSTEM_ALERT_WINDOW",
+        ),
+      }
+    : base.android;
   const platformPlugin = [
     "./plugins/with-assistant-platform",
     {
@@ -17,6 +28,33 @@ module.exports = () => {
   ];
   const plugins = [
     ...base.plugins,
+    [
+      "react-native-audio-api",
+      {
+        iosBackgroundMode: false,
+        androidForegroundService: liveAudioEnabled,
+        androidFSTypes: ["microphone"],
+        androidFSStopWithTask: true,
+        androidPermissions: [
+          "android.permission.RECORD_AUDIO",
+          "android.permission.MODIFY_AUDIO_SETTINGS",
+          ...(liveAudioEnabled
+            ? [
+                "android.permission.FOREGROUND_SERVICE",
+                "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+                "android.permission.POST_NOTIFICATIONS",
+              ]
+            : []),
+        ],
+        enableFFmpeg: false,
+        disableStaticExternalLibs: true,
+      },
+    ],
+    ["./plugins/with-assistant-live-audio", { enabled: liveAudioEnabled }],
+    [
+      "./plugins/with-assistant-execution",
+      { enabled: volumeTest && execution },
+    ],
     platformPlugin,
     [
       "./plugins/with-assistant-wake",
@@ -58,7 +96,7 @@ module.exports = () => {
       scheme: "contexify-volume-test",
       updates: { enabled: false },
       android: {
-        ...base.android,
+        ...liveAndroid,
         package: "ai.contexify.app.assistantvolumetest",
       },
       ios: {
@@ -76,7 +114,6 @@ module.exports = () => {
             (Array.isArray(plugin) ? plugin[0] : plugin) !==
             "@react-native-google-signin/google-signin",
         ),
-        "./plugins/with-assistant-execution",
       ],
     };
   }
@@ -85,7 +122,7 @@ module.exports = () => {
       throw new Error(
         "Assistant execution is restricted to the separate test variant pending device acceptance.",
       );
-    return { ...base, plugins };
+    return { ...base, android: liveAndroid, plugins };
   }
   if (execution)
     throw new Error(

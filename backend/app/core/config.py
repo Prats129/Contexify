@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     ASSISTANT_EXECUTION_ENABLED: bool = False
     # Separate external-processing purpose, not a device-command enable switch.
     ASSISTANT_PLANNING_ENABLED: bool = False
+    # Live audio has a separate consent and egress boundary from command planning.
+    ASSISTANT_CONVERSATION_ENABLED: bool = False
+    ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED: bool = False
     # Shared private-data keyring; separate from SQL/backups and never a feature gate.
     ASSISTANT_PRIVATE_DATA_KEYRING: SecretStr | None = None
     ASSISTANT_API_ORIGIN: str = ""
@@ -246,6 +249,13 @@ class Settings(BaseSettings):
             raise ValueError("Assistant execution requires assistant security.")
         if self.ASSISTANT_PLANNING_ENABLED and not self.ASSISTANT_SECURITY_ENABLED:
             raise ValueError("Assistant planning requires assistant security.")
+        if self.ASSISTANT_CONVERSATION_ENABLED and (
+            not self.ASSISTANT_SECURITY_ENABLED
+            or not self.ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED
+        ):
+            raise ValueError(
+                "Live conversation requires security and confirmed free-tier billing."
+            )
         if self.ASSISTANT_SECURITY_ENABLED:
             from urllib.parse import urlsplit
 

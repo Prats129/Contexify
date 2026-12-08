@@ -563,13 +563,18 @@ export const apiService = {
       through?: string;
       around?: string;
     } = {},
+    limit = 50,
   ): Promise<SessionHistoryResponse> {
-    const query = new URLSearchParams({ limit: "50", ...cursor });
+    const query = new URLSearchParams({ limit: String(limit), ...cursor });
     const url = await getEndpoint(
       `/session/${encodeURIComponent(sessionId)}/history?${query}`,
     );
     const res = await authenticatedFetch(url);
-    if (!res.ok) throw new Error("Could not load this chat. Please try again.");
+    if (!res.ok)
+      throw Object.assign(
+        new Error("Could not load this chat. Please try again."),
+        { status: res.status },
+      );
     const data = await res.json();
     if (
       !data?.session ||
@@ -1056,6 +1061,7 @@ export const apiService = {
         xhr.send(
           JSON.stringify({
             session_id: sessionId || `guest_${Date.now()}`,
+            request_id: `turn_${Date.now()}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`,
             user_id: userId || undefined,
             message: query || "",
             query: query || "",

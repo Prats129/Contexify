@@ -177,12 +177,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onOpenAssistant}
-          title="Assistant preview"
-          aria-label="Open assistant preview"
+          title="Command preview"
+          aria-label="Open command preview"
           className={`flex items-center justify-center gap-2 rounded-lg border border-(--border-subtle) text-sm text-(--text-main) hover:bg-(--border-subtle) cursor-pointer shrink-0 ${isOpen ? "w-full px-3 py-2" : "w-9 h-9"}`}
         >
           <LuMic size={16} />
-          {isOpen && <span>Assistant preview</span>}
+          {isOpen && <span>Command preview</span>}
         </button>
       )}
 

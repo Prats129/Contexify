@@ -645,13 +645,11 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                   return (
                     <div
                       key={s.id}
-                      tabIndex={0}
                       className={`group relative flex items-center justify-between p-2 rounded-lg border cursor-pointer w-full transition-all select-none ${
                         isActive
-                          ? "bg-primary-light-theme border-primary-theme text-primary-theme font-semibold shadow-2xs"
+                          ? "bg-primary-light-theme border-primary-theme text-(--text-main) font-semibold shadow-2xs"
                           : "bg-transparent hover:bg-(--border-subtle) border-(--border-subtle) text-(--text-main)"
                       }`}
-                      onClick={() => onSelectSession(s.id)}
                       onDoubleClick={(e) => handleStartRename(s, e)}
                       onContextMenu={(e) => handleContextMenu(e, s)}
                       onKeyDown={(e) => {
@@ -661,8 +659,13 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                       }}
                       title={`${s.title} (${isWeb ? "Web Search" : "Document RAG"}) - Double-click or click pencil to rename`}
                     >
-                      <div className="flex flex-col min-w-0 overflow-hidden mr-1 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
+                      <button
+                        type="button"
+                        aria-current={isActive ? "true" : undefined}
+                        onClick={() => onSelectSession(s.id)}
+                        className="flex min-h-9 min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
+                      >
+                        <span className="flex items-center gap-1.5 min-w-0">
                           {s.is_pinned && (
                             <LuPin
                               size={11}
@@ -672,15 +675,13 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                           )}
                           <span
                             className={`text-xs truncate ${
-                              s.is_pinned
-                                ? "font-semibold text-primary-theme"
-                                : "font-medium"
+                              s.is_pinned ? "font-semibold" : "font-medium"
                             }`}
                           >
                             {s.title}
                           </span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-[10px] text-(--text-muted)">
+                        </span>
+                        <span className="flex items-center gap-1.5 text-[10px] text-(--text-muted)">
                           <span className="bg-(--border-subtle) px-1.5 py-0.5 rounded text-[9px] flex items-center gap-1 font-normal">
                             {isWeb ? (
                               <LuGlobe size={10} />
@@ -692,15 +693,15 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                           <span className="font-normal">
                             {s.message_count || 0} msgs
                           </span>
-                        </div>
-                      </div>
+                        </span>
+                      </button>
 
                       {/* Actions: Ellipsis button opening dropdown options */}
                       <div
                         className={`flex items-center shrink-0 transition-opacity ${
                           isActive || contextMenu?.session.id === s.id
                             ? "opacity-100"
-                            : "opacity-0 group-hover:opacity-100"
+                            : "opacity-100 pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
                         }`}
                       >
                         <button
@@ -712,7 +713,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                           }`}
                           onClick={(e) => handleMenuToggle(s, e)}
                           title="Options"
-                          aria-label="Options"
+                          aria-label={`Options for ${s.title}`}
                           aria-haspopup="true"
                           aria-expanded={contextMenu?.session.id === s.id}
                         >

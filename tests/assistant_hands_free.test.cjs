@@ -3,7 +3,13 @@ const assert = require("node:assert/strict");
 const { assistantUI } = require("./helpers/assistant_ui_fixture.cjs");
 const { createTypeScriptLoader } = require("./helpers/typescript_modules.cjs");
 
-function settings(t, permissions, androidVersion, initialRunning = false) {
+function settings(
+  t,
+  permissions,
+  androidVersion,
+  initialRunning = false,
+  onStartLive,
+) {
   let starts = 0,
     stops = 0;
   const native = {
@@ -23,7 +29,7 @@ function settings(t, permissions, androidVersion, initialRunning = false) {
   };
   const ui = assistantUI(
     "android",
-    { theme: {}, ownerUserId: "alice", onClose() {} },
+    { theme: {}, ownerUserId: "alice", onClose() {}, onStartLive },
     "HandsFreeMode",
     {
       nativeWake: { assistantWake: () => native },
@@ -122,6 +128,40 @@ test("a pending native start completing after Close is stopped", async (t) => {
   resolve();
   await f.ui.flush();
   assert.ok(f.stops >= 1);
+});
+
+test("automatic voice uses one explicit Enable button without repeated consent checkboxes", async (t) => {
+  let starts = 0;
+  const f = settings(t, undefined, undefined, false, async () => {
+    starts++;
+  });
+  assert.equal(f.ui.find("Pressable", "Allow ongoing"), undefined);
+  assert.equal(f.ui.find("Pressable", "Allow Live audio"), undefined);
+  f.press("Enable automatic voice");
+  await f.ui.flush();
+  assert.equal(starts, 1);
+  assert.equal(f.starts, 0);
+  assert.equal(f.stops, 0);
+});
+
+test("closing an unfinished Live setup aborts its scope without a global native Stop", async (t) => {
+  let signal, release;
+  const f = settings(t, undefined, undefined, false, (value) => {
+    signal = value;
+    return new Promise((done) => {
+      release = done;
+    });
+  });
+  f.press("Enable automatic voice");
+  await f.ui.flush();
+  assert.ok(signal && !signal.aborted);
+  f.press("Close");
+  assert.equal(signal.aborted, true);
+  release();
+  await f.ui.flush();
+  f.ui.unmount();
+  assert.equal(f.stops, 0);
+  assert.equal(f.starts, 0);
 });
 
 function handoff(
@@ -346,6 +386,10 @@ test("a different account's hands-free command never reaches the executor", asyn
   });
   t.after(() => ui.unmount());
   await ui.flush();
+  assert.equal(ui.find("TextInput"), undefined);
+  assert.ok(ui.find("TouchableOpacity", "Local commands"));
+  ui.find("TouchableOpacity", "Local commands").props.onPress();
+  ui.render();
   assert.equal(ui.find("TextInput").props.value, "");
 });
 

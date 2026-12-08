@@ -2447,6 +2447,55 @@ test("mobile: credentials are included in native uploads and SSE", async () => {
 });
 
 // Execute the actual App callbacks with state/storage/provider effects isolated.
+for (const platform of ["frontend", "mobile"]) {
+  test(`${platform}: Talk reuses the selected chat and keeps the typed draft`, async () => {
+    let created = 0;
+    const fixture = appCallbacks(platform, {
+      createSession: async () => {
+        created++;
+      },
+    });
+    fixture.context.currentUser = { id: "signed-in-user" };
+    fixture.context.currentUserRef.current = fixture.context.currentUser;
+    fixture.state.inputQuery = "Keep this draft";
+    fixture.state.query = "Keep this draft";
+    fixture.state.isSending = false;
+    await fixture.callbacks.openVoiceChat();
+    assert.equal(created, 0);
+    assert.equal(fixture.context.liveChatId, "fixture-session");
+    assert.equal(
+      fixture.state[platform === "frontend" ? "inputQuery" : "query"],
+      "Keep this draft",
+    );
+    assert.equal(fixture.context.voicePreparing, false);
+  });
+
+  test(`${platform}: switching chats during voice preparation cannot open voice in the wrong chat`, async () => {
+    let complete;
+    const fixture = appCallbacks(platform, {
+      createSession: () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    });
+    fixture.context.currentUser = { id: "signed-in-user" };
+    fixture.context.currentUserRef.current = fixture.context.currentUser;
+    fixture.workspace.select(null);
+    fixture.state.isSending = false;
+    const pending = fixture.callbacks.openVoiceChat();
+    const destination = fixture.workspace.select("other-chat");
+    complete({
+      id: "created-voice-chat",
+      title: "New Conversation",
+      mode: "AUTO",
+    });
+    await pending;
+    assert.equal(fixture.workspace.active, destination);
+    assert.equal(fixture.context.liveChatId, null);
+    assert.equal(fixture.context.voicePreparing, false);
+  });
+}
+
 function appCallbacks(platform, apiService) {
   const filename = path.join(
     __dirname,
@@ -2454,7 +2503,12 @@ function appCallbacks(platform, apiService) {
     platform,
     platform === "frontend" ? "src/App.tsx" : "App.tsx",
   );
-  const source = fs.readFileSync(filename, "utf8");
+  const source = fs
+    .readFileSync(filename, "utf8")
+    .replaceAll(
+      "import.meta.env.VITE_API_BASE_URL",
+      JSON.stringify("https://fixture.invalid"),
+    );
   const parsed = ts.createSourceFile(
     filename,
     source,
@@ -2472,6 +2526,7 @@ function appCallbacks(platform, apiService) {
           "handleDetachDocument",
           "handleAttachDocumentFromModal",
           "handleSendMessage",
+          "openVoiceChat",
           "handleReplyMessage",
           "handleStopGeneration",
           "handleNewSession",
@@ -2496,6 +2551,7 @@ function appCallbacks(platform, apiService) {
           "handleDetachDocument",
           "handleAttachDocumentFromModal",
           "handleSendMessage",
+          "openVoiceChat",
           "handleReplyMessage",
           "handleStopGeneration",
           "handleDeleteSession",
@@ -2534,6 +2590,21 @@ function appCallbacks(platform, apiService) {
     useCallback: (callback) => callback,
     apiService,
     isAuthReady: true,
+    conversationConsentKey: assistantCore.conversationConsentKey,
+    readConversationConsent: assistantCore.readConversationConsent,
+    getApiBaseUrl: async () => "https://fixture.invalid",
+    createBrowserConversationAudio: () => ({
+      prepare: async () => {},
+      close: async () => {},
+    }),
+    handsFreeLiveRef: { current: null },
+    liveChatIdRef: { current: null },
+    autoWakeSetupRef: { current: null },
+    autoWakeBusyRef: { current: false },
+    disableAutomaticVoice: async () => {},
+    stopHandsFree() {},
+    setHandsFreeCommand() {},
+    setBackgroundWakeOpen() {},
     isSending: false,
     isUploading: false,
     isTemporaryChat: false,
@@ -2581,8 +2652,12 @@ function appCallbacks(platform, apiService) {
     updateSessionTitle() {},
     loadSessions: async () => {},
     loadUserSessions: async () => {},
-    localStorage: { removeItem() {}, setItem() {} },
-    AsyncStorage: { removeItem: async () => {}, setItem: async () => {} },
+    localStorage: { getItem: () => null, removeItem() {}, setItem() {} },
+    AsyncStorage: {
+      getItem: async () => null,
+      removeItem: async () => {},
+      setItem: async () => {},
+    },
     Haptics: {
       notificationAsync() {},
       NotificationFeedbackType: { Success: 1 },
@@ -2596,11 +2671,30 @@ function appCallbacks(platform, apiService) {
       throw new Error(message);
     },
   };
+  if (platform === "mobile")
+    Object.assign(
+      context,
+      createTypeScriptLoader({
+        "@react-native-async-storage/async-storage": {
+          getItem: (key) => context.AsyncStorage.getItem(key),
+          setItem: (key, value) => context.AsyncStorage.setItem(key, value),
+        },
+      })("mobile/src/services/automatic_voice.ts"),
+    );
   for (const setter of new Set(callbacks.match(/\bset[A-Z]\w+/g))) {
     const key = setter[3].toLowerCase() + setter.slice(4);
     context[setter] = (value) => {
       state[key] = typeof value === "function" ? value(state[key]) : value;
     };
+  }
+  for (const field of ["liveChatId", "voicePreparing"]) {
+    Object.defineProperty(context, field, {
+      get: () => state[field] ?? (field === "liveChatId" ? null : false),
+      set: (value) => {
+        state[field] = value;
+      },
+      configurable: true,
+    });
   }
   const storeExports = {};
   const storeCode = ts.transpileModule(
@@ -3818,3 +3912,126 @@ test("web: late automatic title synchronization preserves a manual rename", () =
   context.exports.update("chat", "Stale title", "Generated title");
   assert.equal(sessions[0].title, "New Conversation");
 });
+
+for (const platform of ["frontend", "mobile"])
+  test(
+    platform + ": Talk restores consent only within its approved storage scope",
+    async () => {
+      const fixture = appCallbacks(platform, {});
+      fixture.context.currentUser = { id: "signed-in-user" };
+      fixture.context.currentUserRef.current = fixture.context.currentUser;
+      fixture.state.isSending = false;
+      const expected = assistantCore.conversationConsentKey(
+        "signed-in-user",
+        "https://fixture.invalid",
+        "fixture-session",
+      );
+      const read = (key) => {
+        assert.equal(
+          key,
+          platform === "mobile"
+            ? fixture.context.automaticVoiceKey(
+                "signed-in-user",
+                "https://fixture.invalid",
+              )
+            : expected,
+        );
+        return platform === "mobile"
+          ? JSON.stringify({
+              policy: 1,
+              allowed: true,
+              automaticWake: true,
+              background: true,
+              lastChat: "fixture-session",
+            })
+          : assistantCore.writeConversationConsent(true);
+      };
+      fixture.context.localStorage.getItem = read;
+      fixture.context.AsyncStorage.getItem = async (key) => read(key);
+      let prepared = 0;
+      fixture.context.createBrowserConversationAudio = () => ({
+        prepare: async () => {
+          prepared++;
+        },
+        close: async () => {},
+      });
+      const opening = fixture.callbacks.openVoiceChat();
+      if (platform === "frontend") assert.equal(prepared, 1);
+      await opening;
+      assert.equal(fixture.context.liveChatId, "fixture-session");
+      assert.deepEqual(JSON.parse(JSON.stringify(fixture.state.voiceConsent)), {
+        background: true,
+      });
+      assert.equal(fixture.state.voiceConsentKey, expected);
+    },
+  );
+
+test("mobile: account changes during remembered-consent lookup cannot open voice", async () => {
+  const fixture = appCallbacks("mobile", {});
+  fixture.context.currentUser = { id: "signed-in-user" };
+  fixture.context.currentUserRef.current = fixture.context.currentUser;
+  fixture.state.isSending = false;
+  let complete;
+  fixture.context.AsyncStorage.getItem = () =>
+    new Promise((resolve) => {
+      complete = resolve;
+    });
+  const opening = fixture.callbacks.openVoiceChat();
+  await new Promise((resolve) => setImmediate(resolve));
+  fixture.context.authVersionRef.current++;
+  complete(
+    JSON.stringify({
+      policy: 1,
+      allowed: true,
+      automaticWake: true,
+      lastChat: "fixture-session",
+    }),
+  );
+  await opening;
+  assert.equal(fixture.context.liveChatId, null);
+  assert.equal(fixture.context.voicePreparing, false);
+});
+
+for (const platform of ["frontend", "mobile"])
+  test(
+    platform +
+      ": voice checkpoints preserve the loaded window and scroll intent, but respect clear",
+    async () => {
+      let page = {
+        messages: [
+          { id: "last", content: "Updated" },
+          { id: "new", content: "New" },
+        ],
+        has_older: true,
+        has_newer: false,
+      };
+      let requests = 0;
+      const f = appCallbacks(platform, {
+        getSessionHistory: async () => {
+          requests++;
+          return page;
+        },
+      });
+      f.workspace.patch(f.workspace.active, {
+        messages: [
+          { id: "older", content: "Earlier" },
+          { id: "last", content: "Partial" },
+        ],
+        historyLatestRevision: 7,
+      });
+      await f.callbacks.loadHistoryPage("latest", undefined, false, true);
+      assert.deepEqual(
+        Array.from(f.state.messages, (row) => row.id),
+        ["older", "last", "new"],
+      );
+      assert.equal(f.workspace.active.state.historyLatestRevision, 7);
+      f.workspace.patch(f.workspace.active, { hasNewerHistory: true });
+      await f.callbacks.loadHistoryPage("latest", undefined, false, true);
+      assert.equal(requests, 1);
+      f.workspace.patch(f.workspace.active, { hasNewerHistory: false });
+      page = { messages: [], has_older: false, has_newer: false };
+      await f.callbacks.loadHistoryPage("latest", undefined, false, true);
+      assert.equal(f.state.messages.length, 0);
+      assert.equal(f.workspace.active.state.historyLatestRevision, 8);
+    },
+  );

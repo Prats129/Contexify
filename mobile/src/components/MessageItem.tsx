@@ -1,5 +1,10 @@
 import React, { useState, useRef, useMemo } from "react";
 import {
+  isPublicConversationUrl,
+  summarizeConversationActions,
+  conversationActionLabel,
+} from "@contexify/assistant-core";
+import {
   View,
   Text,
   StyleSheet,
@@ -23,9 +28,13 @@ import type {
   Citation,
   MediaAttachment,
   MessageReplyReference,
+  Message,
 } from "../types";
 
 interface MessageItemProps {
+  metadata?: Message["metadata"];
+  origin?: string;
+  state?: string;
   id?: string;
   role: "user" | "assistant";
   content: string;
@@ -48,6 +57,9 @@ interface MessageItemProps {
 
 export const MessageItem: React.FC<MessageItemProps> = React.memo(
   ({
+    metadata,
+    origin,
+    state,
     id,
     role,
     content,
@@ -64,7 +76,18 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
     theme: customTheme,
   }) => {
     const isUser = role === "user";
+    const usesSolidBubble = isUser && origin !== "voice";
+    const activityOnly =
+      origin === "voice" &&
+      !isUser &&
+      !content.trim() &&
+      !reply_to &&
+      Boolean(metadata?.actions?.length || metadata?.searches?.length);
+    const actionSummaries = summarizeConversationActions(metadata?.actions);
     const theme = customTheme || getAppTheme(isDark);
+    const [expandedSearches, setExpandedSearches] = useState<
+      Record<string, boolean>
+    >({});
     const [copied, setCopied] = useState(false);
     const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
@@ -210,7 +233,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                   backgroundColor: isUser
                     ? "rgba(255, 255, 255, 0.2)"
                     : theme.borderSubtle,
-                  color: isUser ? "#ffffff" : theme.primary,
+                  color: usesSolidBubble ? "#ffffff" : theme.primary,
                 },
               ]}
             >
@@ -229,7 +252,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
 
       return lines.map((line, idx) => {
         const trimmed = line.trim();
-        const textColor = isUser ? "#ffffff" : theme.textMain;
+        const textColor = usesSolidBubble ? "#ffffff" : theme.textMain;
 
         // Heading 3 / 2 / 1
         if (line.startsWith("### ")) {
@@ -262,7 +285,11 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               <View
                 style={[
                   styles.bulletDot,
-                  { backgroundColor: isUser ? "#ffffff" : theme.primary },
+                  {
+                    backgroundColor: usesSolidBubble
+                      ? "#ffffff"
+                      : theme.primary,
+                  },
                 ]}
               />
               <Text
@@ -284,7 +311,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                 selectable
                 style={[
                   styles.numberPrefix,
-                  { color: isUser ? "#ffffff" : theme.primary },
+                  { color: usesSolidBubble ? "#ffffff" : theme.primary },
                 ]}
               >
                 {numMatch[1]}.
@@ -452,111 +479,226 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             </View>
           )}
 
-          <View
-            style={[
-              styles.bubble,
-              isUser
-                ? [
-                    styles.userBubble,
-                    { backgroundColor: theme.userBubble },
-                    isHighlighted && styles.userBubbleHighlighted,
-                  ]
-                : [
-                    styles.assistantBubble,
-                    {
-                      backgroundColor: theme.aiBubble,
-                      borderColor: theme.borderSubtle,
-                    },
-                    isHighlighted && [
-                      styles.assistantBubbleHighlighted,
+          {!activityOnly && (
+            <View
+              style={[
+                styles.bubble,
+                isUser
+                  ? [
+                      styles.userBubble,
                       {
-                        borderColor: theme.primary,
-                        shadowColor: theme.primary,
+                        backgroundColor: usesSolidBubble
+                          ? theme.userBubble
+                          : theme.primaryLight,
                       },
-                    ],
-                  ],
-            ]}
-          >
-            {reply_to && (
-              <TouchableOpacity
-                activeOpacity={0.75}
-                onPress={() => {
-                  if (reply_to.id && onJumpToMessage) {
-                    onJumpToMessage(reply_to.id);
-                  }
-                }}
-                style={[
-                  styles.quoteContainer,
-                  isUser
-                    ? styles.userQuoteContainer
-                    : [
-                        styles.assistantQuoteContainer,
+                      isHighlighted && styles.userBubbleHighlighted,
+                    ]
+                  : [
+                      styles.assistantBubble,
+                      origin === "voice" && styles.voiceReply,
+                      {
+                        backgroundColor:
+                          origin === "voice" ? "transparent" : theme.aiBubble,
+                        borderColor: theme.borderSubtle,
+                      },
+                      isHighlighted && [
+                        styles.assistantBubbleHighlighted,
                         {
-                          backgroundColor: isDark
-                            ? "rgba(255, 255, 255, 0.05)"
-                            : "rgba(0, 0, 0, 0.045)",
-                          borderLeftColor: theme.primary,
+                          borderColor: theme.primary,
+                          shadowColor: theme.primary,
                         },
                       ],
-                ]}
-              >
-                <View style={styles.quoteHeaderRow}>
-                  <View style={styles.quoteHeaderLeft}>
-                    <Feather
-                      name="corner-up-left"
-                      size={11.5}
-                      color={
-                        isUser ? "rgba(255, 255, 255, 0.9)" : theme.primary
-                      }
-                      style={{ marginRight: 4 }}
-                    />
-                    <Text
-                      style={[
-                        styles.quoteSender,
-                        { color: isUser ? "#ffffff" : theme.primary },
-                      ]}
-                    >
-                      {reply_to.role === "user" ? "You" : "Contexify AI"}
-                    </Text>
-                  </View>
-                  <Feather
-                    name="chevron-right"
-                    size={12}
-                    color={
-                      isUser ? "rgba(255, 255, 255, 0.6)" : theme.textMuted
+                    ],
+              ]}
+            >
+              {reply_to && (
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => {
+                    if (reply_to.id && onJumpToMessage) {
+                      onJumpToMessage(reply_to.id);
                     }
-                  />
-                </View>
-                <Text
+                  }}
                   style={[
-                    styles.quoteText,
-                    {
-                      color: isUser
-                        ? "rgba(255, 255, 255, 0.82)"
-                        : theme.textMuted,
-                    },
+                    styles.quoteContainer,
+                    usesSolidBubble
+                      ? styles.userQuoteContainer
+                      : [
+                          styles.assistantQuoteContainer,
+                          {
+                            backgroundColor: isDark
+                              ? "rgba(255, 255, 255, 0.05)"
+                              : "rgba(0, 0, 0, 0.045)",
+                            borderLeftColor: theme.primary,
+                          },
+                        ],
                   ]}
-                  numberOfLines={2}
                 >
-                  {reply_to.content.replace(/\s+/g, " ").trim()}
-                </Text>
-              </TouchableOpacity>
-            )}
+                  <View style={styles.quoteHeaderRow}>
+                    <View style={styles.quoteHeaderLeft}>
+                      <Feather
+                        name="corner-up-left"
+                        size={11.5}
+                        color={
+                          usesSolidBubble
+                            ? "rgba(255, 255, 255, 0.9)"
+                            : theme.primary
+                        }
+                        style={{ marginRight: 4 }}
+                      />
+                      <Text
+                        style={[
+                          styles.quoteSender,
+                          {
+                            color: usesSolidBubble ? "#ffffff" : theme.primary,
+                          },
+                        ]}
+                      >
+                        {reply_to.role === "user" ? "You" : "Contexify AI"}
+                      </Text>
+                    </View>
+                    <Feather
+                      name="chevron-right"
+                      size={12}
+                      color={
+                        usesSolidBubble
+                          ? "rgba(255, 255, 255, 0.6)"
+                          : theme.textMuted
+                      }
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.quoteText,
+                      {
+                        color: usesSolidBubble
+                          ? "rgba(255, 255, 255, 0.82)"
+                          : theme.textMuted,
+                      },
+                    ]}
+                    numberOfLines={2}
+                  >
+                    {reply_to.content.replace(/\s+/g, " ").trim()}
+                  </Text>
+                </TouchableOpacity>
+              )}
 
-            {isStreaming && !content?.trim() ? (
-              <View style={styles.thinkingRow}>
-                <View
-                  style={[styles.pulseDot, { backgroundColor: theme.primary }]}
-                />
-                <Text style={[styles.thinkingText, { color: theme.textMuted }]}>
-                  Thinking...
-                </Text>
+              {isStreaming && !content?.trim() ? (
+                <View style={styles.thinkingRow}>
+                  <View
+                    style={[
+                      styles.pulseDot,
+                      { backgroundColor: theme.primary },
+                    ]}
+                  />
+                  <Text
+                    style={[styles.thinkingText, { color: theme.textMuted }]}
+                  >
+                    Thinking...
+                  </Text>
+                </View>
+              ) : (
+                renderFormattedContent(content)
+              )}
+            </View>
+          )}
+
+          {origin === "voice" && (
+            <Text
+              accessibilityLabel={
+                activityOnly
+                  ? undefined
+                  : state && state !== "complete"
+                    ? `Voice transcript, ${state}`
+                    : "Voice transcript"
+              }
+              style={{ color: theme.textMuted, fontSize: 12 }}
+            >
+              {activityOnly ? "Assistant activity" : "Voice"}
+              {state && state !== "complete" ? ` · ${state}` : ""}
+            </Text>
+          )}
+          {metadata?.searches?.map((search) => {
+            const sources = (search.sources ?? []).filter((source) =>
+              isPublicConversationUrl(source.url),
+            );
+            return (
+              <View key={search.id} style={{ gap: 6, marginTop: 8 }}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityState={{
+                    expanded: !!expandedSearches[search.id],
+                  }}
+                  onPress={() =>
+                    setExpandedSearches((current) => ({
+                      ...current,
+                      [search.id]: !current[search.id],
+                    }))
+                  }
+                  style={{
+                    minHeight: 48,
+                    justifyContent: "center",
+                    paddingHorizontal: 12,
+                    borderWidth: 1,
+                    borderColor: theme.borderSubtle,
+                    borderRadius: 24,
+                    alignSelf: "flex-start",
+                  }}
+                >
+                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                    {search.status === "complete"
+                      ? `Sources (${sources.length})`
+                      : "Web search " + search.status}
+                  </Text>
+                </TouchableOpacity>
+                {expandedSearches[search.id] && (
+                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                    {search.query}
+                  </Text>
+                )}
+                {expandedSearches[search.id] &&
+                  sources.map((source) => (
+                    <TouchableOpacity
+                      key={source.url}
+                      accessibilityRole="link"
+                      onPress={() => {
+                        void Linking.openURL(source.url).catch(() =>
+                          Alert.alert(
+                            "Source unavailable",
+                            "This source could not be opened.",
+                          ),
+                        );
+                      }}
+                      style={{
+                        minHeight: 48,
+                        justifyContent: "center",
+                        paddingVertical: 6,
+                        paddingHorizontal: 10,
+                        borderRadius: 12,
+                        backgroundColor: theme.bgCard,
+                      }}
+                    >
+                      <Text
+                        style={{ color: theme.textMain, fontWeight: "600" }}
+                      >
+                        {source.title || new URL(source.url).hostname}
+                      </Text>
+                      <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                        {new URL(source.url).hostname}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
               </View>
-            ) : (
-              renderFormattedContent(content)
-            )}
-          </View>
-
+            );
+          })}
+          {actionSummaries.map((action) => (
+            <Text
+              key={action.id}
+              style={{ color: theme.textMuted, fontSize: 12 }}
+            >
+              {conversationActionLabel(action)}
+            </Text>
+          ))}
           {/* Action Toolbar for User message */}
           {isUser && content.length > 0 && (
             <View style={[styles.toolbarRow, styles.userToolbarRow]}>
@@ -812,6 +954,12 @@ const styles = StyleSheet.create({
   assistantBubble: {
     borderBottomLeftRadius: 4,
     borderWidth: 1,
+  },
+  voiceReply: {
+    maxWidth: "100%",
+    borderWidth: 0,
+    paddingHorizontal: 0,
+    paddingBottom: 4,
   },
   assistantBubbleHighlighted: {
     borderWidth: 2,

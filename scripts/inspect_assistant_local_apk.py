@@ -73,10 +73,10 @@ def inspect(
         "FOREGROUND_SERVICE",
         "FOREGROUND_SERVICE_MICROPHONE",
         "WAKE_LOCK",
+        "SYSTEM_ALERT_WINDOW",
     ):
         assert "android.permission." + name in permissions
     for name in (
-        "SYSTEM_ALERT_WINDOW",
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
         "SEND_SMS",
@@ -99,6 +99,18 @@ def inspect(
     ]
     assert len(matching) == 1 and re.search(r"exported\([^\n]+\)=false", matching[0]), (
         "Background microphone service must not be exported."
+    )
+    live_services = [
+        entry
+        for entry in services
+        if "com.swmansion.audioapi.system.CentralizedForegroundService" in entry
+    ]
+    assert len(live_services) == 1, "Live background audio service is missing."
+    assert re.search(r"stopWithTask\([^\n]+\)=true", live_services[0]), (
+        "Live audio must stop when the app task is dismissed."
+    )
+    assert re.search(r"foregroundServiceType\([^\n]+\)=0x0*80\s", live_services[0]), (
+        "Live foreground service must use only the microphone type."
     )
     assert (
         "WakeProbeSessionService" not in manifest
@@ -220,6 +232,33 @@ def inspect(
         assert archive.read("res/raw/assistant_local_test_ca.pem") == ca
         assert host.encode() in archive.read("assets/index.android.bundle")
         bundle = archive.read("assets/index.android.bundle")
+        for marker in (
+            b"Close voice controls",
+            b"contexify.live-consent.v2:",
+            b"Return to voice chat",
+            b"Microphone muted",
+            b"Reset consent",
+            b"canShowConversationOverlay",
+            b"setConversationOverlay",
+            b"recordingNotificationStop",
+            b"chat_session_id",
+            b"history_consent",
+            b"history_changed",
+            b"Voice transcript",
+            b"Assistant activity",
+            b"confirmation required",
+            b"armLiveWake",
+            b"claimLiveWake",
+            b"liveWakeCaptureAllowed",
+            b"completeLiveWake",
+            b"onLiveWake",
+            b"voice_end",
+            b"Enable automatic voice",
+            b"automaticWakeStopped",
+            b"setAutomaticWakeStopped",
+            b"background-access",
+        ):
+            assert marker in bundle, "Missing shared text/voice chat integration."
         assert b"Hello world" in bundle and b"HELLO_WORLD" in bundle, (
             "Embedded JavaScript does not contain the reviewed wake phrase."
         )
@@ -230,6 +269,22 @@ def inspect(
             b"Wake audio check:" not in bundle
             and b"Local wake audio check" not in bundle
         ), "Temporary wake diagnostics remain in the embedded JavaScript."
+        for marker in (
+            b"Device tools",
+            b"Local commands",
+            b"Hands-free mode",
+            b"Open-source notices",
+        ):
+            assert marker in bundle, "Missing retained assistant navigation."
+        assert not any(
+            marker in bundle
+            for marker in (
+                b"Local wake performance",
+                b"performanceSnapshot",
+                b"Talk naturally",
+                b"Commands and tools",
+            )
+        ), "Retired assistant navigation remains in the embedded JavaScript."
         assert b"Review clarified command" in bundle and b"Send command" in bundle
         for marker in (
             b"Check previous actions",
@@ -283,6 +338,15 @@ def inspect(
             for name in names
             if re.fullmatch(r"classes\d*\.dex", name)
         ]
+        for marker in (
+            b"ConversationOverlay",
+            b"requestConversationOverlay",
+            b"android.settings.action.MANAGE_OVERLAY_PERMISSION",
+            b"Action confirmation required. Return to Contexify to review",
+        ):
+            assert any(marker in data for data in dex), (
+                "Missing opt-in native conversation floating control."
+            )
         for marker in (
             b"AssistantPlatformModule",
             b"pickPhoneNumber",
@@ -412,6 +476,8 @@ def inspect(
         if previous_apk.is_file()
         else "not_checked",
         "embedded_bundle": True,
+        "saved_chat_client_integration": True,
+        "assistant_navigation_cleanup": True,
         "native_volume_code": True,
         "native_brightness_code": True,
         "native_context_code": True,

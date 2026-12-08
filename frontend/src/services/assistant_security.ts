@@ -6,6 +6,8 @@ import type {
 import {
   planningJson,
   planningPath,
+  conversationPath,
+  type ConversationContext,
   type PlanningContext,
 } from "@contexify/assistant-core";
 
@@ -116,90 +118,108 @@ export function createAssistantWebSecurity(
     return data as T;
   }
 
+  async function accessContext(
+    userId: string,
+    signal: AbortSignal,
+    live = false,
+  ): Promise<ConversationContext> {
+    const selectedHost = await host();
+    const version = ++generation;
+    const bootstrapUrl = `${await getHost()}/api/v1/assistant/security/web-session`;
+    const headers = await bootstrapHeaders(bootstrapUrl);
+    const account = await fingerprint(headers.Authorization);
+    if (signal.aborted || version !== generation)
+      throw new Error("Planning cancelled.");
+    const value = await planningJson(
+      `${selectedHost}/api/v1/assistant/security/web-session`,
+      {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          ...headers,
+          "Content-Type": "application/json",
+          "X-Contexify-Assistant": "1",
+        },
+        body: "{}",
+      },
+      signal,
+    );
+    const data = value as WebSessionResponse;
+    if (
+      !data ||
+      typeof data.csrf_token !== "string" ||
+      !data.csrf_token ||
+      data.csrf_token.length > 256 ||
+      !Number.isFinite(data.expires_at) ||
+      data.expires_at * 1000 <= Date.now() ||
+      signal.aborted ||
+      version !== generation ||
+      selectedHost !== (await host()) ||
+      account !== (await accountIdentity()) ||
+      signal.aborted ||
+      version !== generation
+    )
+      throw new Error("Planning sign-in changed.");
+    const current = {
+      host: selectedHost,
+      csrf: data.csrf_token,
+      expiresAt: data.expires_at,
+      account,
+    };
+    session = current;
+    async function check(requestSignal: AbortSignal) {
+      if (
+        requestSignal.aborted ||
+        session !== current ||
+        current.expiresAt * 1000 <= Date.now() ||
+        current.host !== (await host()) ||
+        account !== (await accountIdentity()) ||
+        requestSignal.aborted ||
+        session !== current
+      )
+        throw new Error("Planning sign-in changed.");
+    }
+    return {
+      userId,
+      deviceId: null,
+      socketUrl:
+        selectedHost.replace("https:", "wss:") +
+        "/api/v1/assistant/conversation/stream",
+      check,
+      async request(path, body, requestSignal) {
+        await check(requestSignal);
+        const result = await planningJson(
+          selectedHost + (live ? conversationPath(path) : planningPath(path)),
+          {
+            method: "POST",
+            credentials: "include",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Contexify-Assistant": "1",
+              "X-CSRF-Token": current.csrf,
+            },
+            body: JSON.stringify(body),
+          },
+          requestSignal,
+        );
+        await check(requestSignal);
+        return result;
+      },
+    };
+  }
+
   return {
-    async planningContext(
+    planningContext(
       userId: string,
       signal: AbortSignal,
     ): Promise<PlanningContext> {
-      const selectedHost = await host();
-      const version = ++generation;
-      const bootstrapUrl = `${await getHost()}/api/v1/assistant/security/web-session`;
-      const headers = await bootstrapHeaders(bootstrapUrl);
-      const account = await fingerprint(headers.Authorization);
-      if (signal.aborted || version !== generation)
-        throw new Error("Planning cancelled.");
-      const value = await planningJson(
-        `${selectedHost}/api/v1/assistant/security/web-session`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            ...headers,
-            "Content-Type": "application/json",
-            "X-Contexify-Assistant": "1",
-          },
-          body: "{}",
-        },
-        signal,
-      );
-      const data = value as WebSessionResponse;
-      if (
-        !data ||
-        typeof data.csrf_token !== "string" ||
-        !data.csrf_token ||
-        data.csrf_token.length > 256 ||
-        !Number.isFinite(data.expires_at) ||
-        data.expires_at * 1000 <= Date.now() ||
-        signal.aborted ||
-        version !== generation ||
-        selectedHost !== (await host()) ||
-        account !== (await accountIdentity()) ||
-        signal.aborted ||
-        version !== generation
-      )
-        throw new Error("Planning sign-in changed.");
-      const current = {
-        host: selectedHost,
-        csrf: data.csrf_token,
-        expiresAt: data.expires_at,
-        account,
-      };
-      session = current;
-      async function check(requestSignal: AbortSignal) {
-        if (
-          requestSignal.aborted ||
-          session !== current ||
-          current.expiresAt * 1000 <= Date.now() ||
-          current.host !== (await host()) ||
-          account !== (await accountIdentity()) ||
-          requestSignal.aborted ||
-          session !== current
-        )
-          throw new Error("Planning sign-in changed.");
-      }
-      return {
-        userId,
-        deviceId: null,
-        async request(path, body, requestSignal) {
-          await check(requestSignal);
-          const result = await planningJson(
-            selectedHost + planningPath(path),
-            {
-              method: "POST",
-              credentials: "include",
-              headers: {
-                "Content-Type": "application/json",
-                "X-Contexify-Assistant": "1",
-                "X-CSRF-Token": current.csrf,
-              },
-              body: JSON.stringify(body),
-            },
-            requestSignal,
-          );
-          await check(requestSignal);
-          return result;
-        },
-      };
+      return accessContext(userId, signal);
+    },
+    conversationContext(
+      userId: string,
+      signal: AbortSignal,
+    ): Promise<ConversationContext> {
+      return accessContext(userId, signal, true);
     },
     async enable(): Promise<void> {
       const selectedHost = await host();

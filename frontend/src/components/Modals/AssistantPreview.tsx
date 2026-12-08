@@ -56,8 +56,8 @@ export function AssistantPreview({
     document.addEventListener("visibilitychange", hidden);
     window.addEventListener("pagehide", clear);
     window.addEventListener("blur", clear);
-    const dialog = dialogRef.current!;
-    dialog.showModal();
+    const dialog = dialogRef.current;
+    dialog?.showModal();
     return () => {
       unsubscribe();
       session.dispose();
@@ -65,7 +65,7 @@ export function AssistantPreview({
       document.removeEventListener("visibilitychange", hidden);
       window.removeEventListener("pagehide", clear);
       window.removeEventListener("blur", clear);
-      dialog.close();
+      dialog?.close();
     };
   }, [voiceAllowed, planningAccess, planningUserId]);
   const busy = state?.phase !== "idle";
@@ -88,13 +88,13 @@ export function AssistantPreview({
     >
       <div className="flex items-center justify-between gap-3 mb-3">
         <h2 id="assistant-preview-title" className="text-lg font-semibold">
-          Assistant preview
+          Command preview
         </h2>
         <button
           type="button"
           className={buttonClass}
           onClick={closePreview}
-          aria-label="Close assistant preview"
+          aria-label="Close command preview"
         >
           Close
         </button>
