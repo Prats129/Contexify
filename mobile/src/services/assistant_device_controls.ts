@@ -63,6 +63,7 @@ export interface DeviceControls {
   ): boolean;
   supportsExpandedAppCatalog?(): boolean;
   supportsSystemControl?(): boolean;
+  supportsMediaPlayback?(): boolean;
   runSystemControl?(
     userId: string,
     target: SystemTarget,

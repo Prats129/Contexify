@@ -13,6 +13,7 @@ import { assistantVoice } from "../../modules/assistant-voice";
 import {
   createConversationSession,
   conversationActionPending,
+  isMediaPlaybackTarget,
   conversationStatus,
   operationPlan,
   type ConversationState,
@@ -138,6 +139,7 @@ export function AssistantConversation({
   useEffect(() => {
     const appCatalog = controls.supportsExpandedAppCatalog?.();
     const systemControls = controls.supportsSystemControl?.();
+    const mediaPlayback = systemControls && controls.supportsMediaPlayback?.();
     const clockTimers = controls.supportsClockTimer?.();
     const session = createConversationSession({
       audio: createMobileConversationAudio({
@@ -179,6 +181,9 @@ export function AssistantConversation({
                   ...(systemControls
                     ? { "X-Contexify-System-Controls": "1" }
                     : {}),
+                  ...(mediaPlayback
+                    ? { "X-Contexify-Media-Playback": "1" }
+                    : {}),
                   ...(clockTimers ? { "X-Contexify-Clock-Timers": "1" } : {}),
                 },
               });
@@ -195,7 +200,9 @@ export function AssistantConversation({
         if (
           controls.requiresActionConfirmation?.(
             action.capability_id,
-            action.capability_id === "system.control" ? action.target : undefined,
+            action.capability_id === "system.control"
+              ? action.target
+              : undefined,
           ) !== false
         )
           return "approval";
@@ -242,7 +249,11 @@ export function AssistantConversation({
             return await controls.requestClockTimer(userId, action, id, expiry);
           }
           if (action.capability_id === "system.control") {
-            if (!systemControls || !controls.runSystemControl)
+            if (
+              !systemControls ||
+              !controls.runSystemControl ||
+              (isMediaPlaybackTarget(action.target) && !mediaPlayback)
+            )
               return "unsupported";
             return await controls.runSystemControl(
               userId,

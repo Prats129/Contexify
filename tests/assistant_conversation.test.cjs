@@ -29,6 +29,27 @@ test("local system commands accept exact targets and describe settings as a hand
   );
 });
 
+test("media requests target the current player without assuming playback changed", () => {
+  for (const [text, target] of [
+    ["Play music", "media_play"],
+    ["Please pause playback", "media_pause"],
+    ["Skip this track", "media_next"],
+    ["Previous song", "media_previous"],
+  ])
+    assert.equal(systemCommand(text), target);
+  for (const text of [
+    "Play Spotify",
+    "Play my playlist",
+    "Pause the Assistant",
+    "Pause music then skip this track",
+  ])
+    assert.equal(systemCommand(text), undefined);
+  assert.equal(
+    systemControlMessage("media_next", "handoff_requested"),
+    "Next track sent to Android. Check your media player.",
+  );
+});
+
 test("Live passes a structured settings target through the existing approval callback", async () => {
   const seen = [];
   const f = fixture({

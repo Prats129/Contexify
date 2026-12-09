@@ -12,13 +12,18 @@ from app.schemas.assistant import (
 from app.schemas.assistant_operations import OperationIdentity
 from app.schemas.assistant_security import SecurityModel
 
+LegacySystemTarget = Literal[
+    "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings"
+]
+MediaPlaybackTarget = Literal[
+    "media_play", "media_pause", "media_next", "media_previous"
+]
+
 
 class SystemControlAction(SecurityModel):
     capability_id: Literal["system.control"]
     schema_version: VersionOne = 1
-    target: Literal[
-        "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings"
-    ]
+    target: Literal[LegacySystemTarget, MediaPlaybackTarget]
 
 
 class SystemOperationRequest(OperationIdentity):

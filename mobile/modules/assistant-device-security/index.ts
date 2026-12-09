@@ -85,6 +85,7 @@ interface SecurityModule {
   clearReminders?(): Promise<void>;
   /** Compiled support only; never grants authority. Missing on older binaries. */
   operationCapabilitiesV2?(): unknown;
+  systemControlsVersion?(): number;
   requiresActionConfirmation?(
     capability: string,
     target: string | null,

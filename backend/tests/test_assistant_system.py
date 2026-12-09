@@ -34,6 +34,12 @@ class SystemControlTests(AssistantVolumeFixture):
                 "verified",
                 "22222222-2222-4222-8222-222222222222",
             ),
+            (
+                "media_next",
+                "handoff_requested",
+                "verified",
+                "33333333-3333-4333-8333-333333333333",
+            ),
         ):
             action = {"capability_id": "system.control", "target": target}
             operation = {

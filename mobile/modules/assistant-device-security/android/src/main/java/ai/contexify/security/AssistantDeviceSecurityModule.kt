@@ -203,6 +203,7 @@ class AssistantDeviceSecurityModule : Module() {
     Function("requiresActionConfirmation") { capability: String, target: String?, stepCount: Int ->
       ActionConfirmation.required(capability, target, stepCount)
     }
+    Function("systemControlsVersion") { 2 }
     Function("createApplicationPlanId") { UUID.randomUUID().toString() }
     Function("reminderSupport") { Build.VERSION.SDK_INT >= 26 }
     Function("alarmHandoffSupport") { Build.VERSION.SDK_INT >= 26 }

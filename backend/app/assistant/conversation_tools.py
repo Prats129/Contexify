@@ -16,7 +16,7 @@ from app.schemas.assistant import (
     OpenApplicationAction,
 )
 from app.schemas.assistant_conversation import ClockTimerAction, ConversationAction
-from app.schemas.assistant_system import SystemControlAction
+from app.schemas.assistant_system import LegacySystemTarget, SystemControlAction
 
 
 def _specs() -> dict[str, tuple[str, dict[str, Any]]]:
@@ -49,7 +49,8 @@ def _specs() -> dict[str, tuple[str, dict[str, Any]]]:
 
 DEVICE_TOOLS = _specs()
 SYSTEM_TOOL = "request_system_control"
-SYSTEM_PARAMETERS = {
+LEGACY_SYSTEM_TARGETS = get_args(LegacySystemTarget)
+SYSTEM_PARAMETERS: dict[str, Any] = {
     "type": "object",
     "properties": {
         "target": SystemControlAction.model_json_schema()["properties"]["target"]
@@ -82,7 +83,7 @@ END_CONVERSATION_FUNCTION = {
 def live_functions(
     *,
     expanded_app_catalog: bool = False,
-    system_controls: bool = False,
+    system_controls: int = 0,
     clock_timers: bool = False,
 ) -> list[dict]:
     def tool_parameters(capability: str, parameters: dict) -> dict:
@@ -102,13 +103,26 @@ def live_functions(
         for name, (capability, parameters) in DEVICE_TOOLS.items()
     ]
     if system_controls:
+        parameters = deepcopy(SYSTEM_PARAMETERS)
+        description = (
+            "Request a flashlight on/off change or open Android Wi-Fi or Bluetooth settings. "
+            "Opening settings leaves the actual toggle to the user. "
+        )
+        if system_controls >= 2:
+            description += (
+                "For an explicit play, pause, next track or previous track request, "
+                "send a media key to Android's current media player. Do not use media keys "
+                "for a named app, track or playlist, or to pause the Assistant's voice. "
+                "A handoff means Android received the key request; playback is unverified. "
+            )
+        else:
+            parameters["properties"]["target"]["enum"] = list(LEGACY_SYSTEM_TARGETS)
         tools.append(
             {
                 "name": SYSTEM_TOOL,
-                "description": "Request a flashlight on/off change or open Android Wi-Fi or Bluetooth settings. "
-                "Opening settings leaves the actual toggle to the user. "
-                "Wait for the result and report it accurately.",
-                "parameters_json_schema": deepcopy(SYSTEM_PARAMETERS),
+                "description": description
+                + "Wait for the result and report it accurately.",
+                "parameters_json_schema": parameters,
             }
         )
     if clock_timers:
@@ -129,7 +143,7 @@ def parse_device_action(
     arguments: object,
     *,
     expanded_app_catalog: bool = False,
-    system_controls: bool = False,
+    system_controls: int = 0,
     clock_timers: bool = False,
 ) -> ConversationAction:
     if name == TIMER_TOOL and clock_timers and isinstance(arguments, dict):
@@ -144,6 +158,10 @@ def parse_device_action(
     if name == SYSTEM_TOOL and system_controls and isinstance(arguments, dict):
         if set(arguments) != {"target"}:
             raise ValueError("Unexpected system tool arguments.")
+        if system_controls < 2 and arguments["target"] not in LEGACY_SYSTEM_TARGETS:
+            raise ValueError(
+                "System target requires a newer Android capability version."
+            )
         return ConversationAction.model_validate(
             {"action": {**arguments, "capability_id": "system.control"}}
         )

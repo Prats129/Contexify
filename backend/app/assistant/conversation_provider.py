@@ -23,7 +23,7 @@ def live_config(
     web_search: bool = False,
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
-    system_controls: bool = False,
+    system_controls: int = 0,
     clock_timers: bool = False,
 ) -> types.LiveConnectConfig:
     functions = []
@@ -128,7 +128,7 @@ async def connect_live(
     web_search: bool = False,
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
-    system_controls: bool = False,
+    system_controls: int = 0,
     clock_timers: bool = False,
 ) -> AsyncGenerator[live.AsyncSession]:
     require_configured()

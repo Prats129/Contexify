@@ -27,6 +27,7 @@ import {
   type ConversationContext,
   type ConversationOutcome,
   type SystemTarget,
+  isMediaPlaybackTarget,
   isSystemTarget,
   operationPlan,
   operationResult,
@@ -1125,6 +1126,13 @@ export function createAssistantDeviceSecurity(
         return false;
       }
     },
+    supportsMediaPlayback() {
+      try {
+        return controlBridge("volume").systemControlsVersion?.() === 2;
+      } catch {
+        return false;
+      }
+    },
     async runSystemControl(
       userId: string,
       target: SystemTarget,
@@ -1135,6 +1143,11 @@ export function createAssistantDeviceSecurity(
       if (!isSystemTarget(target))
         throw Error("Unsupported Android system action.");
       const bridge = controlBridge("volume");
+      if (
+        isMediaPlaybackTarget(target) &&
+        bridge.systemControlsVersion?.() !== 2
+      )
+        return "unsupported";
       const id = operationId ?? bridge.createApplicationPlanId?.();
       const expiry = expiresAt ?? Date.now() / 1000 + 120;
       if (!bridge.executeSystemControl || !id) return "unsupported";

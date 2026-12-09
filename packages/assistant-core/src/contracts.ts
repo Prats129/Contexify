@@ -406,7 +406,11 @@ export type SystemControlAction = {
     | "flashlight_on"
     | "flashlight_off"
     | "wifi_settings"
-    | "bluetooth_settings";
+    | "bluetooth_settings"
+    | "media_play"
+    | "media_pause"
+    | "media_next"
+    | "media_previous";
 };
 
 export type ClockTimerAction = {

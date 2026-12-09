@@ -20,7 +20,12 @@ from app.api.v1.endpoints import assistant_conversation as endpoint
 from app.assistant import conversation
 from app.assistant.conversation_provider import connect_live, live_config
 from app.assistant.conversation_search import ConversationSearch, search_query
-from app.assistant.conversation_tools import TIMER_TOOL, parse_device_action
+from app.assistant.conversation_tools import (
+    SYSTEM_TOOL,
+    TIMER_TOOL,
+    live_functions,
+    parse_device_action,
+)
 from app.db.database import get_db_connection
 
 CONSENT = {
@@ -109,7 +114,7 @@ class ConversationTests(ConversationSocketFixture):
         self.search_enabled = False
         self.voice_end_enabled: bool = False
         self.expanded_app_catalog: bool = False
-        self.system_controls: bool = False
+        self.system_controls: int = 0
         self.clock_timers: bool = False
 
         @asynccontextmanager
@@ -119,7 +124,7 @@ class ConversationTests(ConversationSocketFixture):
             web_search=False,
             voice_end=False,
             expanded_app_catalog=False,
-            system_controls=False,
+            system_controls=0,
             clock_timers=False,
         ):
             self.assertIn(platform, ("android", "web"))
@@ -665,6 +670,47 @@ class ConversationTests(ConversationSocketFixture):
             socket.send_json({"type": "stop"})
         self.assertTrue(self.system_controls)
 
+    def test_media_targets_are_only_offered_to_compatible_android_clients(self):
+        args = {"target": "media_pause"}
+        with self.assertRaises(ValueError):
+            parse_device_action(SYSTEM_TOOL, args, system_controls=1)
+        for version in (1, 2):
+            with self.subTest(version=version):
+                tool = next(
+                    tool
+                    for tool in live_functions(system_controls=version)
+                    if tool["name"] == SYSTEM_TOOL
+                )
+                targets = tool["parameters_json_schema"]["properties"]["target"]["enum"]
+                self.assertIn("wifi_settings", targets)
+                self.assertEqual("media_pause" in targets, version == 2)
+        self.assertNotIn(SYSTEM_TOOL, tool_names(live_config("web", system_controls=2)))
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(id="media-one", name=SYSTEM_TOOL, args=args)
+                    ]
+                )
+            )
+        ]
+        with self.socket(
+            headers={
+                "X-Contexify-System-Controls": "1",
+                "X-Contexify-Media-Playback": "1",
+            }
+        ) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(
+                proposal["action"],
+                {"capability_id": "system.control", "schema_version": 1, **args},
+            )
+            socket.send_json({"type": "stop"})
+        self.assertEqual(self.system_controls, 2)
+
     def test_clock_timer_tool_requires_android_opt_in_and_exact_duration(self):
         for platform, opted_in in (
             ("android", True),
@@ -893,7 +939,9 @@ class SavedSocketTests(ConversationSocketFixture):
         self.closed = False
 
         @asynccontextmanager
-        async def connect(platform, *, web_search=False, voice_end=False):
+        async def connect(
+            platform, *, web_search=False, voice_end=False, **_capabilities
+        ):
             try:
                 yield self.provider
             finally:

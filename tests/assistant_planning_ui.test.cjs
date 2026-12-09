@@ -269,6 +269,33 @@ test("an exact hands-free system command uses the same local dispatch as a typed
   assert.equal(f.requests.length, 0);
 });
 
+test("Android playback commands reuse local device dispatch and report a handoff", async (t) => {
+  const targets = [];
+  const f = setup(t, "android", undefined, {
+    supportsSystemControl: () => true,
+    supportsMediaPlayback: () => true,
+    async runSystemControl(_userId, target) {
+      targets.push(target);
+      return "handoff_requested";
+    },
+  });
+  f.ui.find("TextInput").props.onChangeText("Pause music");
+  f.ui.render();
+  f.ui.find("TouchableOpacity", "Review command").props.onPress();
+  await f.ui.flush();
+  assert.match(f.ui.text(), /Pause sent to Android/);
+  f.ui.render({
+    handsFreeCommand: {
+      id: "media-handoff",
+      text: "Next track",
+      ownerUserId: userId,
+    },
+  });
+  await f.ui.flush();
+  assert.deepEqual(targets, ["media_pause", "media_next"]);
+  assert.deepEqual(f.requests, []);
+});
+
 test("editing a hands-free AI request releases its handoff and cannot execute a later local draft", async (t) => {
   let resolve;
   const f = setup(

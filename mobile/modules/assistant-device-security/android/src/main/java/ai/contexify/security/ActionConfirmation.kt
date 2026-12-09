@@ -7,7 +7,8 @@ internal object ActionConfirmation {
     return when (capability) {
       "media_volume.set", "brightness.set_app", "application.open" -> false
       "system.control" -> when (target) {
-        "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings" -> false
+        "flashlight_on", "flashlight_off", "wifi_settings", "bluetooth_settings",
+        "media_play", "media_pause", "media_next", "media_previous" -> false
         else -> true
       }
       else -> true

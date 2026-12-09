@@ -74,7 +74,7 @@ async def relay(
     web_search: bool = False,
     voice_end: bool = False,
     expanded_app_catalog: bool = False,
-    system_controls: bool = False,
+    system_controls: int = 0,
     clock_timers: bool = False,
 ) -> None:
     device_tools = set(DEVICE_TOOLS)
@@ -549,10 +549,14 @@ async def stream(socket: WebSocket):
             authority.platform == "android"
             and socket.headers.get("x-contexify-app-catalog") == "2"
         )
-        system_controls = (
+        system_controls = 0
+        if (
             authority.platform == "android"
             and socket.headers.get("x-contexify-system-controls") == "1"
-        )
+        ):
+            system_controls = (
+                2 if socket.headers.get("x-contexify-media-playback") == "1" else 1
+            )
         clock_timers = (
             authority.platform == "android"
             and socket.headers.get("x-contexify-clock-timers") == "1"
@@ -565,18 +569,14 @@ async def stream(socket: WebSocket):
             await run_in_threadpool(conversation.authorize, authority)
         stage = "provider_setup"
         async with asyncio.timeout(15):
-            capabilities = {}
-            if web_search:
-                capabilities["web_search"] = True
-            if voice_end:
-                capabilities["voice_end"] = True
-            if expanded_app_catalog:
-                capabilities["expanded_app_catalog"] = True
-            if system_controls:
-                capabilities["system_controls"] = True
-            if clock_timers:
-                capabilities["clock_timers"] = True
-            context = connect_live(authority.platform, **capabilities)
+            context = connect_live(
+                authority.platform,
+                web_search=web_search,
+                voice_end=voice_end,
+                expanded_app_catalog=expanded_app_catalog,
+                system_controls=system_controls,
+                clock_timers=clock_timers,
+            )
             provider = await context.__aenter__()
         try:
             if authority.chat_session_id:
