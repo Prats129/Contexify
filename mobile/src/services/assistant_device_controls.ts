@@ -56,6 +56,11 @@ export interface DeviceControls {
   saveReminderCopy?(userId: string, id: string): Promise<void>;
   requestReminderNotifications?(): Promise<boolean>;
   supportsPlan?(plan: OperationPlan): boolean;
+  requiresActionConfirmation?(
+    capability: string,
+    target?: SystemTarget,
+    stepCount?: number,
+  ): boolean;
   supportsExpandedAppCatalog?(): boolean;
   supportsSystemControl?(): boolean;
   runSystemControl?(
@@ -63,15 +68,21 @@ export interface DeviceControls {
     target: SystemTarget,
     operationId?: string,
     expiresAt?: number,
+    requirePrompt?: boolean,
   ): Promise<ConversationOutcome>;
   createApplicationPlanId?(): string | undefined;
-  executePlan?(userId: string, plan: OperationPlan): Promise<OperationResult>;
+  executePlan?(
+    userId: string,
+    plan: OperationPlan,
+    requirePrompt?: boolean,
+  ): Promise<OperationResult>;
   reconcilePlans?(userId: string): Promise<OperationResult[]>;
   readVolumeContext?(userId: string, signal: AbortSignal): Promise<unknown>;
   changeVolumeFromContext?(
     userId: string,
     percent: number,
     contextId: string,
+    requirePrompt?: boolean,
   ): Promise<PercentExecutionResult>;
   planningContext?: PlanningAccess["planningContext"];
   conversationContext?: ConversationAccess["conversationContext"];
@@ -82,11 +93,13 @@ export interface DeviceControls {
   changeVolume(
     userId: string,
     percent: number,
+    requirePrompt?: boolean,
   ): Promise<PercentExecutionResult>;
   enableBrightness?(userId: string): Promise<void>;
   changeBrightness?(
     userId: string,
     percent: number,
+    requirePrompt?: boolean,
   ): Promise<PercentExecutionResult>;
   cancel(): void;
 }

@@ -136,20 +136,34 @@ export function AssistantPreview({
       return;
     const plan = recovery ? null : sessionRef.current?.takeReviewedPlan();
     if (!recovery && !plan) return;
+    const requirePrompt = plan
+      ? plan.steps.length > 1 ||
+        volumeControls.requiresActionConfirmation?.(
+          plan.steps[0].action.capability_id,
+        ) !== false
+      : false;
     controlRunning.current = true;
     const operation = ++controlOperation.current;
     setControlBusy(true);
     setControlMessage(
       recovery
         ? "Checking saved action evidence. No actions will be retried."
-        : "Review each exact change in Android confirmation. Cancel stops the remaining plan.",
+        : requirePrompt
+          ? "Review the Android confirmation. Cancel stops the remaining plan."
+          : "Applying device action…",
     );
     try {
       if (!volumeControls.executePlan || !volumeControls.reconcilePlans)
         throw new Error("Compatible build required.");
       const results = recovery
         ? await volumeControls.reconcilePlans(volumeUserId)
-        : [await volumeControls.executePlan(volumeUserId, plan!)];
+        : [
+            await volumeControls.executePlan(
+              volumeUserId,
+              plan!,
+              requirePrompt,
+            ),
+          ];
       if (operation === controlOperation.current)
         setControlMessage(
           results.length
@@ -212,13 +226,19 @@ export function AssistantPreview({
         ) ?? null);
     const percent = selected?.percent ?? null;
     if (!setup && percent === null) return;
+    const requirePrompt =
+      volumeControls.requiresActionConfirmation?.(
+        kind === "volume" ? "media_volume.set" : "brightness.set_app",
+      ) !== false;
     controlRunning.current = true;
     const operation = ++controlOperation.current;
     setControlBusy(true);
     setControlMessage(
       setup
         ? ""
-        : "Review the exact volume or brightness change in Android confirmation.",
+        : requirePrompt
+          ? "Review the Android confirmation."
+          : "Applying device action…",
     );
     try {
       if (setup) {
@@ -226,7 +246,7 @@ export function AssistantPreview({
         else await volumeControls.enableBrightness!(volumeUserId);
         if (operation === controlOperation.current)
           setControlMessage(
-            "Device controls are ready. Type or speak a command; each supported action still needs approval.",
+            "Device controls are ready. Type or speak a command.",
           );
       } else {
         const result = selected?.contextId
@@ -235,13 +255,22 @@ export function AssistantPreview({
                   volumeUserId,
                   percent!,
                   selected.contextId,
+                  requirePrompt,
                 )
               : Promise.reject(
                   new Error("A compatible context-aware build is required."),
                 ))
           : kind === "volume"
-            ? await volumeControls.changeVolume(volumeUserId, percent!)
-            : await volumeControls.changeBrightness!(volumeUserId, percent!);
+            ? await volumeControls.changeVolume(
+                volumeUserId,
+                percent!,
+                requirePrompt,
+              )
+            : await volumeControls.changeBrightness!(
+                volumeUserId,
+                percent!,
+                requirePrompt,
+              );
         if (operation === controlOperation.current)
           setControlMessage(
             kind === "volume"
@@ -319,7 +348,7 @@ export function AssistantPreview({
       return;
     }
     if (controlRunning.current || AppState.currentState !== "active") return;
-    // Discard any old reviewed command before requesting a fresh native approval.
+    // Clear the previous review before starting a new native operation.
     session.setTranscript(text);
     controlRunning.current = true;
     const operation = ++controlOperation.current;
@@ -511,15 +540,14 @@ export function AssistantPreview({
     handsFreeProcessing.current = true;
     wakeRef.current?.cancel();
     session.setTranscript(command.text);
-    // The existing planner's consent/synthetic scope and the native executor's
-    // exact action approvals remain authoritative. No new cloud/execution port.
+    // The existing planner's consent scope and native action policy still apply.
     const current = () =>
       handsFreeProcessing.current &&
       importedHandsFree.current === command.id &&
       sessionRef.current === session;
     const processCommand = async () => {
       try {
-        await session.review();
+        await reviewCommand();
         if (!current() || AppState.currentState !== "active") return;
         const review = session.getSnapshot().reviewed;
         if (review?.operationPlan) {
@@ -711,8 +739,8 @@ export function AssistantPreview({
     <View style={{ gap: 8 }}>
       <Text style={{ color: theme.textMuted }}>
         Enable device controls once if you want supported device commands. Voice
-        conversation handles its own secure phone setup. Each action still needs
-        approval.
+        conversation handles its own secure phone setup. Single changes such as
+        media volume can run while Contexify is open and unlocked.
       </Text>
       {button(
         "Enable device controls on this device",
@@ -965,7 +993,7 @@ export function AssistantPreview({
                       ? "Type or speak a public test command. Approve each supported action in Android."
                       : "Send a command to review its plan. Device actions are unavailable in this build."
                     : volumeAllowed
-                      ? "AI is off. Type or dictate an exact command, then confirm supported actions in Android."
+                      ? "AI is off. Type or dictate a device command."
                       : Platform.OS === "ios" && remindersAllowed
                         ? "Typed commands are previews here. Use Reminders and settings or iPhone alarms and timers to review private schedules."
                         : "Type or dictate a command, then review the steps. Device actions are unavailable here."}
@@ -1079,9 +1107,9 @@ export function AssistantPreview({
                       <Text style={{ color: theme.textMuted, fontSize: 12 }}>
                         Public test commands only; do not enter personal
                         information. When on, finished voice transcripts are
-                        sent for AI planning. Each supported action still needs
-                        its own approval. When off, speech stays as editable
-                        text for local review.
+                        sent for AI planning. Android asks for confirmation when
+                        needed. When off, speech stays as editable text for
+                        local review.
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1205,7 +1233,7 @@ export function AssistantPreview({
                       {button(
                         controlBusy
                           ? "Waiting for volume result..."
-                          : "Confirm volume change",
+                          : "Apply volume change",
                         () => {
                           void runControl(false);
                         },
@@ -1226,7 +1254,7 @@ export function AssistantPreview({
                       {button(
                         controlBusy
                           ? "Waiting for control result..."
-                          : "Confirm app brightness change",
+                          : "Apply app brightness change",
                         () => {
                           void runControl(false, "brightness");
                         },

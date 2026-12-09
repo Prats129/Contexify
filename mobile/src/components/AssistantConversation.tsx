@@ -12,6 +12,7 @@ import Feather from "@expo/vector-icons/Feather";
 import { assistantVoice } from "../../modules/assistant-voice";
 import {
   createConversationSession,
+  conversationActionPending,
   conversationStatus,
   operationPlan,
   type ConversationState,
@@ -95,6 +96,7 @@ export function AssistantConversation({
     turns: [],
   });
   const active = !["idle", "error"].includes(state.phase);
+  const actionPending = conversationActionPending(state.phase);
   async function start(session = ref.current, confirmed = false) {
     if (!session || (!consent && !confirmed) || starting.current === session)
       return;
@@ -189,9 +191,22 @@ export function AssistantConversation({
         : undefined,
       chatSessionId,
       onHistoryChanged: () => callbacks.current.onHistoryChanged?.(),
-      async action(action, id, expiry, signal) {
-        // A background proposal never launches approval UI over another app or a lock screen.
+      actionPhase(action) {
+        if (
+          controls.requiresActionConfirmation?.(
+            action.capability_id,
+            action.capability_id === "system.control" ? action.target : undefined,
+          ) !== false
+        )
+          return "approval";
+        if (AppState.currentState === "active") return "acting";
+        return wakeActivation ? "return_to_app" : "approval";
+      },
+      async action(action, id, expiry, signal, phase, beginApplying) {
+        const requirePrompt = phase === "approval";
+        // Native execution and approval both require an unlocked foreground activity.
         if (AppState.currentState !== "active") {
+          if (phase === "acting") return "cancelled";
           await new Promise<void>((resolve) => {
             const done = () => {
               listener.remove();
@@ -205,12 +220,22 @@ export function AssistantConversation({
             if (signal.aborted || AppState.currentState === "active") done();
           });
         }
-        if (signal.aborted || AppState.currentState !== "active")
+        if (
+          signal.aborted ||
+          expiry * 1000 <= Date.now() ||
+          AppState.currentState !== "active"
+        )
           return "cancelled";
         const cancel = () => controls.cancel();
         signal.addEventListener("abort", cancel, { once: true });
+        const foreground = requirePrompt
+          ? undefined
+          : AppState.addEventListener("change", (next) => {
+              if (next !== "active") cancel();
+            });
         try {
           if (signal.aborted) return "cancelled";
+          if (phase === "return_to_app") beginApplying();
           if (action.capability_id === "clock.timer") {
             if (!clockTimers || !controls.requestClockTimer)
               return "unsupported";
@@ -224,12 +249,17 @@ export function AssistantConversation({
               action.target,
               id,
               expiry,
+              requirePrompt,
             );
           }
           if (!controls.executePlan) return "unsupported";
           const plan = operationPlan(id, 1, expiry * 1000, [{ action }]);
           if (!controls.supportsPlan?.(plan)) return "unsupported";
-          const result = await controls.executePlan(userId, plan);
+          const result = await controls.executePlan(
+            userId,
+            plan,
+            requirePrompt,
+          );
           const outcome = result.steps[0]?.state;
           return outcome === "pending" || outcome === "skipped"
             ? "failed"
@@ -242,6 +272,7 @@ export function AssistantConversation({
             return "unsupported";
           throw error;
         } finally {
+          foreground?.remove();
           signal.removeEventListener("abort", cancel);
         }
       },
@@ -381,7 +412,7 @@ export function AssistantConversation({
           backgroundRef.current &&
           active &&
           (Boolean(wakeActivation) || state.phase !== "connecting"),
-        Boolean(state.muted) || state.phase === "approval",
+        Boolean(state.muted) || actionPending,
         state.phase === "approval",
       )
       .catch(() => {});
@@ -495,11 +526,11 @@ export function AssistantConversation({
       ? "Saving conversation…"
       : conversationStatus(state);
   // Equal space on either side keeps the status centered as controls move.
-  const statusSpace =
-    width - left - right - 2 * (dockPadding + sideWidth + controlGap);
+  const dockWidth = width - left - right - 2 * dockPadding;
+  const statusSpace = dockWidth - 2 * (sideWidth + controlGap);
   const minStatusWidth = 100 * fontScale + 16;
   const statusInRow = active && statusSpace >= minStatusWidth;
-  const optionsInRow = !active || statusSpace >= minStatusWidth + 24;
+  const optionsInRow = !active || dockWidth >= 2 * sideWidth + controlGap;
   const voiceOptions =
     !minimized && (consent || background)
       ? button("Voice options", () => setMenu(!menu), busy, "more-horizontal", {
@@ -598,9 +629,10 @@ export function AssistantConversation({
               style={{ color: theme.textMuted, fontSize: 13, lineHeight: 19 }}
             >
               Public queries may go to Google News, Bing and DuckDuckGo.
-              Transcripts and sources are saved in this chat. Every device
-              action still needs approval. Starting securely registers this
-              phone if needed without enabling actions. Background voice uses an
+              Transcripts and sources are saved in this chat. Everyday device
+              actions can run while Contexify is open and unlocked. Other
+              actions require a review. Starting securely registers this phone
+              if needed without enabling actions. Background voice uses an
               ongoing notification with Mute and End. Closing this chat's
               controls does not end a background-enabled session.
             </Text>
@@ -682,9 +714,7 @@ export function AssistantConversation({
                 () => {
                   void ref.current?.setMuted(!state.muted);
                 },
-                busy ||
-                  state.phase === "connecting" ||
-                  state.phase === "approval",
+                busy || state.phase === "connecting" || actionPending,
                 state.muted ? "mic-off" : "mic",
               )}
               {button(

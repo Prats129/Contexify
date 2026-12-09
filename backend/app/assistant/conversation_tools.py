@@ -94,7 +94,7 @@ def live_functions(
     tools = [
         {
             "name": name,
-            "description": f"Propose {capability} for separate exact Android approval. "
+            "description": f"Request {capability} through the Android device controls. "
             "Ask for missing or ambiguous values. Respect the parameter limits. "
             "Only request one action at a time and wait for its actual result.",
             "parameters_json_schema": tool_parameters(capability, parameters),
@@ -106,7 +106,7 @@ def live_functions(
             {
                 "name": SYSTEM_TOOL,
                 "description": "Request a flashlight on/off change or open Android Wi-Fi or Bluetooth settings. "
-                "Each action needs native approval. Opening settings leaves the actual toggle to the user. "
+                "Opening settings leaves the actual toggle to the user. "
                 "Wait for the result and report it accurately.",
                 "parameters_json_schema": deepcopy(SYSTEM_PARAMETERS),
             }

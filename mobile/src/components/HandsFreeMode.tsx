@@ -267,11 +267,13 @@ export function HandsFreeMode({
                   session. End returns to wake listening; Stop ends the mode.
                   Access lasts while your sign-in is valid; sign in again after
                   expiry. Individual conversations last up to 10 minutes. Device
-                  actions still need unlocking and approval. Contexify does not
-                  save audio recordings. Public searches may go to Google News,
-                  Bing and DuckDuckGo. Startup can register this phone without
-                  enabling actions. A short wake chime acknowledges detection;
-                  speak after the double ready tone.
+                  actions run with Contexify open and the phone unlocked.
+                  Everyday actions can run when you return. Sensitive actions
+                  still require approval. Contexify does not save audio
+                  recordings. Public searches may go to Google News, Bing and
+                  DuckDuckGo. Startup can register this phone without enabling
+                  actions. A short wake chime acknowledges detection; speak
+                  after the double ready tone.
                 </Text>
               )}
             </>
@@ -287,11 +289,11 @@ export function HandsFreeMode({
               </Text>
               <Text style={{ color: theme.textMuted }}>
                 Speech stays on this phone. When outside the app, tap the
-                command-ready notification to review it. Each action still needs
-                approval. AI planning remains a separate choice in Assistant,
-                for public test commands only. No commands are recorded while
-                locked. Sign-out, dismissing the app or Android stopping the
-                service ends this session; it never restarts automatically.
+                command-ready notification to review it. AI planning remains a
+                separate choice in Assistant, for public test commands only. No
+                commands are recorded while locked. Sign-out, dismissing the app
+                or Android stopping the service ends this session; it never
+                restarts automatically.
               </Text>
             </>
           )}

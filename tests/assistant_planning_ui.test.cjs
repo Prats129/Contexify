@@ -58,8 +58,9 @@ function setup(
       };
     },
     enableVolume: async () => {},
-    async executePlan(user, plan) {
-      plans.push({ user, plan });
+    requiresActionConfirmation: () => false,
+    async executePlan(user, plan, requirePrompt) {
+      plans.push({ user, plan, requirePrompt });
       return {
         protocol_version: 2,
         plan_id: plan.plan_id,
@@ -129,7 +130,7 @@ function setup(
   return { ui, send, calls, plans, requests };
 }
 
-test("Android Send command requests the exact native volume confirmation without a second JS button", async (t) => {
+test("Android Send command submits a single volume action without requesting an extra prompt", async (t) => {
   const f = setup(t);
   f.send();
   await f.ui.flush();
@@ -137,17 +138,15 @@ test("Android Send command requests the exact native volume confirmation without
   assert.equal(f.plans[0].user, userId);
   assert.equal(f.plans[0].plan.plan_id, grantId);
   assert.equal(f.plans[0].plan.steps[0].action.percent, 50);
+  assert.equal(f.plans[0].requirePrompt, false);
   assert.equal(f.calls.length, 0); // No legacy dispatch.
-  assert.equal(
-    f.ui.find("TouchableOpacity", "Confirm volume change"),
-    undefined,
-  );
+  assert.equal(f.ui.find("TouchableOpacity", "Apply volume change"), undefined);
   assert.match(f.ui.text(), /Step 1: media volume verified at 46%/);
   await f.ui.flush();
   assert.equal(f.plans.length, 1);
 });
 
-test("a hands-free handoff reuses opted-in AI planning and completes its approved flow once", async (t) => {
+test("a hands-free handoff reuses opted-in AI planning and skips the extra prompt for one low-risk action", async (t) => {
   const f = setup(t);
   const completed = [];
   f.ui.find("TouchableOpacity", "Allow AI planning").props.onPress();
@@ -161,10 +160,33 @@ test("a hands-free handoff reuses opted-in AI planning and completes its approve
   });
   await f.ui.flush();
   assert.equal(f.plans.length, 1);
+  assert.equal(f.plans[0].requirePrompt, false);
   assert.equal(f.calls.length, 0);
   assert.deepEqual(completed, ["hands-free-one"]);
   await f.ui.flush();
   assert.equal(f.plans.length, 1);
+});
+
+test("an exact hands-free system command uses the same local dispatch as a typed command", async (t) => {
+  const targets = [];
+  const f = setup(t, "android", undefined, {
+    supportsSystemControl: () => true,
+    async runSystemControl(_userId, target) {
+      targets.push(target);
+      return "verified";
+    },
+  });
+  f.ui.render({
+    handsFreeCommand: {
+      id: "hands-free-torch",
+      text: "Turn on the torch",
+      ownerUserId: userId,
+    },
+  });
+  await f.ui.flush();
+  assert.deepEqual(targets, ["flashlight_on"]);
+  assert.equal(f.plans.length, 0);
+  assert.equal(f.requests.length, 0);
 });
 
 test("editing a hands-free AI request releases its handoff and cannot execute a later local draft", async (t) => {

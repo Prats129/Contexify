@@ -127,11 +127,13 @@ internal class ReviewedHandoffExecutor(
     return approved.get() && ticket == generation.get()
   }
   fun execute(origin: String, user: String, installation: String, management: String, target: ApplicationTarget,
-    ticket: Long, operation: OperationIdentity, validUntil: Long, sessions: MutableMap<String, String>): StepEvidence {
+    ticket: Long, operation: OperationIdentity, validUntil: Long, sessions: MutableMap<String, String>,
+    stepCount: Int, requirePrompt: Boolean): StepEvidence {
     require(control == HandoffControl.APPLICATION)
     val message = "Open ${ReviewedApplications.label(target.packageId)} (${target.packageId})?\n\nThis leaves Contexify. No other actions will run in the background. Opening an app does not start music or create an alarm."
     val result = executeHandoff(origin, user, installation, management, action(target), message,
-      { ApplicationHandoff.launch(context(), requireNotNull(activity()), target) }, ticket, operation, validUntil, sessions)
+      { ApplicationHandoff.launch(context(), requireNotNull(activity()), target) }, ticket, operation, validUntil, sessions,
+      stepCount = stepCount, requirePrompt = requirePrompt)
     return StepEvidence(result.outcome, null, null, result.recorded, target.applicationId, target.packageId)
   }
   fun preflightAlarm(origin: String, user: String, installation: String, request: AlarmRequest): AlarmTarget {
@@ -148,7 +150,7 @@ internal class ReviewedHandoffExecutor(
       "package_id" to target.app.packageId, "receipt_recorded" to result.recorded)
   }
   fun executeSystem(origin: String, user: String, installation: String, management: String,
-    target: SystemTarget, ticket: Long, operation: OperationIdentity, validUntil: Long): String {
+    target: SystemTarget, ticket: Long, operation: OperationIdentity, validUntil: Long, requirePrompt: Boolean): String {
     require(control == HandoffControl.SYSTEM)
     val effect = try {
       onMain {
@@ -163,7 +165,7 @@ internal class ReviewedHandoffExecutor(
       .put("target", target.wire)
     return try {
       val result = executeHandoff(origin, user, installation, management, args, target.disclosure,
-        effect.dispatch, ticket, operation, validUntil, mutableMapOf(), effect.observe)
+        effect.dispatch, ticket, operation, validUntil, mutableMapOf(), effect.observe, requirePrompt = requirePrompt)
       if (result.outcome in setOf("verified", "handoff_requested") && !result.recorded) "outcome_unknown"
       else result.outcome
     } finally {
@@ -173,7 +175,7 @@ internal class ReviewedHandoffExecutor(
 
   private fun executeHandoff(origin: String, user: String, installation: String, management: String, args: JSONObject, message: String, dispatch: () -> Unit,
     ticket: Long, operation: OperationIdentity, validUntil: Long, sessions: MutableMap<String, String>,
-    observe: (() -> String)? = null): HandoffOutcome {
+    observe: (() -> String)? = null, stepCount: Int = 1, requirePrompt: Boolean = false): HandoffOutcome {
     var claimed = false
     var outcome = "failed"
     var recorded = false
@@ -193,7 +195,8 @@ internal class ReviewedHandoffExecutor(
         .put("challenge_id", value.getString("challenge_id")).put("signature", sign(installation, payload))
       val challenge = request("/authorization-challenge", JSONObject().put("expected_revision", 1))
       val payload = validate(challenge, "authorize", 1)
-      if (!confirm(message, minOf(validUntil / 1000.0, challenge.getDouble("expires_at")), ticket)) {
+      val needsConfirmation = requirePrompt || ActionConfirmation.required(control.capability, args.optString("target"), stepCount)
+      if (needsConfirmation && !confirm(message, minOf(validUntil / 1000.0, challenge.getDouble("expires_at")), ticket)) {
         outcome = "cancelled"
         if (ticket == generation.get()) runCatching { request("/cancel", JSONObject()) }
       } else {

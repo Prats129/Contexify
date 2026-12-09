@@ -205,6 +205,7 @@ export function createAssistantDeviceSecurity(
     userId: string,
     percent: number,
     contextId?: string,
+    requirePrompt = false,
   ): Promise<VolumeExecutionResult> {
     const bridge = controlBridge(mode);
     if (
@@ -241,6 +242,8 @@ export function createAssistantDeviceSecurity(
       if (generation !== version || binding.host !== selectedHost)
         throw new Error("Device control request was cancelled.");
       // The native module obtains its own real scope and owns every authorization/OS step.
+      const unpromptedArgs: [] | [true] =
+        !requirePrompt && bridge.requiresActionConfirmation ? [true] : [];
       const result =
         contextId !== undefined
           ? await bridge.executeVolumeFromContext!(
@@ -250,6 +253,7 @@ export function createAssistantDeviceSecurity(
               management.access_token,
               percent,
               contextId,
+              ...unpromptedArgs,
             )
           : mode === "volume"
             ? await bridge.executeVolume!(
@@ -258,6 +262,7 @@ export function createAssistantDeviceSecurity(
                 binding.installationId,
                 management.access_token,
                 percent,
+                ...unpromptedArgs,
               )
             : await bridge.executeBrightness!(
                 binding.host,
@@ -265,6 +270,7 @@ export function createAssistantDeviceSecurity(
                 binding.installationId,
                 management.access_token,
                 percent,
+                ...unpromptedArgs,
               );
       if (generation !== version)
         throw new Error(
@@ -312,6 +318,7 @@ export function createAssistantDeviceSecurity(
   async function planControl(
     userId: string,
     plan?: OperationPlan,
+    requirePrompt = false,
   ): Promise<OperationResult | OperationResult[]> {
     const bridge = controlBridge("volume");
     if (!bridge.executePlanV2 || !bridge.reconcilePlansV2)
@@ -335,6 +342,9 @@ export function createAssistantDeviceSecurity(
             binding.installationId,
             management.access_token,
             JSON.stringify(plan),
+            ...(!requirePrompt && bridge.requiresActionConfirmation
+              ? [true as const]
+              : []),
           )
         : await bridge.reconcilePlansV2(
             binding.host,
@@ -1089,6 +1099,23 @@ export function createAssistantDeviceSecurity(
         await api.clearReminderData();
     },
     supportsPlan,
+    requiresActionConfirmation(
+      capability: string,
+      target?: SystemTarget,
+      stepCount = 1,
+    ) {
+      try {
+        return (
+          controlBridge("volume").requiresActionConfirmation?.(
+            capability,
+            target ?? null,
+            stepCount,
+          ) !== false
+        );
+      } catch {
+        return true;
+      }
+    },
     supportsSystemControl() {
       try {
         return (
@@ -1103,6 +1130,7 @@ export function createAssistantDeviceSecurity(
       target: SystemTarget,
       operationId?: string,
       expiresAt?: number,
+      requirePrompt = false,
     ): Promise<ConversationOutcome> {
       if (!isSystemTarget(target))
         throw Error("Unsupported Android system action.");
@@ -1126,7 +1154,9 @@ export function createAssistantDeviceSecurity(
           userId,
           binding.installationId,
           management.access_token,
-          target,
+          !requirePrompt && bridge.requiresActionConfirmation
+            ? { target, allowUnprompted: true }
+            : target,
           id,
           expiry,
         );
@@ -1163,6 +1193,7 @@ export function createAssistantDeviceSecurity(
     async executePlan(
       userId: string,
       plan: OperationPlan,
+      requirePrompt = false,
     ): Promise<OperationResult> {
       const snapshot = operationPlan(
         plan.plan_id,
@@ -1178,7 +1209,11 @@ export function createAssistantDeviceSecurity(
         throw new Error(
           "The whole plan must be supported before any step can run.",
         );
-      return planControl(userId, snapshot) as Promise<OperationResult>;
+      return planControl(
+        userId,
+        snapshot,
+        requirePrompt,
+      ) as Promise<OperationResult>;
     },
     async reconcilePlans(userId: string): Promise<OperationResult[]> {
       return planControl(userId) as Promise<OperationResult[]>;
@@ -1232,8 +1267,9 @@ export function createAssistantDeviceSecurity(
       userId: string,
       percent: number,
       contextId: string,
+      requirePrompt = false,
     ): Promise<VolumeExecutionResult> {
-      return changeControl("volume", userId, percent, contextId);
+      return changeControl("volume", userId, percent, contextId, requirePrompt);
     },
     planningContext(
       userId: string,
@@ -1261,8 +1297,9 @@ export function createAssistantDeviceSecurity(
     async changeVolume(
       userId: string,
       percent: number,
+      requirePrompt = false,
     ): Promise<VolumeExecutionResult> {
-      return changeControl("volume", userId, percent);
+      return changeControl("volume", userId, percent, undefined, requirePrompt);
     },
     async enableBrightness(userId: string): Promise<void> {
       controlBridge("brightness");
@@ -1277,8 +1314,15 @@ export function createAssistantDeviceSecurity(
     async changeBrightness(
       userId: string,
       percent: number,
+      requirePrompt = false,
     ): Promise<VolumeExecutionResult> {
-      return changeControl("brightness", userId, percent);
+      return changeControl(
+        "brightness",
+        userId,
+        percent,
+        undefined,
+        requirePrompt,
+      );
     },
     async enroll(userId: string): Promise<DeviceResponse> {
       if (busy) throw new Error("Device enrollment is already in progress.");

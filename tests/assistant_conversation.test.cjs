@@ -510,6 +510,50 @@ test("validated model action uses approval port once; capture is paused; real re
   f.session.dispose();
 });
 
+test("a hands-free action pauses capture while waiting for the app and stays in progress through interruption", async () => {
+  let complete, apply;
+  const f = fixture({
+    actionPhase: () => "return_to_app",
+    async action(_action, _id, _expiry, _signal, phase, beginApplying) {
+      assert.equal(phase, "return_to_app");
+      apply = beginApplying;
+      return new Promise((resolve) => {
+        complete = resolve;
+      });
+    },
+  });
+  try {
+    const ws = await f.ready();
+    ws.emit({
+      type: "action",
+      id: f.id,
+      expires_at: Date.now() / 1000 + 30,
+      action: { capability_id: "media_volume.set", percent: 40 },
+    });
+    await tick();
+    assert.equal(f.session.getSnapshot().phase, "return_to_app");
+    ws.emit({ type: "interrupted" });
+    assert.equal(f.session.getSnapshot().phase, "return_to_app");
+    assert.deepEqual(f.pauses, [true]);
+    apply();
+    assert.equal(f.session.getSnapshot().phase, "acting");
+    ws.emit({ type: "interrupted" });
+    assert.equal(f.session.getSnapshot().phase, "acting");
+    assert.deepEqual(f.pauses, [true]);
+    complete("verified");
+    await tick();
+    assert.deepEqual(JSON.parse(ws.sent.at(-1)), {
+      type: "action_result",
+      id: f.id,
+      outcome: "verified",
+    });
+    assert.deepEqual(f.pauses, [true, false]);
+    assert.equal(f.session.getSnapshot().phase, "listening");
+  } finally {
+    f.session.dispose();
+  }
+});
+
 test("stop cancels outstanding native approval and suppresses its late result", async () => {
   let signal, resolve;
   const f = fixture({

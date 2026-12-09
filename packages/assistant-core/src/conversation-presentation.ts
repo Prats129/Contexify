@@ -6,6 +6,10 @@ export function conversationStatus(state: ConversationState): string {
       return "Connecting…";
     case "approval":
       return "Approval needed · Mic paused";
+    case "acting":
+      return "Applying action…";
+    case "return_to_app":
+      return "Open Contexify to continue";
     case "processing":
       return state.muted ? "Thinking · Mic muted" : "Thinking…";
     case "responding":

@@ -257,7 +257,8 @@ internal class PercentControlExecutor(
 
   fun execute(origin: String, user: String, installation: String, management: String, percent: Int, ticket: Long,
     expectedContext: VolumeContext? = null, operation: OperationIdentity? = null,
-    validUntil: Long = Long.MAX_VALUE, sessions: MutableMap<String, String> = mutableMapOf()): Map<String, Any?> {
+    validUntil: Long = Long.MAX_VALUE, sessions: MutableMap<String, String> = mutableMapOf(),
+    stepCount: Int = 1, requirePrompt: Boolean = true): Map<String, Any?> {
     var claimed = false
     var outcome = "failed"
     var observed: Int? = null
@@ -299,7 +300,8 @@ internal class PercentControlExecutor(
       val contextDetails = expectedContext?.let {
         "\n\nBased on media-volume step ${it.index} of ${it.maximum}. If that reading changes, this request stops."
       }.orEmpty()
-      if (!confirm(percent, limits.third, limits.second, confirmationExpiry, ticket, contextDetails) {
+      if ((requirePrompt || ActionConfirmation.required(control.capability, stepCount = stepCount)) &&
+        !confirm(percent, limits.third, limits.second, confirmationExpiry, ticket, contextDetails) {
           checkContext(expectedContext, origin, user, installation, ticket)
         }) {
         outcome = "cancelled"

@@ -197,7 +197,7 @@ for (const platform of ["web", "android"]) {
     (node.props.onClick ?? node.props.onPress)();
   };
   if (platform === "android")
-    test("Android: voice status stays centered and options move above cramped controls", async () => {
+    test("Android: options stay with controls unless the buttons themselves cannot fit", async () => {
       const contains = (node, target) =>
         node === target ||
         (Array.isArray(node)
@@ -205,9 +205,10 @@ for (const platform of ["web", "android"]) {
           : node?.props && contains(node.props.children, target));
 
       for (const [width, fontScale, inlineStatus, inlineOptions] of [
-        [360, 1, true, false],
+        [360, 1, true, true],
         [440, 1, true, true],
-        [360, 1.6, false, false],
+        [360, 1.6, false, true],
+        [220, 1, false, false],
       ]) {
         const { ui, publish } = setup({ background: true }, true, {
           width,
@@ -229,6 +230,14 @@ for (const platform of ["web", "android"]) {
           const controls = rows.find((row) => contains(row, end));
           assert.equal(Boolean(contains(controls, status)), inlineStatus);
           assert.equal(Boolean(contains(controls, menu)), inlineOptions);
+          if (inlineStatus) {
+            const [left, center, right] =
+              controls.props.children.props.children;
+            assert.ok(contains(left, menu));
+            assert.ok(contains(center, status));
+            assert.ok(contains(right, end));
+            assert.equal(left.props.style.width, right.props.style.width);
+          }
           if (!inlineOptions) {
             const menuRow = rows.find((row) => contains(row, menu));
             assert.equal(menuRow.props.style.alignSelf, "flex-end");
@@ -395,9 +404,11 @@ for (const platform of ["web", "android"]) {
   );
 }
 
-test("Android background action waits for foreground review and respects cancellation", async () => {
+async function checkBackgroundAction(handsFree) {
   let options,
     executions = 0;
+  const action = { capability_id: "media_volume.set", percent: 40 };
+  const prompts = [];
   const ui = assistantUI(
     "android",
     {
@@ -406,12 +417,26 @@ test("Android background action waits for foreground review and respects cancell
       theme: {},
       initialConsent: { background: true },
       onClose() {},
+      wakeActivation: handsFree
+        ? {
+            id: "wake-fixture",
+            signal: new AbortController().signal,
+            controls: {
+              ready() {},
+              update() {},
+              subscribe: () => () => {},
+            },
+          }
+        : undefined,
       controls: {
         conversationContext: async () => {},
         supportsPlan: () => true,
+        requiresActionConfirmation: (capability) =>
+          capability !== "media_volume.set",
         cancel() {},
-        executePlan: async () => {
+        executePlan: async (_userId, _plan, requirePrompt) => {
           executions++;
+          prompts.push(requirePrompt);
           return { steps: [{ state: "verified" }] };
         },
       },
@@ -436,32 +461,54 @@ test("Android background action waits for foreground review and respects cancell
   );
   try {
     await ui.flush();
+    assert.equal(options.actionPhase(action), "acting");
+    assert.equal(
+      options.actionPhase({
+        capability_id: "clock.timer",
+        duration_seconds: 300,
+      }),
+      "approval",
+    );
     ui.emit("change", "background");
+    const phase = handsFree ? "return_to_app" : "approval";
+    assert.equal(options.actionPhase(action), phase);
     const first = new AbortController();
     const cancelled = options.action(
-      { capability_id: "media_volume.set", percent: 40 },
+      action,
       "12345678-1234-4234-8234-123456789abc",
       Date.now() / 1000 + 60,
       first.signal,
+      phase,
+      () => assert.fail("cancelled action cannot start"),
     );
     assert.equal(executions, 0);
     first.abort();
     assert.equal(await cancelled, "cancelled");
     const next = new AbortController();
+    let applying = 0;
     const waiting = options.action(
-      { capability_id: "media_volume.set", percent: 40 },
+      action,
       "12345678-1234-4234-8234-123456789abc",
       Date.now() / 1000 + 60,
       next.signal,
+      phase,
+      () => applying++,
     );
     assert.equal(executions, 0);
     ui.emit("change", "active");
     assert.equal(await waiting, "verified");
     assert.equal(executions, 1);
+    assert.deepEqual(prompts, [!handsFree]);
+    assert.equal(applying, handsFree ? 1 : 0);
   } finally {
     ui.unmount();
   }
-});
+}
+
+test("Android manual Live background actions wait for foreground approval", () =>
+  checkBackgroundAction(false));
+test("Android hands-free Live resumes a low-risk action in the foreground without a second prompt", () =>
+  checkBackgroundAction(true));
 
 test("Android first-use permission popup does not cancel startup; End still cancels a pending grant", async () => {
   for (const cancel of [false, true]) {

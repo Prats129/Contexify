@@ -20,7 +20,7 @@ from app.api.v1.endpoints import assistant_conversation as endpoint
 from app.assistant import conversation
 from app.assistant.conversation_provider import connect_live, live_config
 from app.assistant.conversation_search import ConversationSearch, search_query
-from app.assistant.conversation_tools import parse_device_action
+from app.assistant.conversation_tools import TIMER_TOOL, parse_device_action
 from app.db.database import get_db_connection
 
 CONSENT = {
@@ -28,6 +28,16 @@ CONSENT = {
     "consent_policy_version": 1,
     "data_scope": "non_sensitive_live_audio",
 }
+
+
+def tool_names(config: types.LiveConnectConfig) -> set[str]:
+    return {
+        function.name
+        for tool in config.tools or []
+        if isinstance(tool, types.Tool)
+        for function in tool.function_declarations or []
+        if function.name is not None
+    }
 
 
 class FakeLive:
@@ -656,6 +666,19 @@ class ConversationTests(ConversationSocketFixture):
         self.assertTrue(self.system_controls)
 
     def test_clock_timer_tool_requires_android_opt_in_and_exact_duration(self):
+        for platform, opted_in in (
+            ("android", True),
+            ("android", False),
+            ("web", True),
+        ):
+            with self.subTest(platform=platform, opted_in=opted_in):
+                config = live_config(platform, clock_timers=opted_in)
+                offered = platform == "android" and opted_in
+                self.assertEqual(TIMER_TOOL in tool_names(config), offered)
+                self.assertEqual(
+                    ("call " + TIMER_TOOL) in str(config.system_instruction),
+                    offered,
+                )
         args = {"duration_seconds": 300, "clock": "samsung"}
         with self.assertRaises(ValueError):
             parse_device_action("request_clock_timer", args)
@@ -841,15 +864,10 @@ class ConversationTests(ConversationSocketFixture):
         )
 
     def test_voice_end_tool_is_absent_from_legacy_provider_configuration(self):
-        def names(config):
-            return {
-                function.name
-                for tool in config.tools or []
-                for function in tool.function_declarations or []
-            }
-
-        self.assertNotIn("end_conversation", names(live_config("android")))
-        self.assertIn("end_conversation", names(live_config("android", voice_end=True)))
+        self.assertNotIn("end_conversation", tool_names(live_config("android")))
+        self.assertIn(
+            "end_conversation", tool_names(live_config("android", voice_end=True))
+        )
 
 
 class SavedSocketTests(ConversationSocketFixture):
