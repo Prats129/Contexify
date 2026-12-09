@@ -138,12 +138,18 @@ function setup(
 
 test("Android calendar commands stay local even with AI planning enabled", async (t) => {
   const calendarDrafts = [];
-  const f = setup(t, "android", undefined, {}, {
-    async openAndroidCalendarEditor(draft) {
-      calendarDrafts.push(draft);
-      return "Review and save the event in Calendar.";
+  const f = setup(
+    t,
+    "android",
+    undefined,
+    {},
+    {
+      async openAndroidCalendarEditor(draft) {
+        calendarDrafts.push(draft);
+        return "Review and save the event in Calendar.";
+      },
     },
-  });
+  );
   f.ui.find("TouchableOpacity", "Allow AI planning").props.onPress();
   f.ui.render();
   for (const text of [
@@ -156,10 +162,52 @@ test("Android calendar commands stay local even with AI planning enabled", async
     await f.ui.flush();
   }
   assert.deepEqual(calendarDrafts, [
-    { title: "private meeting", day: "tomorrow", time: "15:00", durationMinutes: 30 },
+    {
+      title: "private meeting",
+      day: "tomorrow",
+      time: "15:00",
+      durationMinutes: 30,
+    },
   ]);
   assert.deepEqual(f.requests, []);
   assert.match(f.ui.text(), /Review and save the event in Calendar/);
+});
+
+test("Android Maps commands and wake handoffs bypass AI planning", async (t) => {
+  const screens = [];
+  const f = setup(
+    t,
+    "android",
+    undefined,
+    {},
+    {
+      async openAndroidAppScreen(request) {
+        screens.push(request);
+        return "Check the requested screen in Google Maps.";
+      },
+    },
+  );
+  f.ui.find("TouchableOpacity", "Allow AI planning").props.onPress();
+  f.ui.render();
+  f.ui
+    .find("TextInput")
+    .props.onChangeText("Show directions to Central Station");
+  f.ui.render();
+  f.ui.find("TouchableOpacity", "Send command").props.onPress();
+  await f.ui.flush();
+  f.ui.render({
+    handsFreeCommand: {
+      id: "maps-handoff",
+      text: "Find a nearby bakery in Google Maps",
+      ownerUserId: userId,
+    },
+  });
+  await f.ui.flush();
+  assert.deepEqual(screens, [
+    { target: "maps_directions", value: "Central Station" },
+    { target: "maps_search", value: "a nearby bakery" },
+  ]);
+  assert.deepEqual(f.requests, []);
 });
 
 test("Android Send command submits a single volume action without requesting an extra prompt", async (t) => {

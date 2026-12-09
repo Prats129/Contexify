@@ -27,7 +27,7 @@ import {
   clockTimerCommand,
   describeClockTimerOutcome,
   calendarEventCommand,
-  type CalendarEventDraft,
+  appScreenCommand,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
 import {
@@ -44,7 +44,10 @@ import {
   reviewedVolumePercent,
 } from "../services/assistant_volume";
 import type { DeviceControls } from "../services/assistant_device_controls";
-import { openAndroidCalendarEditor } from "../services/assistant_platform";
+import {
+  openAndroidAppScreen,
+  openAndroidCalendarEditor,
+} from "../services/assistant_platform";
 import {
   describeBrightnessResult,
   reviewedBrightnessPercent,
@@ -319,7 +322,10 @@ export function AssistantPreview({
     if (importedHandsFree.current)
       onHandsFreeCommandComplete?.(importedHandsFree.current);
   }
-  async function openCalendar(draft: CalendarEventDraft | null) {
+  async function openLocalScreen(
+    open: () => Promise<string>,
+    keepDraft = true,
+  ) {
     if (
       !volumeAllowed ||
       controlRunning.current ||
@@ -329,13 +335,13 @@ export function AssistantPreview({
     wakeRef.current?.cancel();
     const session = sessionRef.current;
     if (session)
-      session.setTranscript(draft ? session.getSnapshot().transcript : "");
+      session.setTranscript(keepDraft ? session.getSnapshot().transcript : "");
     Keyboard.dismiss();
     controlRunning.current = true;
     const operation = ++controlOperation.current;
     setControlBusy(true);
     try {
-      const message = await openAndroidCalendarEditor(draft);
+      const message = await open();
       if (operation === controlOperation.current) setControlMessage(message);
     } finally {
       controlRunning.current = false;
@@ -356,7 +362,18 @@ export function AssistantPreview({
         return;
       }
       if (event !== undefined) {
-        await openCalendar(event);
+        await openLocalScreen(() => openAndroidCalendarEditor(event));
+        return;
+      }
+      const screen = appScreenCommand(text);
+      if (screen === null) {
+        setControlMessage(
+          "Enter a place for Google Maps or a full Spotify content link.",
+        );
+        return;
+      }
+      if (screen !== undefined) {
+        await openLocalScreen(() => openAndroidAppScreen(screen));
         return;
       }
     }
@@ -838,7 +855,7 @@ export function AssistantPreview({
         button(
           "New Calendar event",
           () => {
-            void openCalendar(null);
+            void openLocalScreen(() => openAndroidCalendarEditor(null), false);
           },
           Boolean(busy),
         )}
@@ -1189,7 +1206,11 @@ export function AssistantPreview({
                     setControlMessage("");
                     sessionRef.current?.setTranscript(text);
                   }}
-                  placeholder="Set media volume to 50%"
+                  placeholder={
+                    volumeAllowed
+                      ? "Find coffee shops in Google Maps"
+                      : "Set media volume to 50%"
+                  }
                   placeholderTextColor={theme.textMuted}
                   textAlignVertical="top"
                   style={{

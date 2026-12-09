@@ -73,6 +73,8 @@ def live_config(
             + (
                 "For personal calendar events, direct the user to Device tools for the Calendar editor "
                 "or to Local commands to enter the draft privately. Do not ask for event details here. "
+                "For a Google Maps place search or directions preview, or to open a Spotify "
+                "content link, direct the user to Local commands. "
                 if platform == "android"
                 else ""
             )

@@ -53,18 +53,21 @@ class AssistantPlatformModule : Module() {
     return activity
   }
 
+  private fun resolveReviewedActivity(activity: Activity, intent: Intent, packageId: String): Intent? {
+    val candidate = Intent(intent).setPackage(packageId)
+    val handler = activity.packageManager.resolveActivity(candidate, PackageManager.MATCH_DEFAULT_ONLY)
+      ?.activityInfo ?: return null
+    if (handler.packageName != packageId || !handler.exported || !handler.enabled ||
+      !handler.applicationInfo.enabled) return null
+    return candidate.setClassName(packageId, handler.name)
+  }
+
   private fun calendarEditor(activity: Activity, event: CalendarDraft.Event?): Intent? {
     val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
-    val manager = activity.packageManager
-    val preferred = intent.resolveActivity(manager)
+    val preferred = intent.resolveActivity(activity.packageManager)
     val options = listOf("com.google.android.calendar", "com.samsung.android.calendar", "com.android.calendar")
       .mapNotNull { packageId ->
-        val candidate = Intent(intent).setPackage(packageId)
-        val handler = manager.resolveActivity(candidate, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
-          ?: return@mapNotNull null
-        if (handler.packageName != packageId || !handler.exported || !handler.enabled ||
-          !handler.applicationInfo.enabled) return@mapNotNull null
-        candidate.setClassName(packageId, handler.name).apply {
+        resolveReviewedActivity(activity, intent, packageId)?.apply {
           event?.let {
             putExtra(CalendarContract.Events.TITLE, it.title)
             putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, it.start)
@@ -197,6 +200,26 @@ class AssistantPlatformModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AssistantPlatform")
+    AsyncFunction("openAndroidAppScreen") { target: String, value: String ->
+      check(request == null)
+      val activity = foreground()
+      val destination = try {
+        AppScreenRequest.resolve(target, value)
+      } catch (_: IllegalArgumentException) {
+        return@AsyncFunction "invalid_destination"
+      }
+      val intent = resolveReviewedActivity(activity,
+        Intent(Intent.ACTION_VIEW, Uri.parse(destination.uri)), destination.packageId)
+        ?: return@AsyncFunction "unavailable"
+      try {
+        activity.startActivity(intent)
+        "screen_requested"
+      } catch (_: ActivityNotFoundException) {
+        "unavailable"
+      } catch (_: SecurityException) {
+        "unavailable"
+      }
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("openAndroidCalendarEditor") { encoded: String? ->
       check(Build.VERSION.SDK_INT >= 26 && request == null)
       val activity = foreground()

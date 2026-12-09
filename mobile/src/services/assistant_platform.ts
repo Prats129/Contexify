@@ -1,8 +1,34 @@
 import { AppState, Platform } from "react-native";
-import type { CalendarEventDraft } from "@contexify/assistant-core";
+import type {
+  AppScreenRequest,
+  CalendarEventDraft,
+} from "@contexify/assistant-core";
 import { assistantPlatform } from "../../modules/assistant-platform";
 
 let editorSequence = 0;
+
+export async function openAndroidAppScreen(
+  screen: AppScreenRequest,
+): Promise<string> {
+  const app = screen.target === "spotify_content" ? "Spotify" : "Google Maps";
+  const unavailable = `This screen is unavailable in ${app}. Check that the app is installed and enabled.`;
+  if (Platform.OS !== "android" || AppState.currentState !== "active")
+    return unavailable;
+  try {
+    const native = assistantPlatform();
+    const result = await native?.openAndroidAppScreen?.(
+      screen.target,
+      screen.value,
+    );
+    if (result === "screen_requested")
+      return `Check the requested screen in ${app}.`;
+    if (result === "invalid_destination")
+      return "Review the place or Spotify content link.";
+    return unavailable;
+  } catch {
+    return `Could not open the screen. Check ${app} before trying again.`;
+  }
+}
 
 export async function openAndroidCalendarEditor(
   draft: CalendarEventDraft | null,

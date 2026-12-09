@@ -268,6 +268,7 @@ function assistantUI(
         return {
           ...ports.apple,
           openAndroidCalendarEditor: ports.openAndroidCalendarEditor,
+          openAndroidAppScreen: ports.openAndroidAppScreen,
         };
       if (name.endsWith("/assistant_communications"))
         return ports.communications;
