@@ -2,6 +2,9 @@ import { requireOptionalNativeModule, type EventSubscription } from "expo";
 import type { CommunicationOutcome } from "@contexify/assistant-core";
 
 export interface AssistantPlatformModule {
+  openAndroidCalendarEditor?(
+    draft: string | null,
+  ): Promise<"editor_requested" | "invalid_draft" | "unavailable">;
   communicationSupport?(): Promise<{
     picker: boolean;
     dial: boolean;

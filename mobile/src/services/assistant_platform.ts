@@ -1,7 +1,34 @@
 import { AppState, Platform } from "react-native";
+import type { CalendarEventDraft } from "@contexify/assistant-core";
 import { assistantPlatform } from "../../modules/assistant-platform";
 
 let editorSequence = 0;
+
+export async function openAndroidCalendarEditor(
+  draft: CalendarEventDraft | null,
+): Promise<string> {
+  const unavailable =
+    "Calendar editor unavailable. You can create the event in Calendar.";
+  if (
+    Platform.OS !== "android" ||
+    Number(Platform.Version) < 26 ||
+    AppState.currentState !== "active"
+  )
+    return unavailable;
+  try {
+    const native = assistantPlatform();
+    const outcome = await native?.openAndroidCalendarEditor?.(
+      draft ? JSON.stringify(draft) : null,
+    );
+    if (outcome === "editor_requested")
+      return "Review and save the event in Calendar.";
+    if (outcome === "invalid_draft")
+      return "Choose a valid future date and time. If the time is skipped or repeated, choose it in Calendar.";
+    return unavailable;
+  } catch {
+    return "Could not open the Calendar editor. Check Calendar before trying again.";
+  }
+}
 
 function bridge() {
   if (Platform.OS !== "ios") return null;

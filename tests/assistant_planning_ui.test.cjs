@@ -26,6 +26,7 @@ function setup(
   platform = "android",
   reply = async () => draft(),
   overrides = {},
+  ports = {},
 ) {
   const old = process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED;
   process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED = "true";
@@ -95,15 +96,20 @@ function setup(
     cancel() {},
   };
   Object.assign(controls, overrides);
-  const ui = assistantUI(platform, {
-    onClose() {},
-    voiceAllowed: true,
-    theme: {},
-    volumeUserId: userId,
-    volumeControls: controls,
-    planningUserId: userId,
-    planningAccess: controls,
-  });
+  const ui = assistantUI(
+    platform,
+    {
+      onClose() {},
+      voiceAllowed: true,
+      theme: {},
+      volumeUserId: userId,
+      volumeControls: controls,
+      planningUserId: userId,
+      planningAccess: controls,
+    },
+    undefined,
+    ports,
+  );
   const localCommands = ui.find("TouchableOpacity", "Local commands");
   if (localCommands) {
     localCommands.props.onPress();
@@ -129,6 +135,32 @@ function setup(
   }
   return { ui, send, calls, plans, requests };
 }
+
+test("Android calendar commands stay local even with AI planning enabled", async (t) => {
+  const calendarDrafts = [];
+  const f = setup(t, "android", undefined, {}, {
+    async openAndroidCalendarEditor(draft) {
+      calendarDrafts.push(draft);
+      return "Review and save the event in Calendar.";
+    },
+  });
+  f.ui.find("TouchableOpacity", "Allow AI planning").props.onPress();
+  f.ui.render();
+  for (const text of [
+    "Add a private meeting tomorrow",
+    "Add a private meeting tomorrow at three PM for thirty minutes",
+  ]) {
+    f.ui.find("TextInput").props.onChangeText(text);
+    f.ui.render();
+    f.ui.find("TouchableOpacity", "Send command").props.onPress();
+    await f.ui.flush();
+  }
+  assert.deepEqual(calendarDrafts, [
+    { title: "private meeting", day: "tomorrow", time: "15:00", durationMinutes: 30 },
+  ]);
+  assert.deepEqual(f.requests, []);
+  assert.match(f.ui.text(), /Review and save the event in Calendar/);
+});
 
 test("Android Send command submits a single volume action without requesting an extra prompt", async (t) => {
   const f = setup(t);

@@ -16,6 +16,70 @@ const deferred = () => {
 };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+test("calendar command parser handles explicit dates and avoids guessing ambiguous times", () => {
+  const { calendarEventCommand } = createTypeScriptLoader()(
+    "packages/assistant-core/src/calendar.ts",
+  );
+  assert.deepEqual(
+    calendarEventCommand("Schedule a Design review on 2027-03-16 at 09:30"),
+    {
+      title: "Design review",
+      day: "2027-03-16",
+      time: "09:30",
+      durationMinutes: null,
+    },
+  );
+  assert.equal(calendarEventCommand("Add a meeting tomorrow at 3"), null);
+  assert.equal(
+    calendarEventCommand("Add a meeting today at 3 PM for one second"),
+    null,
+  );
+  assert.equal(
+    calendarEventCommand("Do not add a meeting tomorrow at 3 PM"),
+    undefined,
+  );
+  assert.equal(calendarEventCommand("Set the volume to 30%"), undefined);
+  for (const text of [
+    "Schedule a reminder tomorrow at 3 PM",
+    "Create an alarm tomorrow at 3 PM",
+    "Add a task tomorrow at 3 PM",
+  ])
+    assert.equal(calendarEventCommand(text), undefined);
+});
+
+test("Android Calendar bridge hands off a local draft only while active", async () => {
+  const appState = { currentState: "active" };
+  const payloads = [];
+  const load = createTypeScriptLoader({
+    "react-native": {
+      Platform: { OS: "android", Version: 36 },
+      AppState: appState,
+    },
+    "../../modules/assistant-platform": {
+      assistantPlatform: () => ({
+        async openAndroidCalendarEditor(draft) {
+          payloads.push(draft);
+          return "editor_requested";
+        },
+      }),
+    },
+  });
+  const { openAndroidCalendarEditor } = load(
+    "mobile/src/services/assistant_platform.ts",
+  );
+  const draft = {
+    title: "Private event",
+    day: "tomorrow",
+    time: "15:00",
+    durationMinutes: 30,
+  };
+  assert.match(await openAndroidCalendarEditor(draft), /Review and save/);
+  await openAndroidCalendarEditor(null);
+  appState.currentState = "background";
+  assert.match(await openAndroidCalendarEditor(draft), /unavailable/);
+  assert.deepEqual(payloads, [JSON.stringify(draft), null]);
+});
+
 function appleFixture(os = "ios", missing = false) {
   const callbacks = new Map();
   const edit = deferred();

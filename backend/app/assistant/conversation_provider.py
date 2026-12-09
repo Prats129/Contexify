@@ -71,6 +71,12 @@ def live_config(
             "quoted or informational questions. For reminders, alarms, calls or messages, explain "
             "that the user must use the existing private tool screen; do not collect personal details. "
             + (
+                "For personal calendar events, direct the user to Device tools for the Calendar editor "
+                "or to Local commands to enter the draft privately. Do not ask for event details here. "
+                if platform == "android"
+                else ""
+            )
+            + (
                 f"For a countdown with a clear duration, call {TIMER_TOOL}. "
                 "For example, 'Set a timer for five minutes' requests 300 seconds. "
                 "If unclear whether the user wants the countdown to end in that time "

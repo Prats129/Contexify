@@ -3,6 +3,7 @@ package ai.contexify.platform
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
+import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.CalendarContract
 import android.provider.ContactsContract
 import android.provider.Telephony
 import android.telecom.TelecomManager
@@ -22,10 +24,13 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.security.MessageDigest
+import java.time.DateTimeException
+import java.time.Instant
+import java.time.ZoneId
 import org.json.JSONException
 import org.json.JSONObject
 
-/** OS pickers/composers only. No CALL_PHONE, SEND_SMS, READ_CONTACTS or networking. */
+/** OS pickers and editors. No private data access permissions or networking. */
 class AssistantPlatformModule : Module() {
   private data class Target(val component: ComponentName, val version: Long, val updated: Long, val signers: List<String>)
   private data class Request(val id: String, val promise: Promise, val picker: Boolean, val code: Int, val deadline: Long)
@@ -46,6 +51,43 @@ class AssistantPlatformModule : Module() {
     check(!keyguard.isDeviceLocked && !activity.isFinishing && !activity.isDestroyed &&
       (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true)
     return activity
+  }
+
+  private fun calendarEditor(activity: Activity, event: CalendarDraft.Event?): Intent? {
+    val intent = Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+    val manager = activity.packageManager
+    val preferred = intent.resolveActivity(manager)
+    val options = listOf("com.google.android.calendar", "com.samsung.android.calendar", "com.android.calendar")
+      .mapNotNull { packageId ->
+        val candidate = Intent(intent).setPackage(packageId)
+        val handler = manager.resolveActivity(candidate, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo
+          ?: return@mapNotNull null
+        if (handler.packageName != packageId || !handler.exported || !handler.enabled ||
+          !handler.applicationInfo.enabled) return@mapNotNull null
+        candidate.setClassName(packageId, handler.name).apply {
+          event?.let {
+            putExtra(CalendarContract.Events.TITLE, it.title)
+            putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, it.start)
+            it.end?.let { end -> putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end) }
+          }
+        }
+      }
+    if (options.isEmpty()) return null
+    options.firstOrNull { it.component == preferred }?.let { return it }
+    if (options.size == 1) return options.single()
+    return Intent.createChooser(options.first(), "Open in Calendar")
+      .putExtra(Intent.EXTRA_INITIAL_INTENTS, options.drop(1).toTypedArray())
+  }
+
+  private fun resolveCalendarDraft(encoded: String): CalendarDraft.Event {
+    require(encoded.toByteArray(Charsets.UTF_8).size <= 2048)
+    val draft = JSONObject(encoded)
+    require(draft.keys().asSequence().toSet() == setOf("title", "day", "time", "durationMinutes"))
+    require(listOf("title", "day", "time").all { draft.get(it) is String })
+    val duration = draft.get("durationMinutes")
+    require(duration == JSONObject.NULL || duration is Int)
+    return CalendarDraft(draft.getString("title"), draft.getString("day"), draft.getString("time"),
+      duration as? Int).resolve(Instant.now(), ZoneId.systemDefault())
   }
   private fun intent(draft: CommunicationDraft) = if (draft.kind == "dial")
     Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", draft.number, null))
@@ -155,6 +197,28 @@ class AssistantPlatformModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AssistantPlatform")
+    AsyncFunction("openAndroidCalendarEditor") { encoded: String? ->
+      check(Build.VERSION.SDK_INT >= 26 && request == null)
+      val activity = foreground()
+      val event = try {
+        encoded?.let(::resolveCalendarDraft)
+      } catch (_: IllegalArgumentException) {
+        return@AsyncFunction "invalid_draft"
+      } catch (_: DateTimeException) {
+        return@AsyncFunction "invalid_draft"
+      } catch (_: JSONException) {
+        return@AsyncFunction "invalid_draft"
+      }
+      val intent = calendarEditor(activity, event) ?: return@AsyncFunction "unavailable"
+      try {
+        activity.startActivity(intent)
+        "editor_requested"
+      } catch (_: ActivityNotFoundException) {
+        "unavailable"
+      } catch (_: SecurityException) {
+        "unavailable"
+      }
+    }.runOnQueue(Queues.MAIN)
     OnActivityEntersBackground { if (request?.picker != true) cancel() }
     OnActivityDestroys { cancel() }
     OnDestroy { handler.post { cancel() } }

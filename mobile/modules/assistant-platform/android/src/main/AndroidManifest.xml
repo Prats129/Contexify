@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- Discovery of only the OS contact picker and configured Phone/Messages handlers. -->
+  <!-- Discovery of the OS contact picker, configured Phone/Messages handlers and reviewed Calendar editors. -->
   <queries>
+    <package android:name="com.google.android.calendar" />
+    <package android:name="com.samsung.android.calendar" />
+    <package android:name="com.android.calendar" />
     <intent>
       <action android:name="android.intent.action.PICK" />
       <data android:mimeType="vnd.android.cursor.dir/phone_v2" />

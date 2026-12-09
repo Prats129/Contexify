@@ -26,6 +26,8 @@ import {
   systemControlMessage,
   clockTimerCommand,
   describeClockTimerOutcome,
+  calendarEventCommand,
+  type CalendarEventDraft,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
 import {
@@ -42,6 +44,7 @@ import {
   reviewedVolumePercent,
 } from "../services/assistant_volume";
 import type { DeviceControls } from "../services/assistant_device_controls";
+import { openAndroidCalendarEditor } from "../services/assistant_platform";
 import {
   describeBrightnessResult,
   reviewedBrightnessPercent,
@@ -316,11 +319,47 @@ export function AssistantPreview({
     if (importedHandsFree.current)
       onHandsFreeCommandComplete?.(importedHandsFree.current);
   }
+  async function openCalendar(draft: CalendarEventDraft | null) {
+    if (
+      !volumeAllowed ||
+      controlRunning.current ||
+      AppState.currentState !== "active"
+    )
+      return;
+    wakeRef.current?.cancel();
+    const session = sessionRef.current;
+    if (session)
+      session.setTranscript(draft ? session.getSnapshot().transcript : "");
+    Keyboard.dismiss();
+    controlRunning.current = true;
+    const operation = ++controlOperation.current;
+    setControlBusy(true);
+    try {
+      const message = await openAndroidCalendarEditor(draft);
+      if (operation === controlOperation.current) setControlMessage(message);
+    } finally {
+      controlRunning.current = false;
+      setControlBusy(false);
+    }
+  }
   async function reviewCommand() {
     setControlMessage("");
     const session = sessionRef.current;
     if (!session) return;
     const text = session.getSnapshot().transcript;
+    if (volumeAllowed) {
+      const event = calendarEventCommand(text);
+      if (event === null) {
+        setControlMessage(
+          "Include a title, date and time. For example, “Add a meeting tomorrow at 3 PM for 30 minutes.”",
+        );
+        return;
+      }
+      if (event !== undefined) {
+        await openCalendar(event);
+        return;
+      }
+    }
     const target = systemCommand(text);
     const timer = clockTimerCommand(text);
     const runSystem = volumeControls?.runSystemControl;
@@ -792,6 +831,14 @@ export function AssistantPreview({
           () => {
             clearCommand();
             setAlarmsOpen(true);
+          },
+          Boolean(busy),
+        )}
+      {volumeAllowed &&
+        button(
+          "New Calendar event",
+          () => {
+            void openCalendar(null);
           },
           Boolean(busy),
         )}
