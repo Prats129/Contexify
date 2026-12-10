@@ -12,6 +12,8 @@ import Feather from "@expo/vector-icons/Feather";
 import { assistantVoice } from "../../modules/assistant-voice";
 import {
   createConversationSession,
+  conversationActionPending,
+  isMediaPlaybackTarget,
   conversationStatus,
   operationPlan,
   type ConversationState,
@@ -41,13 +43,15 @@ export function AssistantConversation({
   onRemember,
   onForget,
   onReturnToChat,
+  privateCommandsAvailable,
   wakeActivation,
 }: {
   wakeActivation?: WakeLiveActivation | null;
   userId: string;
   controls: DeviceControls;
   theme: AppTheme;
-  onClose(): void;
+  onClose(openPrivateCommands?: boolean): void;
+  privateCommandsAvailable?: boolean;
   chatSessionId?: string;
   onHistoryChanged?(): void;
   onStateChange?(state: ConversationState): void;
@@ -95,6 +99,7 @@ export function AssistantConversation({
     turns: [],
   });
   const active = !["idle", "error"].includes(state.phase);
+  const actionPending = conversationActionPending(state.phase);
   async function start(session = ref.current, confirmed = false) {
     if (!session || (!consent && !confirmed) || starting.current === session)
       return;
@@ -134,24 +139,29 @@ export function AssistantConversation({
     }
   }
   useEffect(() => {
+    const appCatalog = controls.supportsExpandedAppCatalog?.();
+    const systemControls = controls.supportsSystemControl?.();
+    const mediaPlayback = systemControls && controls.supportsMediaPlayback?.();
+    const clockTimers = controls.supportsClockTimer?.();
+    const audio = createMobileConversationAudio({
+      wake: wakeActivation
+        ? { owner: userId, id: wakeActivation.id }
+        : undefined,
+      background: () => backgroundRef.current,
+      onMute: (muted) => {
+        void session.setMuted(muted);
+      },
+      onStop: () => {
+        const version = epoch.current;
+        void session.finish().then((saved) => {
+          if (version !== epoch.current) return;
+          callbacks.current.onHistoryChanged?.();
+          if (saved) callbacks.current.onClose();
+        });
+      },
+    });
     const session = createConversationSession({
-      audio: createMobileConversationAudio({
-        wake: wakeActivation
-          ? { owner: userId, id: wakeActivation.id }
-          : undefined,
-        background: () => backgroundRef.current,
-        onMute: (muted) => {
-          void session.setMuted(muted);
-        },
-        onStop: () => {
-          const version = epoch.current;
-          void session.finish().then((saved) => {
-            if (version !== epoch.current) return;
-            callbacks.current.onHistoryChanged?.();
-            if (saved) callbacks.current.onClose();
-          });
-        },
-      }),
+      audio,
       connect: (signal) =>
         wakeActivation
           ? wakeActivation.context
@@ -159,6 +169,29 @@ export function AssistantConversation({
               .then(() => wakeActivation.context)
           : controls.conversationContext!(userId, signal),
       webSearch: true,
+      socket:
+        appCatalog || systemControls || clockTimers
+          ? (url) => {
+              // React Native accepts request headers beyond the DOM signature.
+              const AndroidSocket = WebSocket as unknown as new (
+                url: string,
+                protocols: null,
+                options: { headers: Record<string, string> },
+              ) => WebSocket;
+              return new AndroidSocket(url, null, {
+                headers: {
+                  ...(appCatalog ? { "X-Contexify-App-Catalog": "2" } : {}),
+                  ...(systemControls
+                    ? { "X-Contexify-System-Controls": "1" }
+                    : {}),
+                  ...(mediaPlayback
+                    ? { "X-Contexify-Media-Playback": "1" }
+                    : {}),
+                  ...(clockTimers ? { "X-Contexify-Clock-Timers": "1" } : {}),
+                },
+              });
+            }
+          : undefined,
       onEndRequested: wakeActivation
         ? () => {
             void finish();
@@ -166,9 +199,24 @@ export function AssistantConversation({
         : undefined,
       chatSessionId,
       onHistoryChanged: () => callbacks.current.onHistoryChanged?.(),
-      async action(action, id, expiry, signal) {
-        // A background proposal never launches approval UI over another app or a lock screen.
+      actionPhase(action) {
+        if (
+          controls.requiresActionConfirmation?.(
+            action.capability_id,
+            action.capability_id === "system.control"
+              ? action.target
+              : undefined,
+          ) !== false
+        )
+          return "approval";
+        if (AppState.currentState === "active") return "acting";
+        return wakeActivation ? "return_to_app" : "approval";
+      },
+      async action(action, id, expiry, signal, phase, beginApplying) {
+        const requirePrompt = phase === "approval";
+        // Native execution and approval both require an unlocked foreground activity.
         if (AppState.currentState !== "active") {
+          if (phase === "acting") return "cancelled";
           await new Promise<void>((resolve) => {
             const done = () => {
               listener.remove();
@@ -184,22 +232,66 @@ export function AssistantConversation({
         }
         if (
           signal.aborted ||
-          AppState.currentState !== "active" ||
-          !controls.executePlan
+          expiry * 1000 <= Date.now() ||
+          AppState.currentState !== "active"
         )
           return "cancelled";
-        const plan = operationPlan(id, 1, expiry * 1000, [{ action }]);
-        if (!controls.supportsPlan?.(plan)) return "unsupported";
         const cancel = () => controls.cancel();
         signal.addEventListener("abort", cancel, { once: true });
+        const foreground = requirePrompt
+          ? undefined
+          : AppState.addEventListener("change", (next) => {
+              if (next !== "active") cancel();
+            });
         try {
           if (signal.aborted) return "cancelled";
-          const result = await controls.executePlan(userId, plan);
+          if (phase === "return_to_app") beginApplying();
+          if (action.capability_id === "clock.timer") {
+            if (!clockTimers || !controls.requestClockTimer)
+              return "unsupported";
+            return await controls.requestClockTimer(userId, action, id, expiry);
+          }
+          if (action.capability_id === "system.control") {
+            const runSystemControl = controls.runSystemControl;
+            if (
+              !systemControls ||
+              !runSystemControl ||
+              (isMediaPlaybackTarget(action.target) && !mediaPlayback)
+            )
+              return "unsupported";
+            const dispatch = () =>
+              runSystemControl(
+                userId,
+                action.target,
+                id,
+                expiry,
+                requirePrompt,
+              );
+            return await (isMediaPlaybackTarget(action.target)
+              ? audio.withMediaPlayback(signal, dispatch)
+              : dispatch());
+          }
+          if (!controls.executePlan) return "unsupported";
+          const plan = operationPlan(id, 1, expiry * 1000, [{ action }]);
+          if (!controls.supportsPlan?.(plan)) return "unsupported";
+          const result = await controls.executePlan(
+            userId,
+            plan,
+            requirePrompt,
+          );
           const outcome = result.steps[0]?.state;
           return outcome === "pending" || outcome === "skipped"
             ? "failed"
             : (outcome ?? "outcome_unknown");
+        } catch (error) {
+          if (
+            action.capability_id === "application.open" &&
+            (error as { code?: string } | null)?.code === "ERR_APP_UNAVAILABLE"
+          )
+            return "unsupported";
+          throw error;
         } finally {
+          foreground?.remove();
           signal.removeEventListener("abort", cancel);
         }
       },
@@ -271,7 +363,7 @@ export function AssistantConversation({
       ref.current = null;
     };
   }, [userId, controls, chatSessionId, wakeActivation?.id]);
-  async function finish(reset = false) {
+  async function finish(reset = false, openPrivateCommands = false) {
     if (finishingWake.current) return;
     finishingWake.current = true;
     const version = ++epoch.current;
@@ -285,14 +377,17 @@ export function AssistantConversation({
       if (version !== epoch.current) return;
       callbacks.current.onHistoryChanged?.();
       if (wakeActivation)
-        await wakeActivation.controls.complete(!reset && saved !== false);
+        await wakeActivation.controls.complete(
+          !reset && !openPrivateCommands && saved !== false,
+        );
       if (reset) {
         await callbacks.current.onForget?.();
         if (version !== epoch.current) return;
         setConsent(false);
         setMinimized(false);
         setMenu(false);
-      } else if (saved !== false) callbacks.current.onClose();
+      } else if (saved !== false)
+        callbacks.current.onClose(openPrivateCommands);
     } catch {
       setState((current) => ({
         ...current,
@@ -339,7 +434,7 @@ export function AssistantConversation({
           backgroundRef.current &&
           active &&
           (Boolean(wakeActivation) || state.phase !== "connecting"),
-        Boolean(state.muted) || state.phase === "approval",
+        Boolean(state.muted) || actionPending,
         state.phase === "approval",
       )
       .catch(() => {});
@@ -453,13 +548,13 @@ export function AssistantConversation({
       ? "Saving conversation…"
       : conversationStatus(state);
   // Equal space on either side keeps the status centered as controls move.
-  const statusSpace =
-    width - left - right - 2 * (dockPadding + sideWidth + controlGap);
+  const dockWidth = width - left - right - 2 * dockPadding;
+  const statusSpace = dockWidth - 2 * (sideWidth + controlGap);
   const minStatusWidth = 100 * fontScale + 16;
   const statusInRow = active && statusSpace >= minStatusWidth;
-  const optionsInRow = !active || statusSpace >= minStatusWidth + 24;
+  const optionsInRow = !active || dockWidth >= 2 * sideWidth + controlGap;
   const voiceOptions =
-    !minimized && (consent || background)
+    !minimized && (consent || background || privateCommandsAvailable)
       ? button("Voice options", () => setMenu(!menu), busy, "more-horizontal", {
           expanded: menu,
         })
@@ -556,43 +651,56 @@ export function AssistantConversation({
               style={{ color: theme.textMuted, fontSize: 13, lineHeight: 19 }}
             >
               Public queries may go to Google News, Bing and DuckDuckGo.
-              Transcripts and sources are saved in this chat. Every device
-              action still needs approval. Starting securely registers this
-              phone if needed without enabling actions. Background voice uses an
+              Transcripts and sources are saved in this chat. Everyday device
+              actions can run while Contexify is open and unlocked. Other
+              actions require a review. Starting securely registers this phone
+              if needed without enabling actions. Background voice uses an
               ongoing notification with Mute and End. Closing this chat's
               controls does not end a background-enabled session.
             </Text>
           )}
         </ScrollView>
       )}
-      {menu && !minimized && (consent || background) && (
-        <View style={{ gap: 4 }}>
-          {background &&
-            button(
-              floating ? "Floating button settings" : "Enable floating control",
-              configureFloating,
-              busy || state.phase === "connecting",
-              "external-link",
-              { label: true },
+      {menu &&
+        !minimized &&
+        (consent || background || privateCommandsAvailable) && (
+          <View style={{ gap: 4 }}>
+            {privateCommandsAvailable &&
+              button(
+                "Private calls and SMS",
+                () => void finish(false, true),
+                busy,
+                "phone",
+                { label: true },
+              )}
+            {background &&
+              button(
+                floating
+                  ? "Floating button settings"
+                  : "Enable floating control",
+                configureFloating,
+                busy || state.phase === "connecting",
+                "external-link",
+                { label: true },
+              )}
+            {background && !active && (
+              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                Optional: allow display over other apps for a floating return
+                button.
+              </Text>
             )}
-          {background && !active && (
-            <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-              Optional: allow display over other apps for a floating return
-              button.
-            </Text>
-          )}
-          {consent &&
-            button(
-              "Reset consent",
-              () => {
-                void finish(true);
-              },
-              busy,
-              "shield",
-              { label: true },
-            )}
-        </View>
-      )}
+            {consent &&
+              button(
+                "Reset consent",
+                () => {
+                  void finish(true);
+                },
+                busy,
+                "shield",
+                { label: true },
+              )}
+          </View>
+        )}
       {!optionsInRow && voiceOptions && (
         <View style={{ alignSelf: "flex-end" }}>{voiceOptions}</View>
       )}
@@ -640,9 +748,7 @@ export function AssistantConversation({
                 () => {
                   void ref.current?.setMuted(!state.muted);
                 },
-                busy ||
-                  state.phase === "connecting" ||
-                  state.phase === "approval",
+                busy || state.phase === "connecting" || actionPending,
                 state.muted ? "mic-off" : "mic",
               )}
               {button(

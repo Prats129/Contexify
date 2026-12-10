@@ -374,7 +374,14 @@ export type CreateTaskRequest = {
 export type OpenApplicationAction = {
   capability_id: "application.open";
   schema_version?: 1;
-  application_id: "spotify" | "clock";
+  application_id:
+    | "spotify"
+    | "clock"
+    | "whatsapp"
+    | "youtube"
+    | "google_maps"
+    | "chrome"
+    | "gmail";
 };
 
 export type ProposalStep = {
@@ -691,12 +698,24 @@ export type PercentOperationRequest = {
 export type ApplicationAction = {
   capability_id: "application.open";
   schema_version?: 1;
-  application_id: "spotify" | "clock";
+  application_id:
+    | "spotify"
+    | "clock"
+    | "whatsapp"
+    | "youtube"
+    | "google_maps"
+    | "chrome"
+    | "gmail";
   package_id:
     | "com.spotify.music"
     | "com.google.android.deskclock"
     | "com.android.deskclock"
-    | "com.sec.android.app.clockpackage";
+    | "com.sec.android.app.clockpackage"
+    | "com.whatsapp"
+    | "com.google.android.youtube"
+    | "com.google.android.apps.maps"
+    | "com.android.chrome"
+    | "com.google.android.gm";
 };
 
 export type ApplicationClaim = {
@@ -897,7 +916,7 @@ export type ReminderIdentityRequest = {
 export type AlarmAction = {
   capability_id?: "alarm.handoff";
   schema_version?: 1;
-  request_kind: "set_alarm" | "show_alarms";
+  request_kind: "set_alarm" | "show_alarms" | "set_timer";
   package_id:
     | "com.google.android.deskclock"
     | "com.android.deskclock"
@@ -1023,4 +1042,25 @@ export type ConversationSearchRecord = {
 export type ConversationSource = {
   title: string;
   url: string;
+};
+
+export type SystemControlAction = {
+  capability_id: "system.control";
+  schema_version?: 1;
+  target:
+    | "flashlight_on"
+    | "flashlight_off"
+    | "wifi_settings"
+    | "bluetooth_settings"
+    | "media_play"
+    | "media_pause"
+    | "media_next"
+    | "media_previous";
+};
+
+export type ClockTimerAction = {
+  capability_id: "clock.timer";
+  schema_version?: 1;
+  duration_seconds: number;
+  clock?: "auto" | "google" | "android" | "samsung";
 };

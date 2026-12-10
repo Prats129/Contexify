@@ -22,6 +22,14 @@ import {
   type CommandSessionState,
   describeOperationResult,
   supportedOperationPlan,
+  systemCommand,
+  systemControlMessage,
+  clockTimerCommand,
+  describeClockTimerOutcome,
+  calendarEventCommand,
+  appScreenCommand,
+  localCommunicationCommand,
+  type LocalCommunicationDraft,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
 import {
@@ -38,6 +46,10 @@ import {
   reviewedVolumePercent,
 } from "../services/assistant_volume";
 import type { DeviceControls } from "../services/assistant_device_controls";
+import {
+  openAndroidAppScreen,
+  openAndroidCalendarEditor,
+} from "../services/assistant_platform";
 import {
   describeBrightnessResult,
   reviewedBrightnessPercent,
@@ -58,6 +70,7 @@ export function AssistantPreview({
   volumeControls,
   volumeUserId,
   handsFreeCommand,
+  openLocalCommands = false,
   onHandsFreeCommandComplete,
 }: {
   theme: AppTheme;
@@ -67,6 +80,7 @@ export function AssistantPreview({
   volumeControls?: DeviceControls;
   volumeUserId?: string;
   handsFreeCommand?: HandsFreeCommand | null;
+  openLocalCommands?: boolean;
   onHandsFreeCommandComplete?: (commandId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -75,7 +89,9 @@ export function AssistantPreview({
   const [appleToolsOpen, setAppleToolsOpen] = useState(false);
   const [appleAlarmsOpen, setAppleAlarmsOpen] = useState(false);
   const [communicationsOpen, setCommunicationsOpen] = useState(false);
-  const [commandsOpen, setCommandsOpen] = useState(false);
+  const [localCommunication, setLocalCommunication] =
+    useState<LocalCommunicationDraft | null>(null);
+  const [commandsOpen, setCommandsOpen] = useState(openLocalCommands);
   const [initialCommunicationRequest, setInitialCommunicationRequest] =
     useState<{
       text: string;
@@ -132,20 +148,34 @@ export function AssistantPreview({
       return;
     const plan = recovery ? null : sessionRef.current?.takeReviewedPlan();
     if (!recovery && !plan) return;
+    const requirePrompt = plan
+      ? plan.steps.length > 1 ||
+        volumeControls.requiresActionConfirmation?.(
+          plan.steps[0].action.capability_id,
+        ) !== false
+      : false;
     controlRunning.current = true;
     const operation = ++controlOperation.current;
     setControlBusy(true);
     setControlMessage(
       recovery
         ? "Checking saved action evidence. No actions will be retried."
-        : "Review each exact change in Android confirmation. Cancel stops the remaining plan.",
+        : requirePrompt
+          ? "Review the Android confirmation. Cancel stops the remaining plan."
+          : "Applying device action…",
     );
     try {
       if (!volumeControls.executePlan || !volumeControls.reconcilePlans)
         throw new Error("Compatible build required.");
       const results = recovery
         ? await volumeControls.reconcilePlans(volumeUserId)
-        : [await volumeControls.executePlan(volumeUserId, plan!)];
+        : [
+            await volumeControls.executePlan(
+              volumeUserId,
+              plan!,
+              requirePrompt,
+            ),
+          ];
       if (operation === controlOperation.current)
         setControlMessage(
           results.length
@@ -158,7 +188,7 @@ export function AssistantPreview({
       if (operation === controlOperation.current)
         setControlMessage(
           (error as { code?: string } | null)?.code === "ERR_APP_UNAVAILABLE"
-            ? "The required app has no single reviewed launcher. Install Spotify or use one reviewed Clock app; you can also open it manually. No part of this plan was started."
+            ? "The requested app has no single reviewed launcher. Check that it’s installed or open it manually. No part of this plan was started."
             : "Plan execution or recovery is unavailable. Use a compatible Android build and signed-in device. Check previous actions before making a new request; nothing will retry automatically.",
         );
     } finally {
@@ -208,13 +238,19 @@ export function AssistantPreview({
         ) ?? null);
     const percent = selected?.percent ?? null;
     if (!setup && percent === null) return;
+    const requirePrompt =
+      volumeControls.requiresActionConfirmation?.(
+        kind === "volume" ? "media_volume.set" : "brightness.set_app",
+      ) !== false;
     controlRunning.current = true;
     const operation = ++controlOperation.current;
     setControlBusy(true);
     setControlMessage(
       setup
         ? ""
-        : "Review the exact volume or brightness change in Android confirmation.",
+        : requirePrompt
+          ? "Review the Android confirmation."
+          : "Applying device action…",
     );
     try {
       if (setup) {
@@ -222,7 +258,7 @@ export function AssistantPreview({
         else await volumeControls.enableBrightness!(volumeUserId);
         if (operation === controlOperation.current)
           setControlMessage(
-            "Device controls are ready. Type or speak a command; each supported action still needs approval.",
+            "Device controls are ready. Type or speak a command.",
           );
       } else {
         const result = selected?.contextId
@@ -231,13 +267,22 @@ export function AssistantPreview({
                   volumeUserId,
                   percent!,
                   selected.contextId,
+                  requirePrompt,
                 )
               : Promise.reject(
                   new Error("A compatible context-aware build is required."),
                 ))
           : kind === "volume"
-            ? await volumeControls.changeVolume(volumeUserId, percent!)
-            : await volumeControls.changeBrightness!(volumeUserId, percent!);
+            ? await volumeControls.changeVolume(
+                volumeUserId,
+                percent!,
+                requirePrompt,
+              )
+            : await volumeControls.changeBrightness!(
+                volumeUserId,
+                percent!,
+                requirePrompt,
+              );
         if (operation === controlOperation.current)
           setControlMessage(
             kind === "volume"
@@ -282,6 +327,130 @@ export function AssistantPreview({
     handsFreeProcessing.current = false;
     if (importedHandsFree.current)
       onHandsFreeCommandComplete?.(importedHandsFree.current);
+  }
+  async function openLocalScreen(
+    open: () => Promise<string>,
+    keepDraft = true,
+  ) {
+    if (
+      !volumeAllowed ||
+      controlRunning.current ||
+      AppState.currentState !== "active"
+    )
+      return;
+    wakeRef.current?.cancel();
+    const session = sessionRef.current;
+    if (session)
+      session.setTranscript(keepDraft ? session.getSnapshot().transcript : "");
+    Keyboard.dismiss();
+    controlRunning.current = true;
+    const operation = ++controlOperation.current;
+    setControlBusy(true);
+    try {
+      const message = await open();
+      if (operation === controlOperation.current) setControlMessage(message);
+    } finally {
+      controlRunning.current = false;
+      setControlBusy(false);
+    }
+  }
+  async function reviewCommand() {
+    setControlMessage("");
+    const session = sessionRef.current;
+    if (!session) return;
+    const text = session.getSnapshot().transcript;
+    if (volumeAllowed) {
+      let communication;
+      try {
+        communication = localCommunicationCommand(text);
+      } catch (error) {
+        setControlMessage(
+          error instanceof Error
+            ? error.message
+            : "Review the phone number and message.",
+        );
+        return;
+      }
+      if (communication) {
+        session.clear();
+        setLocalCommunication(communication);
+        setCommunicationsOpen(true);
+        return;
+      }
+      const event = calendarEventCommand(text);
+      if (event === null) {
+        setControlMessage(
+          "Include a title, date and time. For example, “Add a meeting tomorrow at 3 PM for 30 minutes.”",
+        );
+        return;
+      }
+      if (event !== undefined) {
+        await openLocalScreen(() => openAndroidCalendarEditor(event));
+        return;
+      }
+      const screen = appScreenCommand(text);
+      if (screen === null) {
+        setControlMessage(
+          "Enter a place for Google Maps or a full Spotify content link.",
+        );
+        return;
+      }
+      if (screen !== undefined) {
+        await openLocalScreen(() => openAndroidAppScreen(screen));
+        return;
+      }
+    }
+    const target = systemCommand(text);
+    const timer = clockTimerCommand(text);
+    const runSystem = volumeControls?.runSystemControl;
+    const runTimer = volumeControls?.requestClockTimer;
+    if (
+      timer === null &&
+      volumeAllowed &&
+      volumeControls?.supportsClockTimer?.()
+    ) {
+      setControlMessage(
+        "Say or type an exact duration from 1 second to 24 hours, such as “set a timer for 5 minutes”.",
+      );
+      return;
+    }
+    const execute =
+      volumeAllowed && volumeUserId
+        ? timer && runTimer && volumeControls?.supportsClockTimer?.()
+          ? () => runTimer(volumeUserId, timer)
+          : target && runSystem && volumeControls?.supportsSystemControl?.()
+            ? () => runSystem(volumeUserId, target)
+            : undefined
+        : undefined;
+    if (!execute) {
+      await session.review();
+      return;
+    }
+    if (controlRunning.current || AppState.currentState !== "active") return;
+    // Clear the previous review before starting a new native operation.
+    session.setTranscript(text);
+    controlRunning.current = true;
+    const operation = ++controlOperation.current;
+    setControlBusy(true);
+    try {
+      const outcome = await execute();
+      if (operation === controlOperation.current)
+        setControlMessage(
+          target
+            ? systemControlMessage(target, outcome)
+            : describeClockTimerOutcome(outcome),
+        );
+    } catch {
+      if (operation === controlOperation.current)
+        setControlMessage(
+          target
+            ? systemControlMessage(target, "outcome_unknown")
+            : describeClockTimerOutcome("outcome_unknown"),
+        );
+    } finally {
+      controlRunning.current = false;
+      setControlBusy(false);
+    }
   }
   function clearCommand() {
     finishHandsFreeHandoff();
@@ -373,6 +542,7 @@ export function AssistantPreview({
         ? (signal) => volumeControls.readVolumeContext!(volumeUserId, signal)
         : undefined,
       volumeControls?.supportsPlan ?? supportedOperationPlan,
+      volumeAllowed ? volumeControls?.createApplicationPlanId : undefined,
     );
     sessionRef.current = session;
     const wake = createWakeSession(
@@ -399,6 +569,7 @@ export function AssistantPreview({
     const lifecycle = AppState.addEventListener("change", (next) => {
       if (next !== "active") {
         wake.cancel();
+        setLocalCommunication(null);
         session.clear();
       }
     });
@@ -412,7 +583,13 @@ export function AssistantPreview({
       session.dispose();
       sessionRef.current = null;
     };
-  }, [voiceAllowed, volumeUserId, volumeControls, planningAllowed]);
+  }, [
+    voiceAllowed,
+    volumeUserId,
+    volumeControls,
+    planningAllowed,
+    volumeAllowed,
+  ]);
   useEffect(() => {
     const command = handsFreeCommand;
     const session = sessionRef.current;
@@ -443,15 +620,14 @@ export function AssistantPreview({
     handsFreeProcessing.current = true;
     wakeRef.current?.cancel();
     session.setTranscript(command.text);
-    // The existing planner's consent/synthetic scope and the native executor's
-    // exact action approvals remain authoritative. No new cloud/execution port.
+    // The existing planner's consent scope and native action policy still apply.
     const current = () =>
       handsFreeProcessing.current &&
       importedHandsFree.current === command.id &&
       sessionRef.current === session;
     const processCommand = async () => {
       try {
-        await session.review();
+        await reviewCommand();
         if (!current() || AppState.currentState !== "active") return;
         const review = session.getSnapshot().reviewed;
         if (review?.operationPlan) {
@@ -643,8 +819,8 @@ export function AssistantPreview({
     <View style={{ gap: 8 }}>
       <Text style={{ color: theme.textMuted }}>
         Enable device controls once if you want supported device commands. Voice
-        conversation handles its own secure phone setup. Each action still needs
-        approval.
+        conversation handles its own secure phone setup. Single changes such as
+        media volume can run while Contexify is open and unlocked.
       </Text>
       {button(
         "Enable device controls on this device",
@@ -696,6 +872,14 @@ export function AssistantPreview({
           () => {
             clearCommand();
             setAlarmsOpen(true);
+          },
+          Boolean(busy),
+        )}
+      {volumeAllowed &&
+        button(
+          "New Calendar event",
+          () => {
+            void openLocalScreen(() => openAndroidCalendarEditor(null), false);
           },
           Boolean(busy),
         )}
@@ -767,12 +951,14 @@ export function AssistantPreview({
         userId={volumeUserId}
         theme={theme}
         initialRequest={initialCommunicationRequest}
+        initialDraft={localCommunication}
         planningConnect={
           planningAllowed && volumeUserId && volumeControls?.planningContext
             ? (signal) => volumeControls.planningContext!(volumeUserId, signal)
             : undefined
         }
         onClose={() => {
+          setLocalCommunication(null);
           setInitialCommunicationRequest(null);
           setCommunicationsOpen(false);
         }}
@@ -897,7 +1083,7 @@ export function AssistantPreview({
                       ? "Type or speak a public test command. Approve each supported action in Android."
                       : "Send a command to review its plan. Device actions are unavailable in this build."
                     : volumeAllowed
-                      ? "AI is off. Type or dictate an exact command, review it, then confirm supported setting changes."
+                      ? "AI is off. Type or dictate a device command."
                       : Platform.OS === "ios" && remindersAllowed
                         ? "Typed commands are previews here. Use Reminders and settings or iPhone alarms and timers to review private schedules."
                         : "Type or dictate a command, then review the steps. Device actions are unavailable here."}
@@ -1011,9 +1197,9 @@ export function AssistantPreview({
                       <Text style={{ color: theme.textMuted, fontSize: 12 }}>
                         Public test commands only; do not enter personal
                         information. When on, finished voice transcripts are
-                        sent for AI planning. Each supported action still needs
-                        its own approval. When off, speech stays as editable
-                        text for local review.
+                        sent for AI planning. Android asks for confirmation when
+                        needed. When off, speech stays as editable text for
+                        local review.
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1046,7 +1232,11 @@ export function AssistantPreview({
                     setControlMessage("");
                     sessionRef.current?.setTranscript(text);
                   }}
-                  placeholder="Set media volume to 50%"
+                  placeholder={
+                    volumeAllowed
+                      ? "Find coffee shops in Google Maps"
+                      : "Set media volume to 50%"
+                  }
                   placeholderTextColor={theme.textMuted}
                   textAlignVertical="top"
                   style={{
@@ -1076,8 +1266,7 @@ export function AssistantPreview({
                     state?.planningConsent ? "Send command" : "Review command",
                     () => {
                       Keyboard.dismiss();
-                      setControlMessage("");
-                      void sessionRef.current?.review();
+                      void reviewCommand();
                     },
                     busy || !state?.transcript.trim(),
                   )}
@@ -1138,7 +1327,7 @@ export function AssistantPreview({
                       {button(
                         controlBusy
                           ? "Waiting for volume result..."
-                          : "Confirm volume change",
+                          : "Apply volume change",
                         () => {
                           void runControl(false);
                         },
@@ -1159,7 +1348,7 @@ export function AssistantPreview({
                       {button(
                         controlBusy
                           ? "Waiting for control result..."
-                          : "Confirm app brightness change",
+                          : "Apply app brightness change",
                         () => {
                           void runControl(false, "brightness");
                         },

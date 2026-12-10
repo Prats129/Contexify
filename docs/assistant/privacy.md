@@ -1,5 +1,7 @@
 # Assistant privacy and data governance
 
+> This file retains the original design and dated privacy decisions. See the [current Assistant guide](current-capabilities.md) for the implemented Live and private-command boundaries.
+
 **2026-11-16 merged-plan pointer:** the [canonical roadmap](merged-implementation-plan.md) retains this inventory and adds the dedicated private AI-planning data flow. D4/D8 approval of processor/model tier/region/retention and granular cloud-text consent must precede live requests; existing chat credentials or consent do not suffice. Cloud speech remains a separate choice. Historical legal/commercial statements below require current qualified review before launch. See [coverage and open decisions](merged-plan-traceability.md).
 
 Phase 4B source update (2026-11-14): the volume-only protocol transmits bounded numeric arguments and device/account authorization metadata to the explicitly configured HTTPS backend; it never receives transcripts/audio. Signed readback stores stream-index evidence. App-private no-backup replay journals contain numeric volume state and task/claim identifiers, not credentials or recordings. Server cleanup after seven days is opportunistic on allocation, not a timed-deletion guarantee; local journals are capped and removed with their device key. Both server/native execution gates default off. The prepared online test identity requires a separate practice backend and cannot replace the production or offline speech app. Retention, restore, network/privacy and hardware acceptance remain open. See [Phase 4B scope and release gates](phase-4b-volume.md).
@@ -78,7 +80,6 @@ The Act addresses notice/consent, fiduciary duties, access/correction/erasure/gr
 Assess CERT-In applicability with counsel: covered entities must report specified incidents within six hours and securely retain relevant ICT logs for 180 days within India. Do not meet this by indiscriminately recording audio/messages; define necessary security metadata and escalation ownership. [CERT-In directions and official FAQs](https://www.cert-in.org.in/Directions70B.jsp). Reconcile this with the later DPDP retention obligations and processor contracts in a signed retention schedule; the 90-day engineering default above must not override a legal requirement.
 
 Other deployment regions are unresolved. Do not launch there by assumption: perform jurisdiction-specific GDPR/UK/privacy and children's-data review, transfer/processor review, and store privacy-label/Data Safety review when those regions are selected. Before beta, assign a privacy owner, publish notices and grievance contact, rehearse export/deletion/breach workflows, and approve the actual processor/region/retention register. No claim of complete legal compliance follows from this document.
-
 
 ## M5 reminder development decision, 2026-11-18
 

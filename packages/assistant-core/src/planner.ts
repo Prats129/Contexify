@@ -1,5 +1,6 @@
 import type { AssistantProposal } from "./contracts";
 import { validateProposal } from "./validation";
+import { applicationForName } from "./applications";
 
 export type PlanningResult =
   | { status: "proposed"; proposal: AssistantProposal }
@@ -30,7 +31,8 @@ export function planCommand(
       /^(?:set\s+)?(media volume|volume|brightness)\s+to\s+(\d{1,3})\s*(?:%|percent)$/i.exec(
         command,
       );
-    const open = /^open\s+(spotify|clock)$/i.exec(command);
+    const open = /^open\s+(.+)$/i.exec(command);
+    const applicationId = open && applicationForName(open[1]);
     if (numeric)
       action = {
         capability_id: /brightness/i.test(numeric[1])
@@ -38,10 +40,10 @@ export function planCommand(
           : "media_volume.set",
         percent: Number(numeric[2]),
       };
-    else if (open)
+    else if (applicationId)
       action = {
         capability_id: "application.open",
-        application_id: open[1].toLowerCase(),
+        application_id: applicationId,
       };
     else
       return {

@@ -10,27 +10,31 @@ internal class AlarmInputException(val reason: String) : IllegalArgumentExceptio
 
 /** Explicit private input, independent of any model. Clock owns the resulting alarm. */
 internal data class AlarmRequest(val kind: String, val time: String, val label: String,
-  val days: List<Int>, val clock: String) {
+  val days: List<Int>, val clock: String, val durationSeconds: Int? = null) {
   companion object {
     val clocks = mapOf("google" to "com.google.android.deskclock", "android" to "com.android.deskclock",
       "samsung" to "com.sec.android.app.clockpackage")
   }
   init {
     fun ensure(value: Boolean, reason: String) { if (!value) throw AlarmInputException(reason) }
-    ensure(kind in setOf("set_alarm", "show_alarms"), "kind")
+    ensure(kind in setOf("set_alarm", "show_alarms", "set_timer"), "kind")
     ensure(clock == "auto" || clocks.containsKey(clock), "clock")
     ensure(days.size <= 7 && days.distinct().size == days.size && days.all { it in 1..7 }, "days")
     ensure(label == Normalizer.normalize(label.trim(), Normalizer.Form.NFC) &&
       label.codePointCount(0, label.length) <= 120 && label.toByteArray(Charsets.UTF_8).size <= 512 &&
       label.none { it.code < 32 || it.code in 127..159 || it.code in 0x202a..0x202e || it.code in 0x2066..0x2069 }, "label")
-    if (kind == "show_alarms") ensure(time.isEmpty() && label.isEmpty() && days.isEmpty(), "kind")
-    else {
+    if (kind == "set_alarm") {
+      ensure(durationSeconds == null, "duration")
       ensure(Regex("[0-9]{2}:[0-9]{2}").matches(time), "time")
       try { LocalTime.parse(time) } catch (_: DateTimeException) { throw AlarmInputException("time") }
+    } else {
+      ensure(time.isEmpty() && label.isEmpty() && days.isEmpty(), "kind")
+      ensure(if (kind == "set_timer") durationSeconds != null && durationSeconds in 1..86400
+        else durationSeconds == null, "duration")
     }
   }
   fun next(now: Long, zone: ZoneId): Long? {
-    if (kind == "show_alarms") return null
+    if (kind != "set_alarm") return null
     val current = Instant.ofEpochMilli(now).atZone(zone)
     val clockTime = LocalTime.parse(time)
     for (offset in 0L..7L) {

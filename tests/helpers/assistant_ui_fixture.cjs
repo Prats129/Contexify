@@ -264,7 +264,12 @@ function assistantUI(
         );
       if (name.endsWith("/assistant_volume"))
         return load("mobile/src/services/assistant_volume.ts");
-      if (name.endsWith("/assistant_platform")) return ports.apple;
+      if (name.endsWith("/assistant_platform"))
+        return {
+          ...ports.apple,
+          openAndroidCalendarEditor: ports.openAndroidCalendarEditor,
+          openAndroidAppScreen: ports.openAndroidAppScreen,
+        };
       if (name.endsWith("/assistant_communications"))
         return ports.communications;
       if (name.endsWith("/assistant-wake")) return ports.nativeWake;

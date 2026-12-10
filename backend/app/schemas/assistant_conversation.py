@@ -6,6 +6,7 @@ from pydantic import BeforeValidator, Field, model_validator
 
 from app.schemas.assistant import ActionInput, VersionOne
 from app.schemas.assistant_security import SecurityModel
+from app.schemas.assistant_system import SystemControlAction
 
 
 def explicit_consent(value: object) -> bool:
@@ -47,5 +48,12 @@ class BackgroundConversationAccess(SecurityModel):
     scope: Literal["conversation:live"]
 
 
+class ClockTimerAction(SecurityModel):
+    capability_id: Literal["clock.timer"]
+    schema_version: VersionOne = 1
+    duration_seconds: int = Field(ge=1, le=86400)
+    clock: Literal["auto", "google", "android", "samsung"] = "auto"
+
+
 class ConversationAction(SecurityModel):
-    action: ActionInput
+    action: ActionInput | SystemControlAction | ClockTimerAction

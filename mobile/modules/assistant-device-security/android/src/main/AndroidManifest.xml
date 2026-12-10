@@ -17,9 +17,16 @@
   </application>
   <!-- Only the reviewed launch catalog is visible; never enumerate installed apps. -->
   <queries>
+    <intent><action android:name="android.settings.WIFI_SETTINGS" /></intent>
+    <intent><action android:name="android.settings.BLUETOOTH_SETTINGS" /></intent>
     <package android:name="com.spotify.music" />
     <package android:name="com.google.android.deskclock" />
     <package android:name="com.android.deskclock" />
     <package android:name="com.sec.android.app.clockpackage" />
+    <package android:name="com.whatsapp" />
+    <package android:name="com.google.android.youtube" />
+    <package android:name="com.google.android.apps.maps" />
+    <package android:name="com.android.chrome" />
+    <package android:name="com.google.android.gm" />
   </queries>
 </manifest>

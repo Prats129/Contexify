@@ -1,6 +1,12 @@
 import { dataRecord, validateAction, type AssistantAction } from "./validation";
 import { PlanningError, type PlanningContext } from "./planning";
-import type { ConversationConsent } from "./contracts";
+import type {
+  ClockTimerAction,
+  ConversationConsent,
+  SystemControlAction,
+} from "./contracts";
+import { validateClockTimerAction } from "./alarms";
+import { validateSystemControlAction } from "./system-controls";
 
 export interface ConversationContext extends PlanningContext {
   /** Existing authenticated authority ceiling; never a refresh token. */
@@ -31,6 +37,16 @@ export type ConversationOutcome =
   | "cancelled"
   | "outcome_unknown"
   | "unsupported";
+type ConversationAction =
+  | AssistantAction
+  | SystemControlAction
+  | ClockTimerAction;
+type ConversationActionPhase = "acting" | "approval" | "return_to_app";
+const actionMessages: Record<ConversationActionPhase, string> = {
+  acting: "Applying device action.",
+  approval: "Microphone paused. Review the Android confirmation.",
+  return_to_app: "Open Contexify to apply the action.",
+};
 export interface ConversationAudio {
   prepare?(): Promise<void>;
   start(
@@ -52,7 +68,7 @@ export interface ConversationState {
     | "listening"
     | "processing"
     | "responding"
-    | "approval"
+    | ConversationActionPhase
     | "error";
   message: string;
   turns: readonly {
@@ -62,6 +78,14 @@ export interface ConversationState {
     created_at?: string;
   }[];
   searches?: readonly ConversationSearch[];
+}
+
+export function conversationActionPending(
+  phase: ConversationState["phase"],
+): boolean {
+  return (
+    phase === "acting" || phase === "approval" || phase === "return_to_app"
+  );
 }
 
 export interface ConversationSearch {
@@ -180,11 +204,14 @@ export function createConversationSession(options: {
   onHistoryChanged?: () => void;
   onEndRequested?: () => void;
   socket?: (url: string) => WebSocket;
+  actionPhase?: (action: ConversationAction) => ConversationActionPhase;
   action?: (
-    action: AssistantAction,
+    action: ConversationAction,
     id: string,
     expiresAt: number,
     signal: AbortSignal,
+    phase: ConversationActionPhase,
+    beginApplying: () => void,
   ) => Promise<ConversationOutcome>;
 }) {
   let state: ConversationState = { phase: "idle", message: "", turns: [] };
@@ -631,8 +658,9 @@ export function createConversationSession(options: {
               responseComplete = true;
               options.audio.flush();
               update({
-                phase: actionController ? "approval" : "listening",
-                message: "Listening…",
+                ...(actionController
+                  ? {}
+                  : { phase: "listening", message: "Listening…" }),
                 searches: state.searches?.map((item) =>
                   item.status === "searching"
                     ? { ...item, status: "cancelled", sources: [] }
@@ -648,7 +676,12 @@ export function createConversationSession(options: {
                 });
             } else if (value.type === "action") {
               if (finishResolve) return;
-              const action = validateAction(value.action);
+              const action =
+                value.action?.capability_id === "system.control"
+                  ? validateSystemControlAction(value.action)
+                  : value.action?.capability_id === "clock.timer"
+                    ? validateClockTimerAction(value.action)
+                    : validateAction(value.action);
               if (
                 actionController ||
                 typeof value.id !== "string" ||
@@ -662,12 +695,12 @@ export function createConversationSession(options: {
                 throw Error("Invalid action proposal.");
               seen.add(value.id);
               const pending = new AbortController();
+              const phase = options.actionPhase?.(action) ?? "approval";
               actionController = pending;
               options.audio.flush();
               update({
-                phase: "approval",
-                message:
-                  "Microphone transmission paused. Review the native action approval.",
+                phase,
+                message: actionMessages[phase],
               });
               const deadline = setTimeout(
                 () => pending.abort(),
@@ -684,6 +717,19 @@ export function createConversationSession(options: {
                       value.id,
                       value.expires_at,
                       pending.signal,
+                      phase,
+                      () => {
+                        if (
+                          valid() &&
+                          actionController === pending &&
+                          !pending.signal.aborted &&
+                          state.phase === "return_to_app"
+                        )
+                          update({
+                            phase: "acting",
+                            message: actionMessages.acting,
+                          });
+                      },
                     );
                 } catch {
                   outcome = "outcome_unknown";

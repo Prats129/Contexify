@@ -28,6 +28,7 @@ from app.schemas import (  # noqa: E402
     assistant_planning,
     assistant_reminder,
     assistant_security,
+    assistant_system,
     assistant_volume,
     chat,
     document,
@@ -39,6 +40,8 @@ from app.schemas import (  # noqa: E402
 MODELS = (
     assistant_conversation.ConversationConsent,
     assistant_conversation.ConversationTicket,
+    assistant_conversation.ClockTimerAction,
+    assistant_system.SystemControlAction,
     assistant_communication.CommunicationProposal,
     assistant_communication.CommunicationPlanningResponse,
     assistant_alarm.AlarmOperationRequest,
@@ -252,6 +255,7 @@ def main() -> int:
                 "app.schemas.assistant_planning",
                 "app.schemas.assistant_communication",
                 "app.schemas.assistant_conversation",
+                "app.schemas.assistant_system",
                 "app.schemas.assistant_reminder",
             )
         )

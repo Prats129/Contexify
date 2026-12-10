@@ -406,6 +406,7 @@ def create_app(
         assistant_planning,
         assistant_reminder,
         assistant_security,
+        assistant_system,
         assistant_volume,
         health,
         session,
@@ -497,6 +498,7 @@ def create_app(
     app.include_router(assistant_security.router, prefix="/api/v1/assistant/security")
     app.include_router(assistant.router, prefix="/api/v1/assistant")
     app.include_router(assistant_alarm.router, prefix="/api/v1/assistant/alarm")
+    app.include_router(assistant_system.router, prefix="/api/v1/assistant/system")
     app.include_router(assistant_reminder.router, prefix="/api/v1/assistant/reminder")
     app.include_router(
         assistant_application.router, prefix="/api/v1/assistant/application"

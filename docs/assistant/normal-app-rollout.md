@@ -174,20 +174,20 @@ additional downloader, repair logic or vendor hook was retained. The checker
 refuses missing/tampered/extra files and linked paths. No dependency or pin changed.
 Local signing files and `credentials.json` are excluded from Git.
 
-## Exact hosted settings prepared for this project
+## Example settings for separate web and API hosting
 
-These values use the two public addresses supplied by the user. They have not
-been applied to Render/Vercel. Backend settings belong in Render's environment;
-frontend settings belong in the Vercel build environment, followed by a rebuild.
+Replace the example origins below with the exact deployed HTTPS origins.
+For separate Render and Vercel hosting, set backend values at runtime and
+frontend values in the Vercel build environment, then rebuild the web client.
 
 ```dotenv
 # Render backend: keep the existing server-only GEMINI_API_KEY and storage settings.
 ASSISTANT_SECURITY_ENABLED=true
 ASSISTANT_CONVERSATION_ENABLED=true
 ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED=true
-ASSISTANT_API_ORIGIN=https://contexify-backend.onrender.com
-ASSISTANT_WEB_ORIGINS=["https://contexify.vercel.app"]
-CORS_ORIGINS=["https://contexify.vercel.app"]
+ASSISTANT_API_ORIGIN=https://api.example.com
+ASSISTANT_WEB_ORIGINS=["https://app.example.com"]
+CORS_ORIGINS=["https://app.example.com"]
 ```
 
 The acknowledgement requires the agreed disabled paid billing. Preserve other
@@ -197,7 +197,7 @@ Execution/planning/private-storage flags retain their existing independent scope
 
 ```dotenv
 # Vercel Production build environment: both are public client settings.
-VITE_API_BASE_URL=https://contexify-backend.onrender.com
+VITE_API_BASE_URL=https://api.example.com
 VITE_ASSISTANT_VOICE_ENABLED=true
 ```
 

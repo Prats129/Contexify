@@ -13,10 +13,7 @@ from app.assistant import application
 from app.db import database
 
 
-class ApplicationTests(bootstrap.AssistantSecurityFixture):
-    api = volume_tests.AssistantVolumeTests.api
-    claim_body = volume_tests.AssistantVolumeTests.claim_body
-
+class ApplicationTests(volume_tests.AssistantVolumeFixture):
     def setUp(self):
         super().setUp()
         self.prepare()
@@ -142,6 +139,8 @@ class ApplicationTests(bootstrap.AssistantSecurityFixture):
         for action in (
             {**valid, "package_id": "com.evil.app"},
             {**valid, "application_id": "clock"},
+            {**valid, "application_id": "youtube"},
+            {**valid, "package_id": "com.whatsapp"},
             {**valid, "intent": "android.intent.action.CALL"},
             {**valid, "extras": {"uri": "tel:123"}},
             {**valid, "schema_version": 2},
@@ -149,6 +148,15 @@ class ApplicationTests(bootstrap.AssistantSecurityFixture):
             {"capability_id": "application.open", "application_id": "spotify"},
         ):
             self.assertEqual(self.create(action).status_code, 422)
+        approved = self.create(
+            {
+                **valid,
+                "application_id": "youtube",
+                "package_id": "com.google.android.youtube",
+            },
+            step_id=3,
+        )
+        self.assertEqual(approved.status_code, 200, approved.text)
 
     def test_scope_parent_owner_device_and_shared_execution_gate(self):
         for token in (self.token, self.other_token, self.management, self.volume_token):
@@ -280,7 +288,7 @@ class ApplicationTests(bootstrap.AssistantSecurityFixture):
 
 
 class TursoApplicationTests(ApplicationTests):
-    setUp = volume_tests.TursoAssistantVolumeTests.setUp
+    setUp = volume_tests.AssistantVolumeFixture.setUp_turso
 
 
 if __name__ == "__main__":

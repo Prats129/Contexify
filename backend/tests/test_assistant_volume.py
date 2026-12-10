@@ -379,7 +379,7 @@ class AssistantVolumeTests(AssistantVolumeFixture):
                 conn.execute(
                     "SELECT MAX(version) AS version FROM assistant_schema_versions"
                 ).fetchone()["version"],
-                8,
+                10,
             )
         response = self.create()
         self.assertEqual(response.headers["cache-control"], "no-store")

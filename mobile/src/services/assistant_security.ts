@@ -12,6 +12,8 @@ import {
   alarmDraft,
   alarmHandoffResult,
   type AlarmDraft,
+  type ClockTimerAction,
+  validateClockTimerAction,
   reminderDraft,
   reminderSnapshot,
   reminderResult,
@@ -23,6 +25,10 @@ import {
   planningPath,
   conversationPath,
   type ConversationContext,
+  type ConversationOutcome,
+  type SystemTarget,
+  isMediaPlaybackTarget,
+  isSystemTarget,
   operationPlan,
   operationResult,
   supportedOperationPlan,
@@ -200,6 +206,7 @@ export function createAssistantDeviceSecurity(
     userId: string,
     percent: number,
     contextId?: string,
+    requirePrompt = false,
   ): Promise<VolumeExecutionResult> {
     const bridge = controlBridge(mode);
     if (
@@ -236,6 +243,8 @@ export function createAssistantDeviceSecurity(
       if (generation !== version || binding.host !== selectedHost)
         throw new Error("Device control request was cancelled.");
       // The native module obtains its own real scope and owns every authorization/OS step.
+      const unpromptedArgs: [] | [true] =
+        !requirePrompt && bridge.requiresActionConfirmation ? [true] : [];
       const result =
         contextId !== undefined
           ? await bridge.executeVolumeFromContext!(
@@ -245,6 +254,7 @@ export function createAssistantDeviceSecurity(
               management.access_token,
               percent,
               contextId,
+              ...unpromptedArgs,
             )
           : mode === "volume"
             ? await bridge.executeVolume!(
@@ -253,6 +263,7 @@ export function createAssistantDeviceSecurity(
                 binding.installationId,
                 management.access_token,
                 percent,
+                ...unpromptedArgs,
               )
             : await bridge.executeBrightness!(
                 binding.host,
@@ -260,6 +271,7 @@ export function createAssistantDeviceSecurity(
                 binding.installationId,
                 management.access_token,
                 percent,
+                ...unpromptedArgs,
               );
       if (generation !== version)
         throw new Error(
@@ -290,7 +302,16 @@ export function createAssistantDeviceSecurity(
         )
       )
         return false;
-      return supportedOperationPlan(plan, capabilities);
+      return (
+        supportedOperationPlan(plan, capabilities) &&
+        (typeof bridge.createApplicationPlanId === "function" ||
+          plan.steps.every(
+            ({ action }) =>
+              action.capability_id !== "application.open" ||
+              action.application_id === "spotify" ||
+              action.application_id === "clock",
+          ))
+      );
     } catch {
       return false;
     }
@@ -298,6 +319,7 @@ export function createAssistantDeviceSecurity(
   async function planControl(
     userId: string,
     plan?: OperationPlan,
+    requirePrompt = false,
   ): Promise<OperationResult | OperationResult[]> {
     const bridge = controlBridge("volume");
     if (!bridge.executePlanV2 || !bridge.reconcilePlansV2)
@@ -321,6 +343,9 @@ export function createAssistantDeviceSecurity(
             binding.installationId,
             management.access_token,
             JSON.stringify(plan),
+            ...(!requirePrompt && bridge.requiresActionConfirmation
+              ? [true as const]
+              : []),
           )
         : await bridge.reconcilePlansV2(
             binding.host,
@@ -369,6 +394,12 @@ export function createAssistantDeviceSecurity(
       throw new Error(
         "Alarm handoffs require an updated compatible Android build.",
       );
+    return bridge;
+  }
+  function timerBridge() {
+    const bridge = alarmBridge();
+    if (!bridge.executeClockTimer)
+      throw new Error("Clock timers require an updated Android build.");
     return bridge;
   }
   async function privateControlRequest<T>(
@@ -868,6 +899,60 @@ export function createAssistantDeviceSecurity(
         alarmBridge,
       );
     },
+    supportsClockTimer() {
+      try {
+        timerBridge();
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async requestClockTimer(
+      userId: string,
+      action: ClockTimerAction,
+      operationId?: string,
+      expiresAt = Date.now() / 1000 + 120,
+    ): Promise<ConversationOutcome> {
+      const timer = validateClockTimerAction(action);
+      const clock = timer.clock ?? "auto";
+      if (expiresAt <= Date.now() / 1000) return "cancelled";
+      return privateControlRequest<ConversationOutcome>(
+        userId,
+        async (bridge, selected, token) => {
+          const id = operationId ?? bridge.createApplicationPlanId?.();
+          if (!id || expiresAt <= Date.now() / 1000) return "cancelled";
+          try {
+            return await bridge.executeClockTimer!(
+              selected.host,
+              userId,
+              selected.installationId,
+              token,
+              JSON.stringify({
+                duration_seconds: timer.duration_seconds,
+                clock,
+              }),
+              id,
+              expiresAt,
+            );
+          } catch (error) {
+            if (
+              (error as { code?: string } | null)?.code === "ERR_ALARM_HANDLER"
+            )
+              return "unsupported";
+            throw error;
+          }
+        },
+        (value) => {
+          if (value === "unsupported" || value === "cancelled") return value;
+          const result = alarmHandoffResult(value, "set_timer", clock);
+          return result.outcome === "handoff_requested" &&
+            !result.receipt_recorded
+            ? "outcome_unknown"
+            : result.outcome;
+        },
+        timerBridge,
+      );
+    },
     reminderSupported(): boolean {
       try {
         reminderBridge();
@@ -1015,9 +1100,113 @@ export function createAssistantDeviceSecurity(
         await api.clearReminderData();
     },
     supportsPlan,
+    requiresActionConfirmation(
+      capability: string,
+      target?: SystemTarget,
+      stepCount = 1,
+    ) {
+      try {
+        return (
+          controlBridge("volume").requiresActionConfirmation?.(
+            capability,
+            target ?? null,
+            stepCount,
+          ) !== false
+        );
+      } catch {
+        return true;
+      }
+    },
+    supportsSystemControl() {
+      try {
+        return (
+          typeof controlBridge("volume").executeSystemControl === "function"
+        );
+      } catch {
+        return false;
+      }
+    },
+    supportsMediaPlayback() {
+      try {
+        return controlBridge("volume").systemControlsVersion?.() === 2;
+      } catch {
+        return false;
+      }
+    },
+    async runSystemControl(
+      userId: string,
+      target: SystemTarget,
+      operationId?: string,
+      expiresAt?: number,
+      requirePrompt = false,
+    ): Promise<ConversationOutcome> {
+      if (!isSystemTarget(target))
+        throw Error("Unsupported Android system action.");
+      const bridge = controlBridge("volume");
+      if (
+        isMediaPlaybackTarget(target) &&
+        bridge.systemControlsVersion?.() !== 2
+      )
+        return "unsupported";
+      const id = operationId ?? bridge.createApplicationPlanId?.();
+      const expiry = expiresAt ?? Date.now() / 1000 + 120;
+      if (!bridge.executeSystemControl || !id) return "unsupported";
+      if (controlBusy || busy)
+        throw Error("A device operation is already in progress.");
+      controlBusy = true;
+      const generation = version;
+      try {
+        const binding = await readBinding(userId);
+        if (!binding) return "unsupported";
+        const management = await api.openSession(userId);
+        const selectedHost = await host();
+        if (binding.host !== selectedHost || generation !== version)
+          return "cancelled";
+        const outcome = await bridge.executeSystemControl(
+          binding.host,
+          userId,
+          binding.installationId,
+          management.access_token,
+          !requirePrompt && bridge.requiresActionConfirmation
+            ? { target, allowUnprompted: true }
+            : target,
+          id,
+          expiry,
+        );
+        if (generation !== version) return "outcome_unknown";
+        const success = target.startsWith("flashlight_")
+          ? "verified"
+          : "handoff_requested";
+        if (outcome === success) return success;
+        return outcome === "failed" ||
+          outcome === "cancelled" ||
+          outcome === "unsupported"
+          ? outcome
+          : "outcome_unknown";
+      } finally {
+        controlBusy = false;
+      }
+    },
+    supportsExpandedAppCatalog() {
+      try {
+        return (
+          typeof controlBridge("volume").createApplicationPlanId === "function"
+        );
+      } catch {
+        return false;
+      }
+    },
+    createApplicationPlanId() {
+      try {
+        return controlBridge("volume").createApplicationPlanId?.();
+      } catch {
+        return undefined;
+      }
+    },
     async executePlan(
       userId: string,
       plan: OperationPlan,
+      requirePrompt = false,
     ): Promise<OperationResult> {
       const snapshot = operationPlan(
         plan.plan_id,
@@ -1033,7 +1222,11 @@ export function createAssistantDeviceSecurity(
         throw new Error(
           "The whole plan must be supported before any step can run.",
         );
-      return planControl(userId, snapshot) as Promise<OperationResult>;
+      return planControl(
+        userId,
+        snapshot,
+        requirePrompt,
+      ) as Promise<OperationResult>;
     },
     async reconcilePlans(userId: string): Promise<OperationResult[]> {
       return planControl(userId) as Promise<OperationResult[]>;
@@ -1087,8 +1280,9 @@ export function createAssistantDeviceSecurity(
       userId: string,
       percent: number,
       contextId: string,
+      requirePrompt = false,
     ): Promise<VolumeExecutionResult> {
-      return changeControl("volume", userId, percent, contextId);
+      return changeControl("volume", userId, percent, contextId, requirePrompt);
     },
     planningContext(
       userId: string,
@@ -1116,8 +1310,9 @@ export function createAssistantDeviceSecurity(
     async changeVolume(
       userId: string,
       percent: number,
+      requirePrompt = false,
     ): Promise<VolumeExecutionResult> {
-      return changeControl("volume", userId, percent);
+      return changeControl("volume", userId, percent, undefined, requirePrompt);
     },
     async enableBrightness(userId: string): Promise<void> {
       controlBridge("brightness");
@@ -1132,8 +1327,15 @@ export function createAssistantDeviceSecurity(
     async changeBrightness(
       userId: string,
       percent: number,
+      requirePrompt = false,
     ): Promise<VolumeExecutionResult> {
-      return changeControl("brightness", userId, percent);
+      return changeControl(
+        "brightness",
+        userId,
+        percent,
+        undefined,
+        requirePrompt,
+      );
     },
     async enroll(userId: string): Promise<DeviceResponse> {
       if (busy) throw new Error("Device enrollment is already in progress.");

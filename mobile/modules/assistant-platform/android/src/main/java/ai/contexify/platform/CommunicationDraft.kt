@@ -3,7 +3,7 @@ package ai.contexify.platform
 /** Pure policy, independent of Android intents and contact permissions. */
 internal data class CommunicationDraft(val kind: String, val number: String, val body: String) {
   init {
-    require(kind in setOf("dial", "sms"))
+    require(kind in setOf("dial", "sms", "whatsapp"))
     require(Regex("\\+[1-9][0-9]{7,14}").matches(number))
     require(body.length <= 1000)
     require(body.none { it.code in 0..9 || it.code in 11..31 || it.code in 127..159 ||

@@ -30,7 +30,9 @@ internal object DeviceControlReadiness {
         else -> "available"
       }
     }.getOrDefault("unavailable")
-    val catalog = ReviewedApplications.packages.mapValues { (_, packages) ->
+    // This diagnostic's v1 payload covers the original Spotify and Clock checks.
+    val catalog = listOf("spotify", "clock").associateWith { application ->
+      val packages = ReviewedApplications.packages.getValue(application)
       if (!active) "unavailable" else runCatching {
         if (packages.any { context.packageManager.getLaunchIntentForPackage(it) != null })
           "available" else "no_reviewed_handler"

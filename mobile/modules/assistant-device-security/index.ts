@@ -42,6 +42,15 @@ interface SecurityModule {
     payload: string,
   ): Promise<unknown>;
   cancelAlarmHandoffs?(): Promise<void>;
+  executeClockTimer?(
+    origin: string,
+    userId: string,
+    installationId: string,
+    managementToken: string,
+    payload: string,
+    operationId: string,
+    expiresAt: number,
+  ): Promise<unknown>;
   reminderSupport?(): boolean;
   readReminders?(
     origin: string,
@@ -76,12 +85,29 @@ interface SecurityModule {
   clearReminders?(): Promise<void>;
   /** Compiled support only; never grants authority. Missing on older binaries. */
   operationCapabilitiesV2?(): unknown;
+  systemControlsVersion?(): number;
+  requiresActionConfirmation?(
+    capability: string,
+    target: string | null,
+    stepCount: number,
+  ): boolean;
+  createApplicationPlanId?(): string;
+  executeSystemControl?(
+    origin: string,
+    userId: string,
+    installationId: string,
+    managementToken: string,
+    target: string | { target: string; allowUnprompted: true },
+    operationId: string,
+    expiresAt: number,
+  ): Promise<unknown>;
   executePlanV2?(
     origin: string,
     userId: string,
     installationId: string,
     managementToken: string,
     planJson: string,
+    allowUnprompted?: true,
   ): Promise<unknown>;
   reconcilePlansV2?(
     origin: string,
@@ -101,6 +127,7 @@ interface SecurityModule {
     managementToken: string,
     percent: number,
     contextId: string,
+    allowUnprompted?: true,
   ): Promise<unknown>;
   executeVolume?(
     origin: string,
@@ -108,6 +135,7 @@ interface SecurityModule {
     installationId: string,
     managementToken: string,
     percent: number,
+    allowUnprompted?: true,
   ): Promise<unknown>;
   cancelVolume?(): Promise<void>;
   executeBrightness?(
@@ -116,6 +144,7 @@ interface SecurityModule {
     installationId: string,
     managementToken: string,
     percent: number,
+    allowUnprompted?: true,
   ): Promise<unknown>;
   cancelBrightness?(): Promise<void>;
   /** Android-only, read-only hints. A report never grants execution authority. */

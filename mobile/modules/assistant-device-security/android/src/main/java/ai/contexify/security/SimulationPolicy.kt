@@ -61,7 +61,7 @@ internal object SimulationPolicy {
       "application.open" -> {
         exactKeys(action, setOf("capability_id", "schema_version", "application_id"))
         val application = action.getString("application_id")
-        require(application in listOf("spotify", "clock"))
+        require(ReviewedApplications.packages.containsKey(application))
         "Open $application"
       }
       else -> throw IllegalArgumentException("Unregistered simulation capability.")

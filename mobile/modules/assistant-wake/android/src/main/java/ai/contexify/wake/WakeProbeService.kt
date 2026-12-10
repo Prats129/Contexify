@@ -115,12 +115,14 @@ class WakeProbeService : Service() {
         "listening" -> "Listening"
         "processing" -> "Thinking"
         "responding" -> "Speaking; you can interrupt"
+        "acting" -> "Applying device action"
         "approval" -> "Confirmation required; open and unlock Contexify"
+        "return_to_app" -> "Open and unlock Contexify to apply the action"
         else -> return
       }
-      service.liveApproval = phase == "approval"
+      service.liveActionPending = phase == "approval" || phase == "acting" || phase == "return_to_app"
       service.liveMuted = muted
-      status = if (muted) "Live microphone muted" else message
+      status = if (muted && !service.liveActionPending) "Live microphone muted" else message
       service.liveNotice(status)
     }
     fun readyLive(owner: String, id: String) {
@@ -129,7 +131,7 @@ class WakeProbeService : Service() {
       if (live.ready(owner, id, SystemClock.elapsedRealtime())) {
         service.activationDeadline?.let { main.removeCallbacks(it) }; service.activationDeadline = null
         status = "Live conversation listening"
-        if (!service.liveNotice("Listening. You can interrupt; actions still need approval.")) return
+        if (!service.liveNotice("Listening. You can interrupt at any time.")) return
         service.playReadyCue()
         service.publishLive()
         service.liveDeadline = Runnable { service.endLive() }.also { main.postDelayed(it, 600000) }
@@ -196,7 +198,7 @@ class WakeProbeService : Service() {
   private var liveDeadline: Runnable? = null
   private var authorityDeadline: Runnable? = null
   @Volatile private var liveMuted = false
-  private var liveApproval = false
+  private var liveActionPending = false
   private var permissionWatch: Runnable? = null
   private val callMode = AudioManager.OnModeChangedListener { mode ->
     if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_RINGTONE)
@@ -240,7 +242,7 @@ class WakeProbeService : Service() {
     val id = live.detect(SystemClock.elapsedRealtime()) ?: kotlin.run { stopCheck("Live authorization expired"); return }
     WakeCaptureLease.release(OWNER)
     liveMuted = false
-    liveApproval = false
+    liveActionPending = false
     status = "Wake detected; connecting Live conversation"
     if (!liveNotice(status)) return
     try {
@@ -286,7 +288,7 @@ class WakeProbeService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     if (intent?.action == END_LIVE) { endLive(); return START_NOT_STICKY }
     if (intent?.action == MUTE_LIVE) {
-      if (run?.live?.phase == LiveWakeSession.Phase.LIVE && !liveApproval) {
+      if (run?.live?.phase == LiveWakeSession.Phase.LIVE && !liveActionPending) {
         liveMuted = !liveMuted
         try { if (liveMuted) NativeRecorderControl.pause() else NativeRecorderControl.resume() }
         catch (_: RuntimeException) { stopCheck("Audio unavailable; hands-free stopped") }
@@ -409,7 +411,7 @@ class WakeProbeService : Service() {
       fun action(name: String) = PendingIntent.getService(this, 0,
         Intent(this, WakeProbeService::class.java).setAction(name), PendingIntent.FLAG_IMMUTABLE)
       builder.addAction(Notification.Action.Builder(null, "End conversation", action(END_LIVE)).build())
-      if (run?.live?.phase == LiveWakeSession.Phase.LIVE && !liveApproval)
+      if (run?.live?.phase == LiveWakeSession.Phase.LIVE && !liveActionPending)
         builder.addAction(Notification.Action.Builder(null, if (liveMuted) "Unmute" else "Mute", action(MUTE_LIVE)).build())
     }
     packageManager.getLaunchIntentForPackage(packageName)?.let { launch ->
@@ -561,7 +563,7 @@ class WakeProbeService : Service() {
           if (locked()) { commandEnded(current, "Locked; command discarded"); return }
           announced = true
           status = "Speak now - after the two quick tones ($language)"
-          updateNotice("Speak now - command microphone ready. Actions still need approval.")
+          updateNotice("Speak now - command microphone ready.")
           playReadyCue()
         }
         override fun onResults(results: Bundle?) {

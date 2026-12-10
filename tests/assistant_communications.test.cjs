@@ -16,6 +16,44 @@ function deferred() {
 }
 const valid = { kind: "sms", number: "+12025550123", body: "Test only" };
 
+test("named commands keep the number blank and reject mixed or unsupported call targets", () => {
+  assert.deepEqual(core.localCommunicationCommand("Call Rahul."), {
+    kind: "dial",
+    number: "",
+    body: "",
+    contactName: "Rahul",
+  });
+  assert.deepEqual(
+    core.localCommunicationCommand("Text Mom saying See you soon!"),
+    {
+      kind: "sms",
+      number: "",
+      body: "See you soon!",
+      contactName: "Mom",
+    },
+  );
+  for (const text of [
+    "Call Rahul and Mom",
+    "Call Rahul on WhatsApp",
+    "Call two contacts",
+    "Do not call Rahul",
+  ])
+    assert.equal(core.localCommunicationCommand(text), undefined);
+});
+
+test("WhatsApp commands keep their recipient and complete message in the local draft", () => {
+  assert.deepEqual(
+    core.localCommunicationCommand(
+      "Send a WhatsApp message to Rahul saying A&B?",
+    ),
+    { kind: "whatsapp", number: "", body: "A&B?", contactName: "Rahul" },
+  );
+  assert.equal(
+    core.communicationDraft({ ...valid, kind: "whatsapp" }).kind,
+    "whatsapp",
+  );
+});
+
 test("communication policy freezes one explicit international target without inventing a country", () => {
   const input = { ...valid, number: "+1 (202) 555-0123" };
   const result = core.communicationDraft(input);
@@ -152,6 +190,7 @@ test("missing/old bridges and web provide a manual alternative without a native 
       picker: false,
       dial: false,
       sms: false,
+      whatsapp: false,
     });
     await assert.rejects(f.port.open(valid), /unavailable/);
     assert.equal(f.calls.opens.length, 0);
@@ -251,6 +290,7 @@ test("stale support responses are boolean-normalized; unsupported ports do not r
     picker: false,
     dial: false,
     sms: true,
+    whatsapp: false,
   });
   assert.equal(f.calls.picks.length + f.calls.opens.length, 0);
   f.state.currentState = "background";

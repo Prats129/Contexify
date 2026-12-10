@@ -45,7 +45,14 @@ export type CreateTaskRequest = {
 export type OpenApplicationAction = {
   capability_id: "application.open";
   schema_version?: 1;
-  application_id: "spotify" | "clock";
+  application_id:
+    | "spotify"
+    | "clock"
+    | "whatsapp"
+    | "youtube"
+    | "google_maps"
+    | "chrome"
+    | "gmail";
 };
 
 export type PlanningActions = {
@@ -390,4 +397,25 @@ export type ConversationTicket = {
   expires_at: number;
   connect_before: number;
   protocol_version?: 1;
+};
+
+export type SystemControlAction = {
+  capability_id: "system.control";
+  schema_version?: 1;
+  target:
+    | "flashlight_on"
+    | "flashlight_off"
+    | "wifi_settings"
+    | "bluetooth_settings"
+    | "media_play"
+    | "media_pause"
+    | "media_next"
+    | "media_previous";
+};
+
+export type ClockTimerAction = {
+  capability_id: "clock.timer";
+  schema_version?: 1;
+  duration_seconds: number;
+  clock?: "auto" | "google" | "android" | "samsung";
 };

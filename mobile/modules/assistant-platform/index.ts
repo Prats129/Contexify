@@ -2,10 +2,18 @@ import { requireOptionalNativeModule, type EventSubscription } from "expo";
 import type { CommunicationOutcome } from "@contexify/assistant-core";
 
 export interface AssistantPlatformModule {
+  openAndroidAppScreen?(
+    target: string,
+    value: string,
+  ): Promise<"screen_requested" | "invalid_destination" | "unavailable">;
+  openAndroidCalendarEditor?(
+    draft: string | null,
+  ): Promise<"editor_requested" | "invalid_draft" | "unavailable">;
   communicationSupport?(): Promise<{
     picker: boolean;
     dial: boolean;
     sms: boolean;
+    whatsapp?: boolean;
   }>;
   pickPhoneNumber?(requestId: string): Promise<{
     outcome: "selected" | "cancelled" | "outcome_unknown";

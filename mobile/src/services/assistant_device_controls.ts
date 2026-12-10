@@ -1,6 +1,8 @@
 import type { PercentExecutionResult } from "../../modules/assistant-device-security";
 import type {
   ConversationAccess,
+  ConversationOutcome,
+  SystemTarget,
   OperationPlan,
   OperationResult,
   PlanningAccess,
@@ -10,6 +12,7 @@ import type {
   ReminderCopyPage,
   AlarmDraft,
   AlarmHandoffResult,
+  ClockTimerAction,
   AppleAlarmDraft,
   AppleAlarmSnapshot,
 } from "@contexify/assistant-core";
@@ -29,6 +32,13 @@ export interface DeviceControls {
     userId: string,
     draft: AlarmDraft,
   ): Promise<AlarmHandoffResult>;
+  supportsClockTimer?(): boolean;
+  requestClockTimer?(
+    userId: string,
+    action: ClockTimerAction,
+    operationId?: string,
+    expiresAt?: number,
+  ): Promise<ConversationOutcome>;
   reminderSupported?(): boolean;
   readReminders?(userId: string): Promise<ReminderSnapshot>;
   createReminder?(
@@ -46,13 +56,34 @@ export interface DeviceControls {
   saveReminderCopy?(userId: string, id: string): Promise<void>;
   requestReminderNotifications?(): Promise<boolean>;
   supportsPlan?(plan: OperationPlan): boolean;
-  executePlan?(userId: string, plan: OperationPlan): Promise<OperationResult>;
+  requiresActionConfirmation?(
+    capability: string,
+    target?: SystemTarget,
+    stepCount?: number,
+  ): boolean;
+  supportsExpandedAppCatalog?(): boolean;
+  supportsSystemControl?(): boolean;
+  supportsMediaPlayback?(): boolean;
+  runSystemControl?(
+    userId: string,
+    target: SystemTarget,
+    operationId?: string,
+    expiresAt?: number,
+    requirePrompt?: boolean,
+  ): Promise<ConversationOutcome>;
+  createApplicationPlanId?(): string | undefined;
+  executePlan?(
+    userId: string,
+    plan: OperationPlan,
+    requirePrompt?: boolean,
+  ): Promise<OperationResult>;
   reconcilePlans?(userId: string): Promise<OperationResult[]>;
   readVolumeContext?(userId: string, signal: AbortSignal): Promise<unknown>;
   changeVolumeFromContext?(
     userId: string,
     percent: number,
     contextId: string,
+    requirePrompt?: boolean,
   ): Promise<PercentExecutionResult>;
   planningContext?: PlanningAccess["planningContext"];
   conversationContext?: ConversationAccess["conversationContext"];
@@ -63,11 +94,13 @@ export interface DeviceControls {
   changeVolume(
     userId: string,
     percent: number,
+    requirePrompt?: boolean,
   ): Promise<PercentExecutionResult>;
   enableBrightness?(userId: string): Promise<void>;
   changeBrightness?(
     userId: string,
     percent: number,
+    requirePrompt?: boolean,
   ): Promise<PercentExecutionResult>;
   cancel(): void;
 }

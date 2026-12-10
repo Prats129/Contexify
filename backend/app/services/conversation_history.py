@@ -53,6 +53,8 @@ def action_record(
         "media_volume.set": "assistant_volume_tasks",
         "brightness.set_app": "assistant_brightness_tasks",
         "application.open": "assistant_application_tasks",
+        "system.control": "assistant_system_tasks",
+        "clock.timer": "assistant_alarm_tasks",
     }.get(capability)
     record = {
         "id": key,
@@ -61,9 +63,12 @@ def action_record(
         "evidence": "client_report",
     }
     if table and device_id:
+        request_filter = (
+            " AND request_kind='set_timer'" if capability == "clock.timer" else ""
+        )
         with get_db_connection() as conn:
             row = conn.execute(
-                f"SELECT id,state,result_json FROM {table} WHERE user_id=? AND device_id=? AND idempotency_key=?",
+                f"SELECT id,state,result_json FROM {table} WHERE user_id=? AND device_id=? AND idempotency_key=?{request_filter}",
                 (user_id, device_id, f"v2_{key}_1_0"),
             ).fetchone()
         if row:

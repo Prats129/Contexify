@@ -50,4 +50,13 @@ class AlarmRequestTest {
     rejected { AlarmRequest("show_alarms", "", "private", emptyList(), "auto") }
     rejected { AlarmRequest("show_alarms", "", "", listOf(2), "auto") }
   }
+  @Test fun timersRequireABoundedDurationAndNoAlarmFields() {
+    val timer = AlarmRequest("set_timer", "", "", emptyList(), "samsung", 300)
+    assertNull(timer.next(now, zone))
+    for (duration in listOf(null, 0, 86401)) rejected { timer.copy(durationSeconds = duration) }
+    rejected { timer.copy(time = "07:00") }
+    rejected { timer.copy(days = listOf(2)) }
+    rejected { timer.copy(label = "Unreviewed") }
+    rejected { request().copy(durationSeconds = 300) }
+  }
 }

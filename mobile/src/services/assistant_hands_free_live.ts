@@ -1,7 +1,8 @@
 import { AppState, Platform } from "react-native";
-import type {
-  ConversationContext,
-  ConversationState,
+import {
+  conversationActionPending,
+  type ConversationContext,
+  type ConversationState,
 } from "@contexify/assistant-core";
 import {
   assistantWake,
@@ -178,15 +179,17 @@ export function createHandsFreeLive(
             }
           },
           update(state) {
+            const actionPending = conversationActionPending(state.phase);
             if (
               active !== activation ||
               !ready ||
-              !["listening", "processing", "responding", "approval"].includes(
-                state.phase,
-              )
+              (!actionPending &&
+                !["listening", "processing", "responding"].includes(
+                  state.phase,
+                ))
             )
               return;
-            const muted = Boolean(state.muted) || state.phase === "approval";
+            const muted = Boolean(state.muted) || actionPending;
             const key = `${state.phase}:${muted}`;
             if (appearance === key) return;
             appearance = key;

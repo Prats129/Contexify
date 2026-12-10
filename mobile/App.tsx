@@ -126,6 +126,8 @@ export default function App() {
   // Global State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [privateCommandsOpen, setPrivateCommandsOpen] = useState(false);
+  const [privateWakeMode, setPrivateWakeMode] = useState(false);
   const [liveChatId, setLiveChatId] = useState<string | null>(null);
   const [voicePreparing, setVoicePreparing] = useState(false);
   const [liveState, setLiveState] = useState<ConversationState>({
@@ -143,6 +145,7 @@ export default function App() {
     setLiveState({ phase: "idle", message: "", turns: [] });
     setVoiceConsent(null);
     setVoiceConsentKey("");
+    setPrivateWakeMode(false);
   }, [currentUser?.id]);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [backgroundWakeOpen, setBackgroundWakeOpen] = useState(false);
@@ -183,7 +186,7 @@ export default function App() {
       !isAuthReady ||
       !currentUser ||
       !backgroundWakeAvailable ||
-      wakeLiveAvailable
+      (wakeLiveAvailable && !privateWakeMode)
     )
       return;
     const subscription = subscribeHandsFreeCommands(
@@ -206,6 +209,7 @@ export default function App() {
     currentUser?.id,
     backgroundWakeAvailable,
     wakeLiveAvailable,
+    privateWakeMode,
   ]);
 
   useEffect(() => {
@@ -258,9 +262,12 @@ export default function App() {
     setHandsFreeCommand(null);
     handsFreeSubscription.current?.closeCommand();
     setIsAssistantOpen(false);
+    setPrivateCommandsOpen(false);
+    if (privateCommandsOpen) void resumeAutomaticWake.current(true);
   };
   useEffect(() => {
     if (!isAssistantOpen) {
+      setPrivateCommandsOpen(false);
       handsFreeSubscription.current?.closeCommand();
       setHandsFreeCommand(null);
     }
@@ -1443,8 +1450,10 @@ export default function App() {
     return created.id;
   }
 
-  const resumeAutomaticWake = useRef<() => Promise<void>>(async () => {});
-  resumeAutomaticWake.current = async () => {
+  const resumeAutomaticWake = useRef<(leavingPrivate?: boolean) => Promise<void>>(
+    async () => {},
+  );
+  resumeAutomaticWake.current = async (leavingPrivate) => {
     const owner = currentUserRef.current,
       manager = handsFreeLiveRef.current;
     if (
@@ -1453,6 +1462,7 @@ export default function App() {
       owner.id.startsWith("guest_") ||
       !manager ||
       manager.chat ||
+      (privateCommandsOpen && !leavingPrivate) ||
       liveChatIdRef.current ||
       autoWakePausedRef.current ||
       autoWakeBusyRef.current ||
@@ -2847,10 +2857,18 @@ export default function App() {
                   if (conversationStore.active.sessionId === liveChatId)
                     void loadHistoryPage("latest", undefined, false, true);
                 }}
-                onClose={() => {
+                privateCommandsAvailable={
+                  process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true"
+                }
+                onClose={(openPrivateCommands) => {
                   liveChatIdRef.current = null;
                   setLiveChatId(null);
-                  void resumeAutomaticWake.current();
+                  if (openPrivateCommands) {
+                    setPrivateCommandsOpen(true);
+                    setIsAssistantOpen(true);
+                  } else {
+                    void resumeAutomaticWake.current();
+                  }
                   if (conversationStore.active.sessionId === liveChatId)
                     void loadHistoryPage("latest", undefined, true);
                 }}
@@ -2978,6 +2996,7 @@ export default function App() {
               volumeControls={apiService.assistantSecurity}
               volumeUserId={isAuthReady ? currentUser?.id : undefined}
               handsFreeCommand={handsFreeCommand}
+              openLocalCommands={privateCommandsOpen}
               onHandsFreeCommandComplete={(id) => {
                 handsFreeSubscription.current?.closeCommand(id);
               }}
@@ -2996,8 +3015,16 @@ export default function App() {
             <HandsFreeMode
               key={currentUser.id}
               ownerUserId={currentUser.id}
+              onTogglePrivate={
+                wakeLiveAvailable && backgroundWakeAvailable
+                  ? () => setPrivateWakeMode((value) => !value)
+                  : undefined
+              }
+              beforeStartPrivate={
+                wakeLiveAvailable ? () => disableAutomaticVoice() : undefined
+              }
               onStartLive={
-                wakeLiveAvailable
+                wakeLiveAvailable && !privateWakeMode
                   ? async (signal) => {
                       const manager = handsFreeLiveRef.current;
                       if (!manager || signal.aborted)
@@ -3066,7 +3093,9 @@ export default function App() {
                   : undefined
               }
               onStopLive={
-                wakeLiveAvailable ? () => disableAutomaticVoice() : undefined
+                wakeLiveAvailable && !privateWakeMode
+                  ? () => disableAutomaticVoice()
+                  : undefined
               }
               theme={theme}
               onClose={() => setBackgroundWakeOpen(false)}

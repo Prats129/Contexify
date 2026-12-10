@@ -40,10 +40,16 @@ class BrightnessAction(SecurityModel):
     percent: int = Field(ge=10, le=100)
 
 
+LegacyApplicationId = Literal["spotify", "clock"]
+ReviewedApplicationId = Literal[
+    "spotify", "clock", "whatsapp", "youtube", "google_maps", "chrome", "gmail"
+]
+
+
 class OpenApplicationAction(SecurityModel):
     capability_id: Literal["application.open"]
     schema_version: VersionOne = 1
-    application_id: Literal["spotify", "clock"]
+    application_id: ReviewedApplicationId
 
 
 ActionInput = Annotated[

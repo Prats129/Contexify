@@ -14,10 +14,12 @@ internal data class ApplicationTarget(val applicationId: String, val packageId: 
 
 /** Resolve every handler before ANY plan effect. No arbitrary intents, data, extras or grants. */
 internal object ApplicationHandoff {
+  private val clockActions = setOf(AlarmClock.ACTION_SET_ALARM, AlarmClock.ACTION_SHOW_ALARMS, AlarmClock.ACTION_SET_TIMER)
+
   @Suppress("DEPRECATION")
   private fun candidate(context: Context, application: String, target: String, action: String = Intent.ACTION_MAIN): ApplicationTarget? {
     require(ReviewedApplications.valid(application, target))
-    require(action in setOf(Intent.ACTION_MAIN, AlarmClock.ACTION_SET_ALARM, AlarmClock.ACTION_SHOW_ALARMS))
+    require(action == Intent.ACTION_MAIN || action in clockActions)
     val manager = context.packageManager
     val query = Intent(action).setPackage(target)
     if (action == Intent.ACTION_MAIN) query.addCategory(Intent.CATEGORY_LAUNCHER)
@@ -52,7 +54,7 @@ internal object ApplicationHandoff {
     // The OS accepted a launcher request. This does not prove visibility, playback or delivery.
   }
   fun resolveClock(context: Context, action: String, selectedPackage: String?): ApplicationTarget {
-    require(action in setOf(AlarmClock.ACTION_SET_ALARM, AlarmClock.ACTION_SHOW_ALARMS))
+    require(action in clockActions)
     val packages = requireNotNull(ReviewedApplications.packages["clock"])
     require(selectedPackage == null || selectedPackage in packages)
     val available = packages.filter { selectedPackage == null || selectedPackage == it }.mapNotNull {

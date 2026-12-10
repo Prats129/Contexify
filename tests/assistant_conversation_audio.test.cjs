@@ -13,6 +13,7 @@ function mobileFixture({
   pendingRoute = false,
   wakeAllowed = false,
   selectedCategory = "Built-in Speaker",
+  setAudioSessionActivity = async () => {},
 } = {}) {
   const events = new Map(),
     notices = [],
@@ -155,7 +156,7 @@ function mobileFixture({
       RecordingNotificationManager: notification,
       AudioManager: {
         setSystemOptions() {},
-        setAudioSessionActivity: async () => {},
+        setAudioSessionActivity,
         getCommunicationDevice: async () => route,
         setCommunicationDevice: async (device) => {
           routeRequests.push(device);
@@ -187,6 +188,63 @@ function mobileFixture({
     releaseNotice: () => releaseNotice(),
   };
 }
+
+test("Android releases Live audio for a media command and never restores it after End", async () => {
+  for (const endDuringCommand of [false, true]) {
+    const activity = [];
+    const f = mobileFixture({
+      async setAudioSessionActivity(active) {
+        activity.push(active);
+      },
+    });
+    const audio = f.createMobileConversationAudio();
+    await audio.start(
+      () => {},
+      () => {},
+      () => {},
+    );
+    const result = await audio.withMediaPlayback(
+      new AbortController().signal,
+      async () => {
+        assert.deepEqual(activity, [true, false]);
+        if (endDuringCommand) await audio.close();
+        return "handoff_requested";
+      },
+    );
+    assert.equal(result, "handoff_requested");
+    assert.deepEqual(activity, [true, false, !endDuringCommand]);
+    if (!endDuringCommand) await audio.close();
+  }
+});
+
+test("Android reports a failed Live audio restart after dispatch without retrying media", async () => {
+  let activations = 0;
+  let failures = 0;
+  let dispatches = 0;
+  const f = mobileFixture({
+    async setAudioSessionActivity(active) {
+      if (active && ++activations === 2) throw Error("Audio focus denied");
+    },
+  });
+  const audio = f.createMobileConversationAudio();
+  await audio.start(
+    () => {},
+    () => {
+      failures++;
+    },
+    () => {},
+  );
+  await assert.rejects(
+    audio.withMediaPlayback(new AbortController().signal, async () => {
+      dispatches++;
+      return "handoff_requested";
+    }),
+    /Audio focus denied/,
+  );
+  assert.equal(dispatches, 1);
+  assert.equal(failures, 1);
+  await audio.close();
+});
 
 test("Android background microphone and notification permissions are separately requested", async () => {
   const f = mobileFixture();

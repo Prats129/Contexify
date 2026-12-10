@@ -21,7 +21,12 @@ from app.assistant.conversation_search import (
     ConversationSearch,
     search_query,
 )
-from app.assistant.conversation_tools import DEVICE_TOOLS, parse_device_action
+from app.assistant.conversation_tools import (
+    DEVICE_TOOLS,
+    SYSTEM_TOOL,
+    TIMER_TOOL,
+    parse_device_action,
+)
 from app.core.concurrency import run_blocking
 from app.core.config import settings
 from app.core.rate_limits import Budget, client_address, consume_budgets
@@ -68,7 +73,15 @@ async def relay(
     *,
     web_search: bool = False,
     voice_end: bool = False,
+    expanded_app_catalog: bool = False,
+    system_controls: int = 0,
+    clock_timers: bool = False,
 ) -> None:
+    device_tools = set(DEVICE_TOOLS)
+    if system_controls:
+        device_tools.add(SYSTEM_TOOL)
+    if clock_timers:
+        device_tools.add(TIMER_TOOL)
     pending: dict[str, tuple[str, str]] = {}
     seen: set[str] = set()
     provider_calls: set[str] = set()
@@ -372,7 +385,7 @@ async def relay(
                             continue
                         if (
                             authority.platform != "android"
-                            or call.name not in DEVICE_TOOLS
+                            or call.name not in device_tools
                         ):
                             await respond(call.id, call.name, "unsupported")
                             continue
@@ -380,7 +393,13 @@ async def relay(
                             await respond(call.id, call.name, "unsupported")
                             continue
                         try:
-                            proposal = parse_device_action(call.name, call.args)
+                            proposal = parse_device_action(
+                                call.name,
+                                call.args,
+                                expanded_app_catalog=expanded_app_catalog,
+                                system_controls=system_controls,
+                                clock_timers=clock_timers,
+                            )
                         except ValueError:
                             await respond(call.id, call.name, "failed")
                             continue
@@ -526,6 +545,22 @@ async def stream(socket: WebSocket):
         authority = await run_in_threadpool(
             conversation.claim_ticket, value["ticket"], origin
         )
+        expanded_app_catalog = (
+            authority.platform == "android"
+            and socket.headers.get("x-contexify-app-catalog") == "2"
+        )
+        system_controls = 0
+        if (
+            authority.platform == "android"
+            and socket.headers.get("x-contexify-system-controls") == "1"
+        ):
+            system_controls = (
+                2 if socket.headers.get("x-contexify-media-playback") == "1" else 1
+            )
+        clock_timers = (
+            authority.platform == "android"
+            and socket.headers.get("x-contexify-clock-timers") == "1"
+        )
         history = []
         if authority.chat_session_id:
             from app.services.conversation_context import prepare_saved_context
@@ -534,12 +569,14 @@ async def stream(socket: WebSocket):
             await run_in_threadpool(conversation.authorize, authority)
         stage = "provider_setup"
         async with asyncio.timeout(15):
-            capabilities = {}
-            if web_search:
-                capabilities["web_search"] = True
-            if voice_end:
-                capabilities["voice_end"] = True
-            context = connect_live(authority.platform, **capabilities)
+            context = connect_live(
+                authority.platform,
+                web_search=web_search,
+                voice_end=voice_end,
+                expanded_app_catalog=expanded_app_catalog,
+                system_controls=system_controls,
+                clock_timers=clock_timers,
+            )
             provider = await context.__aenter__()
         try:
             if authority.chat_session_id:
@@ -561,7 +598,14 @@ async def stream(socket: WebSocket):
                 await run_in_threadpool(conversation.authorize, authority)
             stage = "streaming"
             await relay(
-                socket, provider, authority, web_search=web_search, voice_end=voice_end
+                socket,
+                provider,
+                authority,
+                web_search=web_search,
+                voice_end=voice_end,
+                expanded_app_catalog=expanded_app_catalog,
+                system_controls=system_controls,
+                clock_timers=clock_timers,
             )
         finally:
             # A browser disconnect/server cancellation must not interrupt

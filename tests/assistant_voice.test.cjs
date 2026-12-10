@@ -90,6 +90,34 @@ test("typing works independently of voice, chat, storage and device authority", 
   assert.equal(f.session.getSnapshot().preview, null);
   f.session.dispose();
 });
+
+test("a named Android app produces one native confirmation plan without contacting the planner", async () => {
+  const f = voiceFixture();
+  const session = createCommandSession(
+    f.adapter,
+    "android",
+    {
+      plan: () => assert.fail("Exact app commands are parsed locally"),
+      close() {},
+    },
+    undefined,
+    () => true,
+    () => "11111111-1111-4111-8111-111111111111",
+  );
+  session.setPlanningConsent(true);
+  session.setTranscript("Open Google Maps.");
+  await session.review();
+  assert.equal(
+    session.getSnapshot().preview[0].description,
+    "Open Google Maps.",
+  );
+  assert.equal(
+    session.takeReviewedPlan().steps[0].action.application_id,
+    "google_maps",
+  );
+  assert.equal(session.takeReviewedPlan(), null);
+  session.dispose();
+});
 test("the reported 90% command explains the limit and a corrected draft stays preview-only", () => {
   const f = voiceFixture("web");
   f.session.setTranscript("set volume to 90%");

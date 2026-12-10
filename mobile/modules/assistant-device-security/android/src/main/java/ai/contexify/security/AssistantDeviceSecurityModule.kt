@@ -13,6 +13,9 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
+import expo.modules.kotlin.records.Field
+import expo.modules.kotlin.records.Record
+import expo.modules.kotlin.types.Either
 import java.io.File
 import java.net.URI
 import java.security.KeyPairGenerator
@@ -23,6 +26,11 @@ import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.util.UUID
 import org.json.JSONObject
+
+internal class SystemControlRequest(
+  @Field val target: String,
+  @Field val allowUnprompted: Boolean = false,
+) : Record
 
 class AssistantDeviceSecurityModule : Module() {
   private data class Approval(val snapshot: String, val revision: Int, val deadline: Long)
@@ -59,6 +67,11 @@ class AssistantDeviceSecurityModule : Module() {
     ReviewedHandoffExecutor(::context, { appContext.currentActivity }, { origin, user, installation ->
       require(marker(installation).isFile && marker(installation).readText(Charsets.UTF_8) == binding(origin, user))
     }, ::publicKey, ::sign, controlRunning, HandoffControl.ALARM)
+  }
+  private val systemControls by lazy {
+    ReviewedHandoffExecutor(::context, { appContext.currentActivity }, { origin, user, installation ->
+      require(marker(installation).isFile && marker(installation).readText(Charsets.UTF_8) == binding(origin, user))
+    }, ::publicKey, ::sign, controlRunning, HandoffControl.SYSTEM)
   }
   private fun reminderWork(promise: Promise, action: (Long) -> String) {
     check(!planRunning.get())
@@ -124,6 +137,7 @@ class AssistantDeviceSecurityModule : Module() {
     brightness.cancel()
     application.cancel()
     alarms.cancel()
+    systemControls.cancel()
     reminders.cancel()
     brightnessEffect.restore()
     approvals.clear()
@@ -154,34 +168,58 @@ class AssistantDeviceSecurityModule : Module() {
     else -> throw IllegalArgumentException("Unsupported plan capability.")
   }
 
+  private fun clockWork(origin: String, user: String, installation: String, management: String,
+    operation: OperationIdentity, expiresAt: Long?, promise: Promise, request: () -> AlarmRequest) {
+    unlocked()
+    ExecutionGate.requireEnabled(context())
+    check(!planRunning.get() && Build.VERSION.SDK_INT >= 26)
+    val ticket = alarms.begin()
+    kotlin.concurrent.thread(name = "AssistantClockHandoff", isDaemon = true) {
+      var executorOwnsRelease = false
+      try {
+        val input = request()
+        val target = foreground { alarms.preflightAlarm(origin, user, installation, input) }
+        val sessions = mutableMapOf<String, String>()
+        alarms.validateOperationBinding(origin, user, installation, management, sessions)
+        executorOwnsRelease = true
+        promise.resolve(alarms.executeAlarm(origin, user, installation, management, target, ticket,
+          operation, expiresAt ?: System.currentTimeMillis() + 120000, sessions))
+      } catch (error: AlarmInputException) {
+        promise.reject("ERR_ALARM_" + error.reason.uppercase(), "Review the Clock request.", null)
+      } catch (_: ApplicationUnavailable) {
+        promise.reject("ERR_ALARM_HANDLER", "Select an installed reviewed Clock that handles this request, or open Clock manually.", null)
+      } catch (error: NativeControlRejected) {
+        promise.reject(if (error.status == 401) "ERR_ALARM_AUTH" else "ERR_ALARM_SERVER", "Clock authority is unavailable. Check Clock before making a new request.", null)
+      } catch (_: Exception) {
+        promise.reject("ERR_ALARM", "Clock request interrupted or unavailable. Check Clock before making a new request.", null)
+      } finally { if (!executorOwnsRelease) controlRunning.set(false) }
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("AssistantDeviceSecurity")
     // Compiled support only: no package query, permission or authority is granted.
     Function("operationCapabilitiesV2") { listOf("media_volume.set", "brightness.set_app", "application.open") }
+    Function("requiresActionConfirmation") { capability: String, target: String?, stepCount: Int ->
+      ActionConfirmation.required(capability, target, stepCount)
+    }
+    Function("systemControlsVersion") { 2 }
+    Function("createApplicationPlanId") { UUID.randomUUID().toString() }
     Function("reminderSupport") { Build.VERSION.SDK_INT >= 26 }
     Function("alarmHandoffSupport") { Build.VERSION.SDK_INT >= 26 }
     AsyncFunction("executeAlarmHandoff") { origin: String, user: String, installation: String, management: String, encoded: String, promise: Promise ->
-      unlocked(); ExecutionGate.requireEnabled(context()); check(!planRunning.get() && Build.VERSION.SDK_INT >= 26)
-      val ticket = alarms.begin()
-      kotlin.concurrent.thread(name = "AssistantAlarmHandoff", isDaemon = true) {
-        var executorOwnsRelease = false
-        try {
-          val request = AlarmHandoff.parse(encoded)
-          val target = foreground { alarms.preflightAlarm(origin, user, installation, request) }
-          val sessions = mutableMapOf<String, String>()
-          alarms.validateOperationBinding(origin, user, installation, management, sessions)
-          executorOwnsRelease = true
-          promise.resolve(alarms.executeAlarm(origin, user, installation, management, target, ticket,
-            OperationIdentity(UUID.randomUUID().toString(), 1, 0), System.currentTimeMillis() + 120000, sessions))
-        } catch (error: AlarmInputException) {
-          promise.reject("ERR_ALARM_" + error.reason.uppercase(), "Review the alarm time, label, days or selected Clock.", null)
-        } catch (_: ApplicationUnavailable) {
-          promise.reject("ERR_ALARM_HANDLER", "Select an installed reviewed Clock that handles this request, or open Clock manually.", null)
-        } catch (error: NativeControlRejected) {
-          promise.reject(if (error.status == 401) "ERR_ALARM_AUTH" else "ERR_ALARM_SERVER", "Alarm authority is unavailable. Check Clock before making a new request.", null)
-        } catch (_: Exception) {
-          promise.reject("ERR_ALARM", "Alarm request interrupted or unavailable. Check Clock before making a new request.", null)
-        } finally { if (!executorOwnsRelease) controlRunning.set(false) }
+      clockWork(origin, user, installation, management,
+        OperationIdentity(UUID.randomUUID().toString(), 1, 0), null, promise) {
+        AlarmHandoff.parse(encoded)
+      }
+    }.runOnQueue(Queues.MAIN)
+    AsyncFunction("executeClockTimer") { origin: String, user: String, installation: String,
+      management: String, encoded: String, planId: String, expiresAt: Double, promise: Promise ->
+      val now = System.currentTimeMillis()
+      require(expiresAt.isFinite() && expiresAt * 1000 > now && expiresAt * 1000 <= now + 185000)
+      clockWork(origin, user, installation, management, OperationIdentity(planId, 1, 0),
+        (expiresAt * 1000).toLong(), promise) {
+        AlarmHandoff.parseTimer(encoded)
       }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("cancelAlarmHandoffs") { alarms.cancel() }.runOnQueue(Queues.MAIN)
@@ -214,40 +252,67 @@ class AssistantDeviceSecurityModule : Module() {
     AsyncFunction("deviceControlReadiness") {
       DeviceControlReadiness.inspect(context(), appContext.currentActivity)
     }.runOnQueue(Queues.MAIN)
+    AsyncFunction("executeSystemControl") { origin: String, user: String, installation: String,
+      management: String, input: Either<String, SystemControlRequest>, planId: String, expiresAt: Double, promise: Promise ->
+      unlocked()
+      ExecutionGate.requireEnabled(context())
+      check(!planRunning.get())
+      val request = if (input.`is`(String::class)) SystemControlRequest(input.first()) else input.second()
+      val operation = OperationIdentity(planId, 1, 0)
+      val action = SystemTarget.parse(request.target)
+      val now = System.currentTimeMillis()
+      require(expiresAt.isFinite() && expiresAt * 1000 > now && expiresAt * 1000 <= now + 185000)
+      val ticket = systemControls.begin()
+      kotlin.concurrent.thread(name = "AssistantSystemControl", isDaemon = true) {
+        try {
+          promise.resolve(systemControls.executeSystem(origin, user, installation, management,
+            action, ticket, operation, (expiresAt * 1000).toLong(), requirePrompt = !request.allowUnprompted))
+        } catch (_: Exception) {
+          promise.resolve("outcome_unknown")
+        }
+      }
+    }.runOnQueue(Queues.MAIN)
     // The native worker obtains and consumes authority directly over HTTPS.
-    AsyncFunction("executeVolume") { origin: String, user: String, installation: String, management: String, percent: Int, promise: Promise ->
+    AsyncFunction("executeVolume") { origin: String, user: String, installation: String,
+      management: String, percent: Int, allowUnprompted: Boolean?, promise: Promise ->
       check(!planRunning.get())
       // Capture cancellation ownership in bridge order, before the worker can be delayed.
       val ticket = volume.begin()
       kotlin.concurrent.thread(name = "AssistantVolume", isDaemon = true) {
-        try { promise.resolve(volume.execute(origin, user, installation, management, percent, ticket)) }
+        try { promise.resolve(volume.execute(origin, user, installation, management, percent, ticket,
+          requirePrompt = allowUnprompted != true)) }
         catch (_: Exception) { promise.reject("ERR_VOLUME", "Volume control is unavailable. Check media volume before trying again.", null) }
       }
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("cancelVolume") { planGeneration.incrementAndGet(); volume.cancel(); if (planRunning.get()) { brightness.cancel(); application.cancel() }; reminders.cancel() }.runOnQueue(Queues.MAIN)
+    AsyncFunction("cancelVolume") { planGeneration.incrementAndGet(); volume.cancel(); if (planRunning.get()) { brightness.cancel(); application.cancel() }; reminders.cancel(); systemControls.cancel() }.runOnQueue(Queues.MAIN)
     AsyncFunction("readVolumeContext") { origin: String, user: String, installation: String ->
       check(!planRunning.get())
       volume.readVolumeContext(origin, user, installation)
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("executeVolumeFromContext") { origin: String, user: String, installation: String, management: String, percent: Int, contextId: String, promise: Promise ->
+    AsyncFunction("executeVolumeFromContext") { origin: String, user: String, installation: String,
+      management: String, percent: Int, contextId: String, allowUnprompted: Boolean?, promise: Promise ->
       check(!planRunning.get())
       val (ticket, snapshot) = volume.beginWithContext(contextId)
       kotlin.concurrent.thread(name = "AssistantContextVolume", isDaemon = true) {
-        try { promise.resolve(volume.execute(origin, user, installation, management, percent, ticket, snapshot)) }
+        try { promise.resolve(volume.execute(origin, user, installation, management, percent, ticket, snapshot,
+          requirePrompt = allowUnprompted != true)) }
         catch (_: Exception) { promise.reject("ERR_VOLUME_CONTEXT", "Volume context expired or changed. Review a fresh command.", null) }
       }
     }.runOnQueue(Queues.MAIN)
-    AsyncFunction("executeBrightness") { origin: String, user: String, installation: String, management: String, percent: Int, promise: Promise ->
+    AsyncFunction("executeBrightness") { origin: String, user: String, installation: String,
+      management: String, percent: Int, allowUnprompted: Boolean?, promise: Promise ->
       check(!planRunning.get())
       val ticket = brightness.begin()
       kotlin.concurrent.thread(name = "AssistantBrightness", isDaemon = true) {
-        try { promise.resolve(brightness.execute(origin, user, installation, management, percent, ticket)) }
+        try { promise.resolve(brightness.execute(origin, user, installation, management, percent, ticket,
+          requirePrompt = allowUnprompted != true)) }
         catch (_: Exception) { promise.reject("ERR_BRIGHTNESS", "App brightness is unavailable. Review the app window before trying again.", null) }
       }
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("cancelBrightness") { planGeneration.incrementAndGet(); brightness.cancel(); if (planRunning.get()) { volume.cancel(); application.cancel() }; reminders.cancel() }.runOnQueue(Queues.MAIN)
 
-    AsyncFunction("executePlanV2") { origin: String, user: String, installation: String, management: String, encoded: String, promise: Promise ->
+    AsyncFunction("executePlanV2") { origin: String, user: String, installation: String, management: String,
+      encoded: String, allowUnprompted: Boolean?, promise: Promise ->
       unlocked()
       val plan = PlanProtocol.parse(encoded, System.currentTimeMillis())
       check(!controlRunning.get() && planRunning.compareAndSet(false, true))
@@ -273,7 +338,8 @@ class AssistantDeviceSecurityModule : Module() {
             if (step.capability == "application.open") {
               val ticket = foreground { check(owner == planGeneration.get()); application.begin() }
               application.execute(origin, user, installation, management, requireNotNull(targets[step.id]), ticket,
-                OperationIdentity(plan.id, plan.revision, step.id), plan.expiresAt, sessions)
+                OperationIdentity(plan.id, plan.revision, step.id), plan.expiresAt, sessions, plan.steps.size,
+                requirePrompt = allowUnprompted != true)
             } else {
               val control = executor(step.capability)
               val start = foreground {
@@ -281,7 +347,8 @@ class AssistantDeviceSecurityModule : Module() {
                 if (plan.contextId != null) control.beginWithContext(plan.contextId) else control.begin() to null
               }
               PlanProtocol.evidence(control.execute(origin, user, installation, management, requireNotNull(step.percent), start.first,
-                start.second, OperationIdentity(plan.id, plan.revision, step.id), plan.expiresAt, sessions))
+                start.second, OperationIdentity(plan.id, plan.revision, step.id), plan.expiresAt, sessions, plan.steps.size,
+                requirePrompt = allowUnprompted != true))
             }
           }
           promise.resolve(result.bridge())

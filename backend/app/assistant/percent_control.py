@@ -27,6 +27,7 @@ from app.schemas.assistant_alarm import AlarmOperationRequest
 from app.schemas.assistant_application import ApplicationOperationRequest
 from app.schemas.assistant_operations import OperationIdentity, PercentOperationRequest
 from app.schemas.assistant_reminder import ReminderOperationRequest
+from app.schemas.assistant_system import SystemOperationRequest
 from app.services import assistant_security as security
 
 TERMINAL = frozenset(
@@ -63,7 +64,14 @@ class PercentControl:
         view_model: type[BaseModel],
         policy_version: Callable[[], int],
     ):
-        if mode not in ("volume", "brightness", "application", "reminder", "alarm"):
+        if mode not in (
+            "volume",
+            "brightness",
+            "application",
+            "reminder",
+            "alarm",
+            "system",
+        ):
             raise ValueError("Unsupported compiled control.")
         self.mode = mode
         # iOS shares only the opaque owned-schedule protocol, never Android effects.
@@ -77,6 +85,7 @@ class PercentControl:
             "application": "application.open",
             "reminder": "reminder",
             "alarm": "alarm.handoff",
+            "system": "system.control",
         }[mode]
         self.execution = {
             "volume": "android_media_volume",
@@ -84,6 +93,7 @@ class PercentControl:
             "application": "android_application_handoff",
             "reminder": "android_owned_reminder",
             "alarm": "android_alarm_handoff",
+            "system": "android_system_control",
         }[mode]
         self.action_model, self.view_model = (action_model, view_model)
         self.policy_version = policy_version
@@ -110,6 +120,8 @@ class PercentControl:
             if mode == "alarm"
             else ("application_id", "package_id")
             if mode == "application"
+            else ("target",)
+            if mode == "system"
             else ("percent",)
         )
 
@@ -322,7 +334,8 @@ class PercentControl:
         payload: PercentOperationRequest
         | ApplicationOperationRequest
         | AlarmOperationRequest
-        | ReminderOperationRequest,
+        | ReminderOperationRequest
+        | SystemOperationRequest,
     ):
         if payload.action.capability_id not in self.allowed_capabilities:
             raise HTTPException(422, "Operation capability does not match its scope.")

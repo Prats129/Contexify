@@ -10,6 +10,74 @@ const {
   isPublicConversationUrl,
 } = loadCore("packages/assistant-core/src/conversation.ts");
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+const { systemCommand, systemControlMessage } = loadCore(
+  "packages/assistant-core/src/system-controls.ts",
+);
+
+test("local system commands accept exact targets and describe settings as a handoff", () => {
+  assert.equal(systemCommand("Turn on the flashlight."), "flashlight_on");
+  assert.equal(systemCommand("Turn the torch off!"), "flashlight_off");
+  assert.equal(systemCommand("Open Wi-Fi settings"), "wifi_settings");
+  assert.equal(systemCommand("Open Bluetooth settings"), "bluetooth_settings");
+  assert.equal(
+    systemCommand("Open Wi-Fi settings then turn Wi-Fi off"),
+    undefined,
+  );
+  assert.match(
+    systemControlMessage("wifi_settings", "handoff_requested"),
+    /Change the setting in Android/,
+  );
+});
+
+test("media requests target the current player without assuming playback changed", () => {
+  for (const [text, target] of [
+    ["Play music", "media_play"],
+    ["Please pause playback", "media_pause"],
+    ["Skip this track", "media_next"],
+    ["Previous song", "media_previous"],
+  ])
+    assert.equal(systemCommand(text), target);
+  for (const text of [
+    "Play Spotify",
+    "Play my playlist",
+    "Pause the Assistant",
+    "Pause music then skip this track",
+  ])
+    assert.equal(systemCommand(text), undefined);
+  assert.equal(
+    systemControlMessage("media_next", "handoff_requested"),
+    "Next track sent to Android. Check your media player.",
+  );
+});
+
+test("Live passes a structured settings target through the existing approval callback", async () => {
+  const seen = [];
+  const f = fixture({
+    async action(action) {
+      seen.push(action.target);
+      return "handoff_requested";
+    },
+  });
+  try {
+    const ws = await f.ready();
+    const id = "11111111-1111-4111-8111-111111111111";
+    ws.emit({
+      type: "action",
+      id,
+      expires_at: Date.now() / 1000 + 30,
+      action: { capability_id: "system.control", target: "wifi_settings" },
+    });
+    await tick();
+    assert.deepEqual(seen, ["wifi_settings"]);
+    assert.deepEqual(JSON.parse(ws.sent.at(-1)), {
+      type: "action_result",
+      id,
+      outcome: "handoff_requested",
+    });
+  } finally {
+    f.session.dispose();
+  }
+});
 
 function fixture(overrides = {}) {
   const sockets = [];
@@ -461,6 +529,50 @@ test("validated model action uses approval port once; capture is paused; real re
   assert.equal(actions, 1);
   assert.equal(f.session.getSnapshot().phase, "error");
   f.session.dispose();
+});
+
+test("a hands-free action pauses capture while waiting for the app and stays in progress through interruption", async () => {
+  let complete, apply;
+  const f = fixture({
+    actionPhase: () => "return_to_app",
+    async action(_action, _id, _expiry, _signal, phase, beginApplying) {
+      assert.equal(phase, "return_to_app");
+      apply = beginApplying;
+      return new Promise((resolve) => {
+        complete = resolve;
+      });
+    },
+  });
+  try {
+    const ws = await f.ready();
+    ws.emit({
+      type: "action",
+      id: f.id,
+      expires_at: Date.now() / 1000 + 30,
+      action: { capability_id: "media_volume.set", percent: 40 },
+    });
+    await tick();
+    assert.equal(f.session.getSnapshot().phase, "return_to_app");
+    ws.emit({ type: "interrupted" });
+    assert.equal(f.session.getSnapshot().phase, "return_to_app");
+    assert.deepEqual(f.pauses, [true]);
+    apply();
+    assert.equal(f.session.getSnapshot().phase, "acting");
+    ws.emit({ type: "interrupted" });
+    assert.equal(f.session.getSnapshot().phase, "acting");
+    assert.deepEqual(f.pauses, [true]);
+    complete("verified");
+    await tick();
+    assert.deepEqual(JSON.parse(ws.sent.at(-1)), {
+      type: "action_result",
+      id: f.id,
+      outcome: "verified",
+    });
+    assert.deepEqual(f.pauses, [true, false]);
+    assert.equal(f.session.getSnapshot().phase, "listening");
+  } finally {
+    f.session.dispose();
+  }
 });
 
 test("stop cancels outstanding native approval and suppresses its late result", async () => {

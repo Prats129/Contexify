@@ -20,7 +20,12 @@ from app.api.v1.endpoints import assistant_conversation as endpoint
 from app.assistant import conversation
 from app.assistant.conversation_provider import connect_live, live_config
 from app.assistant.conversation_search import ConversationSearch, search_query
-from app.assistant.conversation_tools import parse_device_action
+from app.assistant.conversation_tools import (
+    SYSTEM_TOOL,
+    TIMER_TOOL,
+    live_functions,
+    parse_device_action,
+)
 from app.db.database import get_db_connection
 
 CONSENT = {
@@ -28,6 +33,16 @@ CONSENT = {
     "consent_policy_version": 1,
     "data_scope": "non_sensitive_live_audio",
 }
+
+
+def tool_names(config: types.LiveConnectConfig) -> set[str]:
+    return {
+        function.name
+        for tool in config.tools or []
+        if isinstance(tool, types.Tool)
+        for function in tool.function_declarations or []
+        if function.name is not None
+    }
 
 
 class FakeLive:
@@ -74,9 +89,10 @@ class ConversationSocketFixture(bootstrap.AssistantSecurityFixture):
 
         return asyncio.run(send())
 
-    def socket(self):
+    def socket(self, headers=None):
         return self.client.websocket_connect(
-            "wss://api.fixture.invalid/api/v1/assistant/conversation/stream"
+            "wss://api.fixture.invalid/api/v1/assistant/conversation/stream",
+            headers=headers or {},
         )
 
 
@@ -97,12 +113,26 @@ class ConversationTests(ConversationSocketFixture):
         self.closed = False
         self.search_enabled = False
         self.voice_end_enabled: bool = False
+        self.expanded_app_catalog: bool = False
+        self.system_controls: int = 0
+        self.clock_timers: bool = False
 
         @asynccontextmanager
-        async def connect(platform, *, web_search=False, voice_end=False):
+        async def connect(
+            platform,
+            *,
+            web_search=False,
+            voice_end=False,
+            expanded_app_catalog=False,
+            system_controls=0,
+            clock_timers=False,
+        ):
             self.assertIn(platform, ("android", "web"))
             self.search_enabled = web_search
             self.voice_end_enabled = voice_end
+            self.expanded_app_catalog = expanded_app_catalog
+            self.system_controls = system_controls
+            self.clock_timers = clock_timers
             try:
                 yield self.provider
             finally:
@@ -585,6 +615,149 @@ class ConversationTests(ConversationSocketFixture):
             with self.assertRaises(ValueError):
                 parse_device_action("request_media_volume_set", arguments)
 
+    def test_expanded_app_catalog_requires_android_client_opt_in(self):
+        args = {"application_id": "youtube"}
+        with self.assertRaises(ValueError):
+            parse_device_action("request_application_open", args)
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="app-one", name="request_application_open", args=args
+                        )
+                    ]
+                )
+            )
+        ]
+        with self.socket(headers={"X-Contexify-App-Catalog": "2"}) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(proposal["action"]["application_id"], "youtube")
+            socket.send_json({"type": "stop"})
+        self.assertTrue(self.expanded_app_catalog)
+
+    def test_system_tool_is_available_only_after_android_negotiation(self):
+        args = {"target": "bluetooth_settings"}
+        with self.assertRaises(ValueError):
+            parse_device_action("request_system_control", args)
+        with self.assertRaises(ValueError):
+            parse_device_action(
+                "request_system_control", {**args, "intent": ""}, system_controls=True
+            )
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="system-one", name="request_system_control", args=args
+                        )
+                    ]
+                )
+            )
+        ]
+        with self.socket(headers={"X-Contexify-System-Controls": "1"}) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(
+                proposal["action"],
+                {"capability_id": "system.control", "schema_version": 1, **args},
+            )
+            socket.send_json({"type": "stop"})
+        self.assertTrue(self.system_controls)
+
+    def test_media_targets_are_only_offered_to_compatible_android_clients(self):
+        args = {"target": "media_pause"}
+        with self.assertRaises(ValueError):
+            parse_device_action(SYSTEM_TOOL, args, system_controls=1)
+        for version in (1, 2):
+            with self.subTest(version=version):
+                tool = next(
+                    tool
+                    for tool in live_functions(system_controls=version)
+                    if tool["name"] == SYSTEM_TOOL
+                )
+                targets = tool["parameters_json_schema"]["properties"]["target"]["enum"]
+                self.assertIn("wifi_settings", targets)
+                self.assertEqual("media_pause" in targets, version == 2)
+        self.assertNotIn(SYSTEM_TOOL, tool_names(live_config("web", system_controls=2)))
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(id="media-one", name=SYSTEM_TOOL, args=args)
+                    ]
+                )
+            )
+        ]
+        with self.socket(
+            headers={
+                "X-Contexify-System-Controls": "1",
+                "X-Contexify-Media-Playback": "1",
+            }
+        ) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(
+                proposal["action"],
+                {"capability_id": "system.control", "schema_version": 1, **args},
+            )
+            socket.send_json({"type": "stop"})
+        self.assertEqual(self.system_controls, 2)
+
+    def test_clock_timer_tool_requires_android_opt_in_and_exact_duration(self):
+        for platform, opted_in in (
+            ("android", True),
+            ("android", False),
+            ("web", True),
+        ):
+            with self.subTest(platform=platform, opted_in=opted_in):
+                config = live_config(platform, clock_timers=opted_in)
+                offered = platform == "android" and opted_in
+                self.assertEqual(TIMER_TOOL in tool_names(config), offered)
+                self.assertEqual(
+                    ("call " + TIMER_TOOL) in str(config.system_instruction),
+                    offered,
+                )
+        args = {"duration_seconds": 300, "clock": "samsung"}
+        with self.assertRaises(ValueError):
+            parse_device_action("request_clock_timer", args)
+        for invalid in (0, True, "300", 1.5, 86401):
+            with self.assertRaises(ValueError):
+                parse_device_action(
+                    "request_clock_timer",
+                    {**args, "duration_seconds": invalid},
+                    clock_timers=True,
+                )
+        self.provider.messages = [
+            types.LiveServerMessage(
+                tool_call=types.LiveServerToolCall(
+                    function_calls=[
+                        types.FunctionCall(
+                            id="timer-one", name="request_clock_timer", args=args
+                        )
+                    ]
+                )
+            )
+        ]
+        with self.socket(headers={"X-Contexify-Clock-Timers": "1"}) as socket:
+            socket.send_json({"ticket": self.ticket()["ticket"]})
+            self.assertEqual(socket.receive_json()["type"], "ready")
+            proposal = socket.receive_json()
+            self.assertEqual(proposal["type"], "action")
+            self.assertEqual(
+                proposal["action"],
+                {"capability_id": "clock.timer", "schema_version": 1, **args},
+            )
+            socket.send_json({"type": "stop"})
+        self.assertTrue(self.clock_timers)
+
     def test_web_ticket_requires_csrf_and_matching_socket_origin(self):
         cookie, csrf = self.web_session()
         headers = {
@@ -737,15 +910,10 @@ class ConversationTests(ConversationSocketFixture):
         )
 
     def test_voice_end_tool_is_absent_from_legacy_provider_configuration(self):
-        def names(config):
-            return {
-                function.name
-                for tool in config.tools or []
-                for function in tool.function_declarations or []
-            }
-
-        self.assertNotIn("end_conversation", names(live_config("android")))
-        self.assertIn("end_conversation", names(live_config("android", voice_end=True)))
+        self.assertNotIn("end_conversation", tool_names(live_config("android")))
+        self.assertIn(
+            "end_conversation", tool_names(live_config("android", voice_end=True))
+        )
 
 
 class SavedSocketTests(ConversationSocketFixture):
@@ -771,7 +939,9 @@ class SavedSocketTests(ConversationSocketFixture):
         self.closed = False
 
         @asynccontextmanager
-        async def connect(platform, *, web_search=False, voice_end=False):
+        async def connect(
+            platform, *, web_search=False, voice_end=False, **_capabilities
+        ):
             try:
                 yield self.provider
             finally:

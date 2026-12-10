@@ -7,7 +7,7 @@ import {
 } from "@contexify/assistant-core";
 
 let sequence = 0;
-const unavailable = { picker: false, dial: false, sms: false };
+const unavailable = { picker: false, dial: false, sms: false, whatsapp: false };
 
 /** Foreground OS presentation only: no auth signer, provider, HTTP or persistence. */
 export function createCommunicationCompanion() {
@@ -74,6 +74,7 @@ export function createCommunicationCompanion() {
           picker: value?.picker === true,
           dial: value?.dial === true,
           sms: value?.sms === true,
+          whatsapp: Platform.OS === "android" && value?.whatsapp === true,
         };
       } catch {
         return { ...unavailable };
@@ -143,7 +144,9 @@ export function createCommunicationCompanion() {
           AppState.currentState !== "active"
         )
           return "";
-        return communicationResult(result);
+        return draft.kind === "whatsapp" && result === "handoff_requested"
+          ? "WhatsApp opening requested. Review the draft and tap Send in WhatsApp."
+          : communicationResult(result);
       } finally {
         if (active === operation) active = null;
       }

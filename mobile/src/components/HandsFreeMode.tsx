@@ -18,12 +18,16 @@ export function HandsFreeMode({
   onClose,
   onStartLive,
   onStopLive,
+  onTogglePrivate,
+  beforeStartPrivate,
 }: {
   theme: AppTheme;
   ownerUserId: string;
   onClose: () => void;
   onStartLive?: (signal: AbortSignal) => Promise<void>;
   onStopLive?: () => Promise<void>;
+  onTogglePrivate?: () => void;
+  beforeStartPrivate?: () => Promise<void>;
 }) {
   const native = assistantWake();
   const [status, setStatus] = useState(native?.handsFreeStatus?.(ownerUserId));
@@ -112,7 +116,16 @@ export function HandsFreeMode({
         }
         if (!mounted.current || AppState.currentState !== "active") return;
         if (onStartLive) await onStartLive(request.signal);
-        else await native?.startHandsFree?.(ownerUserId, true);
+        else {
+          await beforeStartPrivate?.();
+          if (
+            request.signal.aborted ||
+            !mounted.current ||
+            AppState.currentState !== "active"
+          )
+            return;
+          await native?.startHandsFree?.(ownerUserId, true);
+        }
         if (!mounted.current) {
           if (!onStartLive) await native?.stopHandsFree?.();
           return;
@@ -267,11 +280,13 @@ export function HandsFreeMode({
                   session. End returns to wake listening; Stop ends the mode.
                   Access lasts while your sign-in is valid; sign in again after
                   expiry. Individual conversations last up to 10 minutes. Device
-                  actions still need unlocking and approval. Contexify does not
-                  save audio recordings. Public searches may go to Google News,
-                  Bing and DuckDuckGo. Startup can register this phone without
-                  enabling actions. A short wake chime acknowledges detection;
-                  speak after the double ready tone.
+                  actions run with Contexify open and the phone unlocked.
+                  Everyday actions can run when you return. Sensitive actions
+                  still require approval. Contexify does not save audio
+                  recordings. Public searches may go to Google News, Bing and
+                  DuckDuckGo. Startup can register this phone without enabling
+                  actions. A short wake chime acknowledges detection; speak
+                  after the double ready tone.
                 </Text>
               )}
             </>
@@ -287,11 +302,11 @@ export function HandsFreeMode({
               </Text>
               <Text style={{ color: theme.textMuted }}>
                 Speech stays on this phone. When outside the app, tap the
-                command-ready notification to review it. Each action still needs
-                approval. AI planning remains a separate choice in Assistant,
-                for public test commands only. No commands are recorded while
-                locked. Sign-out, dismissing the app or Android stopping the
-                service ends this session; it never restarts automatically.
+                command-ready notification to review it. AI planning remains a
+                separate choice in Assistant, for public test commands only. No
+                commands are recorded while locked. Sign-out, dismissing the app
+                or Android stopping the service ends this session; it never
+                restarts automatically.
               </Text>
             </>
           )}
@@ -309,6 +324,15 @@ export function HandsFreeMode({
               {message}
             </Text>
           )}
+          {onTogglePrivate &&
+            button(
+              onStartLive
+                ? "Switch to private wake commands"
+                : "Switch to Live voice",
+              onTogglePrivate,
+              busy || !!status?.running,
+              "quiet",
+            )}
           {(!onStartLive || !status?.running) &&
             button(
               onStartLive

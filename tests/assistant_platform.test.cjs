@@ -16,6 +16,151 @@ const deferred = () => {
 };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
+test("app navigation accepts exact Maps requests and Spotify content links", () => {
+  const { appScreenCommand } = createTypeScriptLoader()(
+    "packages/assistant-core/src/app-navigation.ts",
+  );
+  assert.deepEqual(appScreenCommand("Search Google Maps for Café & Bakery"), {
+    target: "maps_search",
+    value: "Café & Bakery",
+  });
+  assert.deepEqual(
+    appScreenCommand("Show me directions to Central Station in Google Maps."),
+    { target: "maps_directions", value: "Central Station" },
+  );
+  assert.deepEqual(
+    appScreenCommand(
+      "Open https://open.spotify.com/intl-en/album/0sNOF9WDwhWunNAHPD3Baj?si=tracking",
+    ),
+    { target: "spotify_content", value: "album:0sNOF9WDwhWunNAHPD3Baj" },
+  );
+  assert.equal(
+    appScreenCommand("Open spotify:user:0sNOF9WDwhWunNAHPD3Baj"),
+    null,
+  );
+  assert.equal(
+    appScreenCommand(
+      "Open https://open.spotify.com.example.invalid/track/0sNOF9WDwhWunNAHPD3Baj",
+    ),
+    undefined,
+  );
+  assert.equal(appScreenCommand("Open Spotify"), undefined);
+  assert.equal(
+    appScreenCommand("Do not show directions to Central Station"),
+    undefined,
+  );
+  assert.equal(
+    appScreenCommand("Show directions to Central Station in Waze"),
+    null,
+  );
+  assert.equal(
+    appScreenCommand(
+      "Show directions to Central Station then send my location",
+    ),
+    null,
+  );
+});
+
+test("Android app navigation reports unavailable handlers without a browser fallback", async () => {
+  const appState = { currentState: "active" };
+  const attempts = [];
+  let result = "unavailable";
+  const load = createTypeScriptLoader({
+    "react-native": { Platform: { OS: "android" }, AppState: appState },
+    "../../modules/assistant-platform": {
+      assistantPlatform: () => ({
+        async openAndroidAppScreen(...request) {
+          attempts.push(request);
+          return result;
+        },
+      }),
+    },
+  });
+  const { openAndroidAppScreen } = load(
+    "mobile/src/services/assistant_platform.ts",
+  );
+  const screen = { target: "maps_search", value: "Park" };
+  assert.match(
+    await openAndroidAppScreen(screen),
+    /unavailable in Google Maps/,
+  );
+  result = "screen_requested";
+  assert.match(
+    await openAndroidAppScreen(screen),
+    /Check the requested screen/,
+  );
+  appState.currentState = "background";
+  assert.match(await openAndroidAppScreen(screen), /unavailable/);
+  assert.deepEqual(attempts, [
+    ["maps_search", "Park"],
+    ["maps_search", "Park"],
+  ]);
+});
+
+test("calendar command parser handles explicit dates and avoids guessing ambiguous times", () => {
+  const { calendarEventCommand } = createTypeScriptLoader()(
+    "packages/assistant-core/src/calendar.ts",
+  );
+  assert.deepEqual(
+    calendarEventCommand("Schedule a Design review on 2027-03-16 at 09:30"),
+    {
+      title: "Design review",
+      day: "2027-03-16",
+      time: "09:30",
+      durationMinutes: null,
+    },
+  );
+  assert.equal(calendarEventCommand("Add a meeting tomorrow at 3"), null);
+  assert.equal(
+    calendarEventCommand("Add a meeting today at 3 PM for one second"),
+    null,
+  );
+  assert.equal(
+    calendarEventCommand("Do not add a meeting tomorrow at 3 PM"),
+    undefined,
+  );
+  assert.equal(calendarEventCommand("Set the volume to 30%"), undefined);
+  for (const text of [
+    "Schedule a reminder tomorrow at 3 PM",
+    "Create an alarm tomorrow at 3 PM",
+    "Add a task tomorrow at 3 PM",
+  ])
+    assert.equal(calendarEventCommand(text), undefined);
+});
+
+test("Android Calendar bridge hands off a local draft only while active", async () => {
+  const appState = { currentState: "active" };
+  const payloads = [];
+  const load = createTypeScriptLoader({
+    "react-native": {
+      Platform: { OS: "android", Version: 36 },
+      AppState: appState,
+    },
+    "../../modules/assistant-platform": {
+      assistantPlatform: () => ({
+        async openAndroidCalendarEditor(draft) {
+          payloads.push(draft);
+          return "editor_requested";
+        },
+      }),
+    },
+  });
+  const { openAndroidCalendarEditor } = load(
+    "mobile/src/services/assistant_platform.ts",
+  );
+  const draft = {
+    title: "Private event",
+    day: "tomorrow",
+    time: "15:00",
+    durationMinutes: 30,
+  };
+  assert.match(await openAndroidCalendarEditor(draft), /Review and save/);
+  await openAndroidCalendarEditor(null);
+  appState.currentState = "background";
+  assert.match(await openAndroidCalendarEditor(draft), /unavailable/);
+  assert.deepEqual(payloads, [JSON.stringify(draft), null]);
+});
+
 function appleFixture(os = "ios", missing = false) {
   const callbacks = new Map();
   const edit = deferred();

@@ -6,6 +6,10 @@ export function conversationStatus(state: ConversationState): string {
       return "Connecting…";
     case "approval":
       return "Approval needed · Mic paused";
+    case "acting":
+      return "Applying action…";
+    case "return_to_app":
+      return "Open Contexify to continue";
     case "processing":
       return state.muted ? "Thinking · Mic muted" : "Thinking…";
     case "responding":
@@ -30,12 +34,18 @@ export function conversationActionLabel(action: {
         ? "App brightness"
         : action.capability_id === "application.open"
           ? "Open app"
-          : "Device action";
+          : action.capability_id === "system.control"
+            ? "Android control"
+            : action.capability_id === "clock.timer"
+              ? "Clock timer"
+              : "Device action";
   const result =
     action.outcome === "outcome_unknown"
       ? "Result unknown"
       : action.outcome === "handoff_requested"
-        ? "Sent to app"
+        ? action.capability_id === "clock.timer"
+          ? "Sent to Clock"
+          : "Sent to app"
         : action.outcome.replace(/_/g, " ");
   const evidence =
     action.evidence === "client_report" ? " · No device receipt" : "";
