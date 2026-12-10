@@ -1,5 +1,7 @@
 # Verified business workflows
 
+> Historical October 2026 audit snapshot. Authentication, storage, and Assistant behavior have changed since this review. See the [current architecture](architecture.md) and [Assistant guide](assistant/current-capabilities.md).
+
 These are source-derived workflows, not assumed requirements or production traces. Related issue IDs link to [technical findings](audit/technical-findings.md). Runtime checks and limits are in [verification](audit/verification.md).
 
 ## WF-01: Profile registration, login and recovery
@@ -36,13 +38,13 @@ Reply content is a client-supplied snippet inserted into model context, not a se
 
 ### Routing precedence
 
-| Requested mode | Verified behavior |
-| --- | --- |
-| IMAGE_GENERATION | Conversational heuristic can divert to text unless image intent detected; otherwise image strategy |
-| MULTIMODAL | Current attachments, else recent images, else conversational response or attach prompt |
-| DOCUMENT_RAG | Conversational heuristic runs before document retrieval; otherwise RAG without fallback |
-| WEB_SEARCH | Search strategy directly |
-| AUTO | Image intent → current attachments → recent-image visual/conversational follow-up → conversation → document retrieval → explicit web intent → general conversation |
+| Requested mode   | Verified behavior                                                                                                                                                  |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| IMAGE_GENERATION | Conversational heuristic can divert to text unless image intent detected; otherwise image strategy                                                                 |
+| MULTIMODAL       | Current attachments, else recent images, else conversational response or attach prompt                                                                             |
+| DOCUMENT_RAG     | Conversational heuristic runs before document retrieval; otherwise RAG without fallback                                                                            |
+| WEB_SEARCH       | Search strategy directly                                                                                                                                           |
+| AUTO             | Image intent → current attachments → recent-image visual/conversational follow-up → conversation → document retrieval → explicit web intent → general conversation |
 
 This precedence is implementation, not necessarily intended product policy. Broad “summarize”/“why” and “can you create” rules cause confirmed misclassification (AUD-022).
 
@@ -87,4 +89,3 @@ Product decision required: specify retention and deletion scope/timing across al
 Root dev scripts start Uvicorn/Vite/Expo; backend startup writes schema and cleanup state. Docker builds web assets then copies backend into a non-root Python image with /data and port 7860. Vercel SPA deployment needs an external backend URL. EAS scripts build native apps or publish preview OTA updates; native dependency changes may require a compatible runtime/new binary.
 
 No deployment, migration, cleanup, provider test, backup restore or production contact occurred in this audit. Missing operational evidence is recorded rather than inferred.
-

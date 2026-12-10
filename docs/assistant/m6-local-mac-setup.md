@@ -16,7 +16,7 @@ The prepared `Contexify-M6-iOS-Source.zip` contains the current tracked mobile/s
 
 Keep the Windows PC online, turn on Windows Mobile hotspot, and connect the iPhone to that hotspot. The existing test origin is `https://192.168.137.1`; confirm that address is active before starting. Do not switch to the production API to resolve a connection failure.
 
-From `E:\Contexify`, use the existing isolated launcher when the test server needs to start. If that same test server is already running, use its known terminal to stop it before replacing it; do not terminate unrelated Python processes.
+From the repository root, use the existing isolated launcher when the test server needs to start. If that same test server is already running, use its known terminal to stop it before replacing it; do not terminate unrelated Python processes.
 
 ```powershell
 backend\venv\Scripts\python.exe -B scripts/assistant_local_backend.py --lan-host 192.168.137.1 --account-storage
@@ -27,7 +27,7 @@ This uses the existing isolated practice database and separately prepared Window
 The iPhone must trust the test server's TLS certificate. Android's test-CA configuration does not transfer to iOS. For this existing local origin, have the phone owner inspect and install **only the public test CA**:
 
 ```text
-E:\Contexify\backend\.pytest_cache\assistant-local-android\backend-192-168-137-1\ca.pem
+backend\.pytest_cache\assistant-local-android\backend-192-168-137-1\ca.pem
 ```
 
 Use an owner-controlled transfer, such as AirDrop from the Mac. Never transfer `server.key.pem`, test-account files or storage keys. If a certificate format conversion is necessary, convert only this public PEM certificate to a DER `.cer`; never generate a replacement CA to get past a trust error. Check its certificate identity/fingerprint against the Windows original before trusting it. Installing a manually transferred certificate and enabling SSL trust are separate steps: Settings → General → VPN & Device Management, then Settings → General → About → Certificate Trust Settings. Full trust must be an informed choice by the borrowed phone's owner; remove this test certificate/trust after testing. Do not disable TLS checks or install unrelated profiles.
@@ -88,10 +88,10 @@ Use `--no-clean` explicitly: this installed Expo CLI otherwise defaults to recre
 
 In the opened Xcode **workspace**, sign into your Apple account if needed, pair your unlocked iPhone and select the app scheme and that physical device. Under Signing & Capabilities select your own team with automatic signing for **both** targets:
 
-| Target | Required test bundle identifier |
-| --- | --- |
-| App (`Contexify Volume Test`, name may be sanitized by Expo) | `ai.contexify.app.assistantvolumetest` |
-| `ContexifyScheduleWidget` | `ai.contexify.app.assistantvolumetest.schedules` |
+| Target                                                       | Required test bundle identifier                  |
+| ------------------------------------------------------------ | ------------------------------------------------ |
+| App (`Contexify Volume Test`, name may be sanitized by Expo) | `ai.contexify.app.assistantvolumetest`           |
+| `ContexifyScheduleWidget`                                    | `ai.contexify.app.assistantvolumetest.schedules` |
 
 Do not select `ai.contexify.app`. If Xcode cannot provision these identities for your team, stop and record the signing error for review; do not edit only one identifier or install over production. Confirm that the widget is embedded in the app and has the same signing team. No App Group, shared account store or background microphone capability is required by this implementation.
 

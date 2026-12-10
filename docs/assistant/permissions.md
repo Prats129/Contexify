@@ -1,5 +1,7 @@
 # Capability permissions and authorization
 
+> This matrix records earlier development gates. The [current Assistant guide](current-capabilities.md) summarizes the actions now implemented and their test scope.
+
 **2026-11-16 merged-plan pointer:** retain this capability/risk matrix alongside the [canonical roadmap](merged-implementation-plan.md). Dynamic AI may propose registered capabilities but cannot create permissions or bypass native confirmation. Capability policy/catalog data and the shared execution gate replace any historical proposal for a separate environment switch per command. Reduced low-risk confirmation, offline authority and connectors have separate decisions D11-D13; none is enabled by this planning revision.
 
 Phase 4B source update (2026-11-14): bounded Android media-volume execution adds the normal `MODIFY_AUDIO_SETTINGS` declaration, a native binary opt-in, a separate `assistant:volume` server scope and exact native confirmation per transaction. Only `STREAM_MUSIC` with flags `0` can be dispatched after a one-use claim. It requests no DND-policy, alarm, notification, accessibility, contact or communication grant. Execution defaults off; the offline test variant blocks the new audio-settings permission. Native compilation and hardware/security acceptance are pending. See [Phase 4B](phase-4b-volume.md).

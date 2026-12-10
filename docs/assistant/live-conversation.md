@@ -1,5 +1,7 @@
 # Live conversation: Android first, then Web
 
+> This file retains dated implementation and test records. See [current capabilities and verification](current-capabilities.md) for the platform matrix and current status.
+
 Approved scope: natural, interruptible voice conversation with active-session context,
 plus the existing secure device-action path. This is additive: local commands,
 public-corpus planning, reminders, communications and hands-free wake keep their

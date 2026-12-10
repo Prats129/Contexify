@@ -1,5 +1,7 @@
 # Local Android test delivery
 
+The current Phase 3 test status and checklist are in the [Assistant guide](current-capabilities.md#test-status). Use the [builder and backend commands](#commands) below. Earlier delivery records retain their original scope and results.
+
 **Latest alarm delivery, 2026-11-19:** the code-6 [Clock handoff test APK](m5-alarm-handoffs.md#compatible-local-test-apk---2026-11-19) is built and inspected, including the final daylight-saving regression fix. Install over Contexify Volume Test without uninstalling. The user restored the hotspot/S25 connection; the isolated backend was restarted with its retained public-test/account-storage profile, and trusted HTTPS/alarm-scope checks passed. The user subsequently completed the agreed basic Samsung Clock batch (creation/ringing, Cancel/Home before approval, and view-only opening); advanced acceptance remains pending. No AI planning is needed for the private alarm form. No EAS credit, OTA, production deployment or phone access was used. See the linked delivery record for the exact artifact/hash and pending connection gate.
 
 **Reminder checkpoint, updated 2026-11-19:** the code-5 [reminder test APK](m5-reminders.md#authorized-reminder-test-apk-delivery---2026-11-18) was delivered. Basic device-only reminder and optional encrypted account-copy phone batches are user-reported complete; the protected test-storage key is configured. Advanced physical/release checks remain pending. Older delivery entries below are historical.
@@ -41,7 +43,7 @@ PC-side certificate-verified HTTPS health still returns 200. The PC has `192.168
 PowerShell parsing and a live `-Action Enable -WhatIf` scope check passed; one matching public Python TCP block was found. **No firewall change has been applied.** This execution session has no Windows Administrator token. The user must run the prepared helper from **PowerShell as Administrator**:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File "E:\Contexify\scripts\assistant-local-firewall.ps1" -Action Enable
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\assistant-local-firewall.ps1 -Action Enable
 ```
 
 Then retry registration/sign-in with fresh test credentials and reopen Assistant. To restore the firewall after testing, run the same command with `-Action Disable`. If phone access still times out, further hotspot routing/reachability diagnosis is needed; do not weaken TLS or switch the test APK to production. No new APK or cloud build was requested/submitted for this diagnosis.
@@ -86,7 +88,7 @@ Compile the standalone test APK locally:
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-assistant-local.ps1 -LanHost 192.168.137.1
 ```
 
-The builder uses local tools/caches, runs both modules' debug native tests, assembles ARM64 and copies the APK to `backend/.pytest_cache/assistant-local-android/Contexify-Volume-Test-1.4.3.apk`. It restores process environment settings on exit and never calls ADB/EAS or installs an app. APK inspection is required before handoff.
+The builder uses prepared local tools and caches, runs native debug tests, and assembles an ARM64 APK. It prints the versioned artifact path under `backend/.pytest_cache/assistant-local-android/` after inspection. The build restores process environment settings on exit. Installation is manual.
 
 ## Crash recovery and evidence
 
@@ -96,14 +98,13 @@ The local builder now uses one worker, a 1 GiB Gradle heap, 512 MiB metaspace, t
 
 Passed before the crash: publisher checksums; real loopback HTTPS/certificate/password-login/session/scope/wrong-origin checks; hotspot HTTPS/certificate/password-login/scope checks from the PC; 12 settings tests including explicit dotenv isolation and missing-file failure. These do not establish phone connectivity or device effects.
 
-Still pending: manual installation/connection, enrollment/confirmation, actual S25 media-volume readback and earlier device/privacy/recovery gates. Resume [the combined checklist](implementation-plan.md#next-checkpoint-working-android-action-and-unfinished-verification); do not replace these with more preview tests.
+At this checkpoint, manual installation, enrollment, confirmation, media-volume readback, and earlier device privacy and recovery checks were pending. See the [current checklist](current-capabilities.md#test-status) before repeating phone tests.
 
 Recovery update: the smaller-memory attempt compiled both assistant Android modules. The actual Gradle JUnit XML reports show 7 speech-language and 4 volume-policy cases, zero failures/errors. At that point, app packaging remained in progress; the successful result is recorded above. The hotspot server was restarted after the crash and certificate-verified from the PC. User-reported unused apps were closed; the build used conservative limits and no concurrent heavy checks.
 
 The next packaging attempt reached C++ compilation and failed in Windows Ninja while creating a long generated Safe Area Context object path (`local-build-recovery.log`). The generated test project's CMake configuration now sets `CMAKE_OBJECT_PATH_MAX=240`, so CMake hashes long object paths before the native tool's limit. An initial limit of 200 was too small for the fixed target directory and filename, producing warnings and leaving the long path intact. This changes only local generated build configuration and reuses the existing cache; it does not change dependency source or Windows system settings. See [CMake's object-path setting](https://cmake.org/cmake/help/latest/variable/CMAKE_OBJECT_PATH_MAX.html).
 
 The compiler probe also stalled with no live compiler child in restricted execution. Only this build's verified Ninja/CMake/Gradle processes were stopped. A reviewed local build outside the process sandbox completed the same configuration step promptly; logs remain in `local-build-path-fix.log` and `local-build-native-recovery.log`. The exact cause of the earlier stall is not established. No cloud build or phone operation was involved.
-
 
 ## Authorized M4 test APK delivery - 2026-11-18
 
