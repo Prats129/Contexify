@@ -63,7 +63,12 @@ export function createMobileConversationAudio(options?: {
   onMute(muted: boolean): void;
   onStop(): void;
   wake?: { owner: string; id: string };
-}): ConversationAudio {
+}): ConversationAudio & {
+  withMediaPlayback<T>(
+    signal: AbortSignal,
+    dispatch: () => Promise<T>,
+  ): Promise<T | "cancelled" | "unsupported">;
+} {
   let epoch = 0;
   let recorder: AudioRecorder | null = null;
   let context: AudioContext | null = null;
@@ -72,6 +77,8 @@ export function createMobileConversationAudio(options?: {
   let audio: typeof import("react-native-audio-api") | null = null;
   let events: { remove(): void }[] = [];
   let notificationWork: Promise<void> = Promise.resolve();
+  let mediaAudioTransition: Promise<void> = Promise.resolve();
+  let onAudioFailure: (() => void) | undefined;
   let cancelReadiness: (() => void) | undefined;
   let playbackReady = false;
   const externalOutputs = new Set([
@@ -171,6 +178,7 @@ export function createMobileConversationAudio(options?: {
       const module = await import("react-native-audio-api");
       if (generation !== epoch) return;
       audio = module;
+      onAudioFailure = onError;
       if (options?.background() && !options.wake) {
         events.push(
           module.RecordingNotificationManager.addEventListener(
@@ -327,6 +335,30 @@ export function createMobileConversationAudio(options?: {
     },
     flush,
     isPlaying: () => queuedFrames > 0,
+    async withMediaPlayback(signal, dispatch) {
+      const generation = epoch;
+      const manager = audio?.AudioManager;
+      if (signal.aborted) return "cancelled";
+      if (!manager || !playbackReady) return "unsupported";
+      // Capture is already paused for the action. Release only our own voice
+      // session so the native executor can still reject a real call.
+      try {
+        mediaAudioTransition = manager.setAudioSessionActivity(false);
+        await mediaAudioTransition;
+        if (signal.aborted || generation !== epoch) return "cancelled";
+        return await dispatch();
+      } finally {
+        if (generation === epoch) {
+          mediaAudioTransition = manager.setAudioSessionActivity(true);
+          try {
+            await mediaAudioTransition;
+          } catch (error) {
+            if (generation === epoch) onAudioFailure?.();
+            throw error;
+          }
+        }
+      }
+    },
     async pauseCapture(paused) {
       if (!recorder) return;
       const generation = epoch;
@@ -339,6 +371,7 @@ export function createMobileConversationAudio(options?: {
     async close() {
       epoch++;
       playbackReady = false;
+      onAudioFailure = undefined;
       cancelReadiness?.();
       for (const event of events) {
         try {
@@ -385,6 +418,7 @@ export function createMobileConversationAudio(options?: {
           if (oldContext?.state !== "closed") await oldContext?.close();
         } finally {
           try {
+            await mediaAudioTransition.catch(() => {});
             await oldAudio?.AudioManager.setAudioSessionActivity(false);
           } finally {
             await notificationWork.catch(() => {});

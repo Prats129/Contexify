@@ -141,24 +141,25 @@ export function AssistantConversation({
     const systemControls = controls.supportsSystemControl?.();
     const mediaPlayback = systemControls && controls.supportsMediaPlayback?.();
     const clockTimers = controls.supportsClockTimer?.();
+    const audio = createMobileConversationAudio({
+      wake: wakeActivation
+        ? { owner: userId, id: wakeActivation.id }
+        : undefined,
+      background: () => backgroundRef.current,
+      onMute: (muted) => {
+        void session.setMuted(muted);
+      },
+      onStop: () => {
+        const version = epoch.current;
+        void session.finish().then((saved) => {
+          if (version !== epoch.current) return;
+          callbacks.current.onHistoryChanged?.();
+          if (saved) callbacks.current.onClose();
+        });
+      },
+    });
     const session = createConversationSession({
-      audio: createMobileConversationAudio({
-        wake: wakeActivation
-          ? { owner: userId, id: wakeActivation.id }
-          : undefined,
-        background: () => backgroundRef.current,
-        onMute: (muted) => {
-          void session.setMuted(muted);
-        },
-        onStop: () => {
-          const version = epoch.current;
-          void session.finish().then((saved) => {
-            if (version !== epoch.current) return;
-            callbacks.current.onHistoryChanged?.();
-            if (saved) callbacks.current.onClose();
-          });
-        },
-      }),
+      audio,
       connect: (signal) =>
         wakeActivation
           ? wakeActivation.context
@@ -249,19 +250,18 @@ export function AssistantConversation({
             return await controls.requestClockTimer(userId, action, id, expiry);
           }
           if (action.capability_id === "system.control") {
+            const runSystemControl = controls.runSystemControl;
             if (
               !systemControls ||
-              !controls.runSystemControl ||
+              !runSystemControl ||
               (isMediaPlaybackTarget(action.target) && !mediaPlayback)
             )
               return "unsupported";
-            return await controls.runSystemControl(
-              userId,
-              action.target,
-              id,
-              expiry,
-              requirePrompt,
-            );
+            const dispatch = () =>
+              runSystemControl(userId, action.target, id, expiry, requirePrompt);
+            return await (isMediaPlaybackTarget(action.target)
+              ? audio.withMediaPlayback(signal, dispatch)
+              : dispatch());
           }
           if (!controls.executePlan) return "unsupported";
           const plan = operationPlan(id, 1, expiry * 1000, [{ action }]);
