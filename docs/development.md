@@ -43,6 +43,8 @@ Use the checked-in [backend](../backend/.env.example), [web](../frontend/.env.ex
 
 Configured cloud stores require their own credentials. A configured provider or model name does not guarantee availability. Keep secrets in server-side settings. Variables prefixed with `VITE_` or `EXPO_PUBLIC_` are visible in client bundles. Restart or rebuild the relevant client after changing these values.
 
+Document ingestion defaults to 25 MiB per file and 2 million extracted text characters. The backend also limits chunk counts and concurrent ingestions. PDF parsing runs in a subprocess with limits on pages, duration, and concurrent workers. See [the settings](../backend/app/core/config.py) for the defaults.
+
 Live voice is opt-in. Follow the [rollout guide](assistant/normal-app-rollout.md) for HTTPS, browser origins, client build flags, and backend admission settings. Use the [separate Android test setup](assistant/local-android-testing.md) for device controls and wake tests.
 
 ## Docker and mobile delivery

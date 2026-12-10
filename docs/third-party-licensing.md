@@ -1,6 +1,6 @@
 # Third-party licensing review
 
-The [proposed project license](../LICENSE) reserves rights in original Contexify materials owned by Pratush Porwal. Dependencies, models, fonts, assets, and supplier SDKs remain subject to their own terms. Review the notice before publication. This review records evidence and open distribution questions.
+The [project license](../LICENSE) reserves rights in original Contexify materials owned by Pratush Porwal. Dependencies, models, fonts, assets, and supplier SDKs remain subject to their own terms. This review records evidence and open distribution questions.
 
 ## Evidence reviewed
 

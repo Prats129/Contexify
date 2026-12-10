@@ -26,9 +26,10 @@ Ask about an uploaded document, follow up by voice in the same chat, and return 
 
 ### Ask, research, and work with images
 
-- **Contextual chat.** Ask follow-up questions or reply to an earlier message. Signed-in users can revisit saved conversations and reuse library documents.
+- **Contextual chat.** Ask follow-up questions or reply to an earlier message.
 - **Document Q&A.** Retrieval-augmented generation (RAG) finds relevant passages in uploaded documents and cites them in the answer.
-- **Automatic routing and web search.** Auto mode uses the request and chat context to choose general chat, document retrieval, web search, or an image task. Web answers use search excerpts and link back to their sources.
+- **Automatic routing.** Auto mode uses the request and chat context to choose general chat, document retrieval, web search, or an image task. You can also select a mode directly.
+- **Web search.** Answers use retrieved excerpts and link back to their sources.
 - **Image tools.** Gemini answers questions about uploaded images. Cloudflare Workers AI generates images and edits them from a reference.
 
 ### Talk and control Android
@@ -37,6 +38,12 @@ Ask about an uploaded document, follow up by voice in the same chat, and return 
 - **Wake word and background voice.** Compatible Android builds use Sherpa-ONNX to detect **Hello world** on the phone. Choose whether wake opens a Gemini Live conversation or captures a private command locally. Background microphone access requires opt-in and follows Android lifecycle and lock-screen restrictions.
 - **Native device actions.** Open supported apps, adjust media volume or Contexify's window brightness, control the torch or media playback, and manage reminders. Clock, Calendar, Maps, Spotify, and Wi-Fi or Bluetooth settings open in their respective apps or system screens.
 - **Private calls and messages.** Type a command or use the on-device microphone or private wake mode to prepare a call, SMS, or WhatsApp draft. Choose the recipient, review the request, then press **Call** or **Send** in the receiving app.
+
+### Accounts and workspace
+
+- Create and manage an account with password sign-in, optional Google sign-in, and email verification codes when email delivery is configured.
+- Search, sort, and pin saved chats. Browse paginated message history or jump to the message a reply references.
+- Reuse library documents across chats. The web app supports attachment previews and downloads, and both clients offer light and dark themes.
 
 ## Architecture
 
@@ -101,7 +108,12 @@ npm run dev
 
 Open the web app, start a conversation, and select a mode or attach a document. Use a text-based PDF or a TXT, MD, CSV, JSON, or LOG file. Scanned PDF OCR and DOCX ingestion are unavailable.
 
-The [development guide](docs/development.md) covers macOS and Linux setup, Docker, environment variables, and offline checks. The default mobile command starts Expo Go. Android Live voice, wake detection, and device tools require a [compatible native build](docs/assistant/current-capabilities.md#voice-and-history).
+The [development guide](docs/development.md) covers macOS and Linux setup and environment variables. The default mobile command starts Expo Go. Android Live voice, wake detection, and device tools require a [compatible native build](docs/assistant/current-capabilities.md#voice-and-history).
+
+## Verification and deployment
+
+- **Verification.** The repository includes backend regression tests for authentication, history, and Assistant behavior, client tests with mocked platform interfaces, TypeScript checks, and a check that generated API types match the backend schemas. See the [offline commands](docs/development.md#verification-and-maintenance).
+- **Deployment.** The [Dockerfile](Dockerfile) builds the web app and serves it with FastAPI. EAS configures a development client profile, a preview Android APK, and production Android and iOS build targets. The OTA helper publishes JavaScript and asset updates to the preview channel for compatible native runtimes. See the [deployment guide](docs/development.md#docker-and-mobile-delivery).
 
 ## Privacy, permissions, and platform limits
 
