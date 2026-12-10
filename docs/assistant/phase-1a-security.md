@@ -40,16 +40,16 @@ The privacy inventory in [privacy.md](privacy.md) still governs future data flow
 
 ## API and integration surface
 
-| Endpoint under `/api/v1/assistant/security` | Authority and result |
-| --- | --- |
-| POST `/enrollment/challenge` | Fresh registered account bearer; strict public key/installation/platform; one-use enrollment payload |
-| POST `/enrollment` | Same fresh parent bearer and signed payload; enrolls this key only |
-| POST `/device-session/challenge` | Current registered account bearer and owned, unrevoked device; one-use session payload |
-| POST `/device-session` | Same parent bearer and key proof; short-lived management token |
-| POST `/web-session` | Fresh registered bearer, exact Origin and explicit header, empty JSON object; cookie plus CSRF metadata |
-| GET `/session`, GET `/devices` | Scoped device bearer or origin-bound cookie plus CSRF; no general account bearer |
-| DELETE `/devices/{device_id}` | Management authority and ownership; revokes device sessions/challenges |
-| DELETE `/session` | Management authority; removes scoped session and browser cookie |
+| Endpoint under `/api/v1/assistant/security` | Authority and result                                                                                    |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| POST `/enrollment/challenge`                | Fresh registered account bearer; strict public key/installation/platform; one-use enrollment payload    |
+| POST `/enrollment`                          | Same fresh parent bearer and signed payload; enrolls this key only                                      |
+| POST `/device-session/challenge`            | Current registered account bearer and owned, unrevoked device; one-use session payload                  |
+| POST `/device-session`                      | Same parent bearer and key proof; short-lived management token                                          |
+| POST `/web-session`                         | Fresh registered bearer, exact Origin and explicit header, empty JSON object; cookie plus CSRF metadata |
+| GET `/session`, GET `/devices`              | Scoped device bearer or origin-bound cookie plus CSRF; no general account bearer                        |
+| DELETE `/devices/{device_id}`               | Management authority and ownership; revokes device sessions/challenges                                  |
+| DELETE `/session`                           | Management authority; removes scoped session and browser cookie                                         |
 
 Schemas generate both client contract files. `apiService.assistantSecurity` exposes explicit browser enable/status/devices/revoke/disable and native enroll/openSession/forget hooks for the future UI. `forget` destroys local binding; remote revocation is a separate confirmed management operation, and an uncertain enrollment result must be reviewed in the device list before retrying. Parent logout cancels in-flight client bootstrap results and invalidates scoped server authority. A remembered enrolled key may prove possession after a later registered login; it never grants blanket consent for actions.
 
@@ -65,10 +65,10 @@ Restoring a database from before a revocation can restore old authorization reco
 
 ## Verification and remaining release gates
 
-Implementation tests and final results are recorded in [phase checkpoint](phase-1a-progress.md). No native OS compiler, Android SDK/Gradle project, Xcode/macOS environment or physical phone verification was available in this Windows session. Before enabling the feature in any deployed environment, build both adapters and test key nonexportability, lock/unlock/background behavior, SecureStore migration failure, reinstall/backup restore, TLS/redirect behavior, cookie/CORS topology, and device revocation on physical devices.
+Implementation tests and final results are recorded in [phase checkpoint](early-implementation-checkpoints.md#phase-1a-security-foundation). No native OS compiler, Android SDK/Gradle project, Xcode/macOS environment or physical phone verification was available in this Windows session. Before enabling the feature in any deployed environment, build both adapters and test key nonexportability, lock/unlock/background behavior, SecureStore migration failure, reinstall/backup restore, TLS/redirect behavior, cookie/CORS topology, and device revocation on physical devices.
 
 Phase 1A source changes are reviewable; its production readiness gate remains open until those native and operational checks are performed. Phase 2 must retain the current fail-closed default and add policy/permit/confirmation protocols before any device effect is enabled. The original platform audit is historical; [review-coverage.md](review-coverage.md) retains its baseline rather than relabelling old checks as current.
 
 Implementation references: [Expo SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/), [Expo native modules](https://docs.expo.dev/modules/get-started/), [Android Keystore](https://developer.android.com/privacy-and-security/keystore), [Apple Secure Enclave](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave), [OWASP CSRF prevention](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html), [ECDSA verification](https://cryptography.io/en/latest/hazmat/primitives/asymmetric/ec/).
 
-Follow-up hardening: client bootstrap/private responses are bound to the current parent login so a late response cannot cross an account switch. The browser keeps only a fingerprint for this comparison. Cleanup deletes at most 100 expired rows from each security table per bootstrap; active quota checks exclude expired rows even while a cleanup backlog exists. Account indexes support those checks. See the [follow-up verification record](phase-1a-progress.md).
+Follow-up hardening: client bootstrap/private responses are bound to the current parent login so a late response cannot cross an account switch. The browser keeps only a fingerprint for this comparison. Cleanup deletes at most 100 expired rows from each security table per bootstrap; active quota checks exclude expired rows even while a cleanup backlog exists. Account indexes support those checks. See the [follow-up verification record](early-implementation-checkpoints.md#phase-1a-security-foundation).

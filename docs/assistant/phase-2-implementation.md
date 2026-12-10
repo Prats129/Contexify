@@ -81,4 +81,4 @@ node frontend/node_modules/typescript/bin/tsc --project frontend/tsconfig.json -
 node mobile/node_modules/typescript/bin/tsc --project mobile/tsconfig.json --noEmit --incremental false
 ```
 
-The Python protocol tests install the existing synthetic configuration/provider stubs before importing the application and use disposable databases plus a loopback Turso HTTP fixture. They test server/software-key protocol behavior, not secure hardware, production Turso or actual device execution. Evidence and remaining gates are tracked in [the checkpoint](phase-2-progress.md).
+The Python protocol tests install the existing synthetic configuration/provider stubs before importing the application and use disposable databases plus a loopback Turso HTTP fixture. They test server/software-key protocol behavior, not secure hardware, production Turso or actual device execution. Evidence and remaining gates are tracked in [the checkpoint](early-implementation-checkpoints.md#phase-2-shared-core-and-simulation).

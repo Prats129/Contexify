@@ -74,9 +74,49 @@ The TLS leaf certificate includes the hotspot IP. Only the public development CA
 
 ## Commands
 
-For the current PC-backed pilot, use the [start/reuse and read-only status commands](android-pilot.md#start-or-reuse-the-pc-backend). They check the existing hotspot and pinned HTTPS setup before starting a stopped backend; they do not change production or firewall configuration. The original direct commands below remain available.
+### Start or reuse the PC backend
 
-Start the practice API from the repository root:
+Turn on Windows Mobile hotspot and connect the S25. From the repository root run:
+
+```powershell
+.\backend\venv\Scripts\python.exe -B scripts/assistant_local_backend.py --pilot
+```
+
+The command verifies the prepared state, hotspot address and the backend's pinned HTTPS identity. A healthy running backend is reused with its existing settings. If the connection is refused, it starts the existing isolated backend in the same terminal. Keep that terminal open; Ctrl+C stops a server started there. It does not install an auto-start service or restart after a PC/terminal shutdown.
+
+New servers keep AI planning and account-copy storage off unless their existing explicit options are supplied. Reusing a running server does not enable, disable or otherwise change those options. For the previously approved public Flash-Lite evaluation and protected reminder account copies, use the existing options when starting a stopped server:
+
+```powershell
+.\backend\venv\Scripts\python.exe -B scripts/assistant_local_backend.py --pilot --live-planner --confirm-free-tier --flash-lite-evaluation --account-storage
+```
+
+This requires the retained protected test keys and confirmed free-tier account. It preserves the existing 30/day evaluation cap; a preflight makes no model request. Do not stop another running server just to change its profile without reviewing its current use.
+
+For a read-only status check:
+
+```powershell
+.\backend\venv\Scripts\python.exe -B scripts/assistant_local_backend.py --pilot-status
+```
+
+Exit codes: `0` healthy/reused or normal server shutdown; status-only `1` stopped; `2` failed preflight or invalid options. The default host is `192.168.137.1`. An explicit private `--lan-host` must already match the installed APK and prepared TLS state; this command does not repoint the phone.
+
+### Failure and concurrency rules
+
+- A missing hotspot produces a connection instruction before server startup.
+- Missing/linked state, bad TLS, an unexpected service, HTTP errors, redirects or timeouts stop preflight. Only connection refusal permits a new server. Health data is bounded and never printed; proxies and redirects cannot redirect the probe to production.
+- The Windows startup lease and a second health probe prevent competing pilot launchers from starting the same stopped backend. The OS releases the lease on exit/crash; no stale PID is killed. An already healthy server is reused without acquiring a lease.
+- Certificates, test accounts, protected keys and firewall policy are never recreated or relaxed by preflight. The existing standalone preparation/firewall tools retain their explicit boundaries.
+- A successful PC check does not independently prove phone connectivity. Sign into the test app while connected to the PC hotspot; retain any reported connection error as a separate observation.
+
+### Handoff and stop
+
+Use only the current internal test account/app. Report failures against the saved checklist without repeating accepted phone cases. Stop hands-free mode and sign out when ending a session; stop a foreground backend with Ctrl+C when finished. A reused backend remains owned by its original terminal/process.
+
+Moving from this local rehearsal to an actual staff/user pilot or the normal production package requires the existing release decisions and environment/artifact verification in [M8 operations](m8-operations.md#public-release-conditions). This command grants no runtime or release authority beyond the existing test setup.
+
+### Build the test APK
+
+Use the pilot launcher above for routine testing. The direct backend command is also available:
 
 ```powershell
 .\backend\venv\Scripts\python.exe -B scripts/assistant_local_backend.py --lan-host 192.168.137.1
@@ -89,6 +129,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-assistant-loca
 ```
 
 The builder uses prepared local tools and caches, runs native debug tests, and assembles an ARM64 APK. It prints the versioned artifact path under `backend/.pytest_cache/assistant-local-android/` after inspection. The build restores process environment settings on exit. Installation is manual.
+
+### Pilot verification record (2026-12-03)
+
+The original pilot reused the isolated test app and account. The checks below apply to that checkpoint. See the [current test status](current-capabilities.md#test-status) and [saved hands-free checks](hands-free-pending-tests.txt) for phone work still to verify.
+
+- **18 offline pilot tests passed**, including hostname/public-address refusal, TLS/identity/error handling, redirect prevention, healthy reuse, startup races, original entrypoints, explicit provider options and actual Windows startup-lock release/reacquisition. Application startup is mocked in the new launcher tests; they make no provider requests or configured-database writes.
+- **4 existing local-backend isolation/key tests and 13 isolated configuration tests passed.** Changed-file Ruff, Python type checking and whitespace checks passed. No native app source, API schema, environment file, APK, cloud profile or production settings were changed.
+- The actual PC `--pilot-status` invocation detected the missing hotspot address, printed the connection instruction and exited `2` before startup. Actual healthy-server reuse on this PC remains unverified until that address is available; offline tests cover that branch. This observation does not change the three deferred hands-free phone checks or claim phone connectivity.
 
 ## Crash recovery and evidence
 

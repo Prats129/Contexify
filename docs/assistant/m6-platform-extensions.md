@@ -2,7 +2,7 @@
 
 Source checkpoint: 2026-11-19, extended after the user authorized implementing the remaining iOS scheduling source together. The user requested one source bundle and a consolidated later device batch, using Windows/Android now and a borrowed iPhone later. No Mac, Xcode, Apple signing, iPhone or browser device acceptance is available in this checkpoint. Source checks cannot close those gates. Production enablement, paid builds and provider processing remain separately gated.
 
-**User deferral, 2026-11-19:** the user currently has no Mac and requested continuing to the next milestone while arranging a Mac and iPhone. Apple compilation, Swift policy tests, signing/installable binary delivery and physical iPhone acceptance are **Deferred at user request**, not passed or waived. Resume the existing consolidated checklist using [the local Mac setup guide](m6-local-mac-setup.md) when both are available, fixing any discovered issues before closing the affected gates. Browser acceptance remains pending independently. M7 work may proceed where it does not depend on unverified Apple behavior; this does not enable production or direct sensitive actions. No paid membership, cloud build or EAS credit use is authorized by this deferral.
+**User deferral, 2026-11-19:** the user currently has no Mac and requested continuing to the next milestone while arranging a Mac and iPhone. Apple compilation, Swift policy tests, signing/installable binary delivery and physical iPhone acceptance are **Deferred at user request**, not passed or waived. Resume the existing consolidated checklist using [the local Mac setup guide](#local-mac-build-and-iphone-installation) when both are available, fixing any discovered issues before closing the affected gates. Browser acceptance remains pending independently. M7 work may proceed where it does not depend on unverified Apple behavior; this does not enable production or direct sensitive actions. No paid membership, cloud build or EAS credit use is authorized by this deferral.
 
 ## Implemented companion paths
 
@@ -16,7 +16,7 @@ The Calendar entry is a user-composed OS editor, not an AI-issued execution adap
 
 ## Permissions, build and supported scope
 
-For the chosen borrowed-Mac route, use [the local Mac setup and installation guide](m6-local-mac-setup.md). It keeps the current source transfer, test identity, trusted separate HTTPS backend, local signing and later acceptance gates together without EAS builds.
+For the chosen borrowed-Mac route, use [the local Mac setup and installation guide](#local-mac-build-and-iphone-installation). It keeps the current source transfer, test identity, trusted separate HTTPS backend, local signing and later acceptance gates together without EAS builds.
 
 An iOS config plugin declares microphone/Speech purpose strings only for an explicitly enabled isolated voice build. Calendar/Shortcuts use a native build flag enabled only in the separate execution test variant. Normal production identity, backend and existing plugins are preserved; this plugin is also registered with both features disabled for production, so reusing a test Xcode project cannot retain its enabled flags or generated shortcut registration. Neither a JS flag nor an OTA supplies missing native code. The plugin writes an owned app-target Swift registration idempotently and refuses to overwrite a manually maintained file; a disabled rebuild neutralizes an earlier generated registration.
 
@@ -28,30 +28,149 @@ Apple compilation, pod integration, extracted App Intents metadata, signing and 
 
 Use a separate HTTPS test backend/test account with a certificate the iPhone trusts. The Android APK's hostname-scoped test-CA setup does not automatically configure iOS trust. Do not disable TLS, use production as the test backend, or embed server/provider keys to work around setup. Test installation identity must remain `ai.contexify.app.assistantvolumetest`; production retains `ai.contexify.app`. Voice, Calendar composition and owned reminder/alarm/timer scheduling require no Gemini request. New owned scheduling and private read/cancel/account-copy operations require the updated isolated backend and signed-in device enrollment. Local network and certificate trust must be checked on iOS; Android CA wiring is not iOS trust. AI planning remains restricted to the previously approved public test corpus on supported existing flows.
 
+## Local Mac build and iPhone installation
+
+### What you need
+
+- A Mac able to run Xcode with the iOS 26 SDK or newer, and an iPhone on iOS 26+ to test ringing alarms and countdown timers. Earlier supported iOS versions can test the other available features, but cannot close the full checklist.
+- Xcode, its iOS platform components, compatible Node.js (22.13+ in the 22.x line is supported by this package), and CocoaPods. Open Xcode once and handle its setup and any Apple agreements yourself. Do not run commands that silently accept agreements or enroll in a paid program.
+- Your own Apple signing account in Xcode. A Personal Team can support local device testing, but its provisioning restrictions and app/widget signing must be checked on the Mac. Stop at a signing/capability error rather than buying membership or changing production identifiers as a workaround.
+- A data cable for the initial Mac/iPhone pairing if required by Xcode. You control pairing and installation; this gives no phone access to this assistant. Enable Developer Mode when Xcode requests it.
+- The current M6 sources, including both `mobile/` and `packages/assistant-core/`. An older repository clone or the old Android APK does not contain this iPhone build. Do not copy Windows dependencies, backend state, credentials or actual `.env` files to the borrowed Mac.
+
+Use a fresh source checkout or transfer the current tracked source to a dedicated folder on the Mac. Keep mobile/ beside packages/ so the local assistant dependency resolves. Exclude dependencies, generated native projects, backend state, secrets and real environment files.
+
+### 1. Prepare the separate test backend on Windows
+
+Keep the Windows PC online, turn on Windows Mobile hotspot, and connect the iPhone to that hotspot. The existing test origin is `https://192.168.137.1`; confirm that address is active before starting. Do not switch to the production API to resolve a connection failure.
+
+From the repository root, use the existing isolated launcher when the test server needs to start. If that same test server is already running, use its known terminal to stop it before replacing it; do not terminate unrelated Python processes.
+
+```powershell
+backend\venv\Scripts\python.exe -B scripts/assistant_local_backend.py --lan-host 192.168.137.1 --account-storage
+```
+
+This uses the existing isolated practice database and separately prepared Windows-protected account-storage key. It omits live Gemini processing. If it reports missing storage-key preparation, stop and resolve that setup on Windows; do not copy production secrets or Windows-protected keys to the Mac. Retain the existing narrow hotspot firewall configuration; do not disable Windows Firewall.
+
+The iPhone must trust the test server's TLS certificate. Android's test-CA configuration does not transfer to iOS. For this existing local origin, have the phone owner inspect and install **only the public test CA**:
+
+```text
+backend\.pytest_cache\assistant-local-android\backend-192-168-137-1\ca.pem
+```
+
+Use an owner-controlled transfer, such as AirDrop from the Mac. Never transfer `server.key.pem`, test-account files or storage keys. If a certificate format conversion is necessary, convert only this public PEM certificate to a DER `.cer`; never generate a replacement CA to get past a trust error. Check its certificate identity/fingerprint against the Windows original before trusting it. Installing a manually transferred certificate and enabling SSL trust are separate steps: Settings → General → VPN & Device Management, then Settings → General → About → Certificate Trust Settings. Full trust must be an informed choice by the borrowed phone's owner; remove this test certificate/trust after testing. Do not disable TLS checks or install unrelated profiles.
+
+In iPhone Safari open `https://192.168.137.1/api/v1/health`. It must load without a certificate warning. This checks the test service only; do not share its diagnostic response or account credentials. Keep the PC/server/hotspot running during online app tests. The Mac needs internet to download build dependencies; it need not run the backend. If using another reviewed separate HTTPS test origin, use that same canonical origin throughout the following steps.
+
+### 2. Prepare the build in Mac Terminal
+
+Open a **new Terminal session** in the freshly extracted source root. Run each step in order and stop if one fails. The first two commands report the selected Xcode and available SDKs; they do not accept licenses.
+
+```sh
+xcodebuild -version
+xcodebuild -showsdks
+node --version
+pod --version
+swift test --package-path mobile/modules/assistant-device-security
+cd mobile
+npm ci
+```
+
+Run the five Swift policy tests before device acceptance. If the selected developer directory points at Command Line Tools rather than Xcode, choose the installed Xcode in its Settings → Locations → Command Line Tools, then retry. A Swift policy pass is separate from compiling the complete app and widget. `npm ci` uses the existing lockfile; do not update dependencies to work around a build error without reviewing the cause.
+
+Set the following **nonsecret test-build values in that same Terminal**:
+
+```sh
+export EXPO_NO_DOTENV=1
+export APP_VARIANT=assistant-volume-test
+export EXPO_PUBLIC_ASSISTANT_NATIVE_TEST=false
+export EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED=true
+export EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED=true
+export EXPO_PUBLIC_APP_ENV=production
+export ASSISTANT_VOLUME_TEST_API_ORIGIN=https://192.168.137.1
+export EXPO_PUBLIC_API_URL="$ASSISTANT_VOLUME_TEST_API_ORIGIN"
+```
+
+`EXPO_PUBLIC_APP_ENV=production` selects the existing fixed HTTPS transport behavior; the explicit test origin and distinct bundle identifier still select the test system. It does not authorize production testing. No Gemini key, backend key, password or certificate private key belongs in these public build variables.
+
+Confirm the evaluated identity, origin, native flags and disabled OTA before generation. This command outputs only the reviewed fields; it fails if the configuration does not match the isolated variant:
+
+```sh
+node -e 'const c=require("./app.config.js")(); if(c.ios.bundleIdentifier!=="ai.contexify.app.assistantvolumetest" || c.updates.enabled!==false || process.env.EXPO_PUBLIC_API_URL!==process.env.ASSISTANT_VOLUME_TEST_API_ORIGIN) throw Error("Test isolation check failed"); console.log({name:c.name,bundleIdentifier:c.ios.bundleIdentifier,apiOrigin:process.env.EXPO_PUBLIC_API_URL,updatesEnabled:c.updates.enabled,platform:c.plugins.find(p=>Array.isArray(p)&&p[0]==="./plugins/with-assistant-platform")});'
+```
+
+The platform options must show `enabled: true` and `voiceEnabled: true`. Generate a fresh iOS project, preserving package versions and avoiding deletion of an existing project:
+
+```sh
+node -e 'if(require("node:fs").existsSync("ios")) throw Error("Use a fresh extracted source folder; do not overwrite an existing iOS project");'
+node node_modules/expo/bin/cli prebuild --platform ios --no-clean --no-install --skip-dependency-update react,react-native
+cd ios
+pod install
+cd ..
+open ios/*.xcworkspace
+```
+
+Use `--no-clean` explicitly: this installed Expo CLI otherwise defaults to recreating native folders. Do not copy a generated test native project back into the production project. The first pod resolution creates a `Podfile.lock`; retain it with the build evidence for reproducing that native build.
+
+### 3. Sign and install from the Mac
+
+In the opened Xcode **workspace**, sign into your Apple account if needed, pair your unlocked iPhone and select the app scheme and that physical device. Under Signing & Capabilities select your own team with automatic signing for **both** targets:
+
+| Target                                                       | Required test bundle identifier                  |
+| ------------------------------------------------------------ | ------------------------------------------------ |
+| App (`Contexify Volume Test`, name may be sanitized by Expo) | `ai.contexify.app.assistantvolumetest`           |
+| `ContexifyScheduleWidget`                                    | `ai.contexify.app.assistantvolumetest.schedules` |
+
+Do not select `ai.contexify.app`. If Xcode cannot provision these identities for your team, stop and record the signing error for review; do not edit only one identifier or install over production. Confirm that the widget is embedded in the app and has the same signing team. No App Group, shared account store or background microphone capability is required by this implementation.
+
+After setting signing, save the project. In the **same Mac Terminal with the exports above**, still in `mobile/`, build and install:
+
+```sh
+node node_modules/expo/bin/cli run:ios --device --configuration Release --no-bundler
+```
+
+Select the paired iPhone when prompted. This uses local Xcode compilation and device installation, not EAS. The Release configuration bundles JavaScript for standalone/offline-alert testing without Metro. There is no need to export an `.ipa` for this direct Xcode installation. `npm run build:ios` is an existing **EAS production-build command**; do not use it for this workflow.
+
+If compilation, pod integration, App Intents extraction, widget embedding, device trust or signing fails, record the first relevant error and stop. Share the concise error with credentials, account identifiers and private paths removed. Do not substitute Expo Go, an old Android APK or an OTA update for the required native binary.
+
+### 4. Start the consolidated phone checks
+
+1. Open **Contexify Volume Test**, verify it is separate from the production app, and sign into the isolated test account while on the PC hotspot. Allow its local-network access when requested. A successful Safari check alone does not establish app sign-in.
+2. Open Assistant. Use the iPhone feature controls/forms for Calendar, reminders, ringing alarms and timers. **Leave AI planning off**; these M6 paths do not need Gemini and private details must not be submitted to it.
+3. Run the consolidated M6 checklist in [this guide](#one-consolidated-acceptance-checklist), including build gates B1-B3. Record iPhone/iOS, Xcode/SDK, source snapshot, signing type, app/widget identifiers and each result. Keep earlier Android/deferred tests in their own documents.
+4. After testing, cancel the test app's owned pending alerts, sign out, remove its test installation and remove the test CA/trust from the borrowed phone. Saved Calendar events are managed separately in Calendar. Remove your Apple account/signing credentials from a borrowed Mac when finished; do not delete another person's credentials.
+
+### Official setup references
+
+- [Expo: local app compilation](https://docs.expo.dev/guides/local-app-development/) and [local builds from generated native projects](https://docs.expo.dev/build-reference/local-builds/).
+- [Apple: run an app on a device](https://help.apple.com/xcode/mac/current/en.lproj/dev5a825a1ca.html), [developer account and Personal Team limits](https://developer.apple.com/help/account/basics/about-your-developer-account/), and [Developer Mode](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device).
+- [Apple: trust a manually installed certificate](https://support.apple.com/102390).
+- [Apple: AlarmKit scheduling requirements](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit).
+
 ## One consolidated acceptance checklist
 
 Keep these results **Pending** until observed. Use synthetic events; record OS/device/build, each result and a concise error, not credentials or private recordings. Start with the compilation/setup gates before borrowing a phone for runtime checks. Fix failures in a follow-up and rerun affected cases. Do not restart closed M5 phone batches.
 
-| ID | Check | Expected evidence / status |
-| --- | --- | --- |
-| B1 | On a Mac, install existing locked dependencies/pods and build the isolated iOS test target with a current supported Xcode SDK. | Swift/pod/link build succeeds; no duplicate module/intent symbols. **Pending - Mac required** |
-| B2 | Inspect app-target metadata, Info.plist, entitlements and the signed identity before installation. | App Shortcut discovered; correct separate package/signing; voice purpose strings only when enabled; no Calendar/Reminders reads, background audio, secrets or unapproved entitlements; AlarmKit purpose disclosure and the embedded countdown widget are present only for the isolated scheduling build. **Pending** |
-| B3 | Install alongside production and confirm the chosen separate HTTPS backend/account. | Production identity/data unaffected; trusted TLS works without bypass; installed runtime matches the test bundle. **Pending** |
-| W1 | Open the web Assistant guide on current Chrome/Edge, Firefox and Safari when available; try keyboard-only navigation, Escape/Close, zoom and a screen reader. | Reachable controls, announced results and readable content; no new microphone prompt just from opening the guide. **Pending** |
-| W2 | Type a supported command without AI consent, then clear/close and reopen. | Preview only; no phone effect or chat persistence; empty fresh session. **Pending** |
-| W3 | Check unavailable/local-model-missing/denied/insecure-context speech and an available local English configuration. | Honest text fallback; no server recognizer, remote voice or automatic language download. Available local speech still needs consent and a gesture. **Pending** |
-| W4 | With local voice available, start capture then switch tabs/blur/close; try late results and playback cancellation. | Capture/playback stops; old transcript/consent cannot return. Closed tab/PWA never promises reliable alerts. **Pending** |
-| I1 | On the iPhone, inspect feature rows with a compatible test build and with missing/disabled native features. | Correct eligibility/preview/fallback; Android actions are not offered as executable. **Pending** |
-| I2 | First microphone use: allow, deny and later revoke microphone/Speech permissions in Settings. | Permission requests require an explicit gesture; no recording before authorization; denied path stays usable with text. System prompts may clear session consent on inactivity: reselect consent and tap again after granting, with no automatic capture. **Pending** |
-| I3 | With installed on-device English support, dictate a short command; Stop; use Clear/Close during start and capture; reopen. | Editable bounded final text; capture stops, old results ignored, empty text/unchecked consent after reopening. Missing local support uses text without remote fallback. **Pending** |
-| I4 | During capture/playback press Home, lock/unlock, interrupt audio and unplug headphones. | Resources released, no private playback after output removal, no restarted capture or stale result. Read-aloud occurs only after its own request. **Pending** |
-| I5 | Open Calendar editor, enter a synthetic future event, Save, then view it in Calendar. | Apple's Save result reported honestly; exactly the user-approved event appears. Its title/time never enter chat, Contexify SQL, model traffic or logs. **Pending** |
-| I6 | Cancel Calendar editing; repeat with Home/lock/Close or sign-out before Save; rapidly tap Open twice. | No automatic save/replay or overlapping editors; interrupted outcomes do not claim success. Check Calendar before making a new event after uncertainty. Existing saved Calendar events remain after Contexify sign-out. **Pending** |
-| I7 | Invoke the generated Open Assistant Shortcut/Siri entry while warm, cold, backgrounded and locked. | Local authentication enforced, Assistant opens once, no microphone/command/effect auto-start; no private text in Siri output. **Pending** |
-| I8 | Try an expired/repeated entry and sign-in/guest changes. | No stale auto-opening/action; guest retains text preview without automatic auth or effect. **Pending** |
-| I9 | VoiceOver, large Dynamic Type, keyboard and iPad layout; inspect native Calendar Save/Cancel. | Controls reachable and named, meaningful statuses, no clipped confirmations. **Pending** |
-| I10 | On iOS below 17 where supported by the app, or without native flag/module. | Calendar/Shortcuts clearly unavailable and direct manual alternative; no crash or broad data permission request. On supported iOS below 26, owned notification reminders remain available while ringing AlarmKit alarms/timers show unsupported; a missing/disabled module never claims an effect. **Pending** |
-| A1 | At the next planned Android delivery, smoke-test opening Assistant and one existing authorized local control. | Existing Android behavior unchanged. No new APK/phone batch solely for the web guide. **Pending; source regression checks separate** |
+| ID  | Check                                                                                                                                                         | Expected evidence / status                                                                                                                                                                                                                                                                                           |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1  | On a Mac, install existing locked dependencies/pods and build the isolated iOS test target with a current supported Xcode SDK.                                | Swift/pod/link build succeeds; no duplicate module/intent symbols. **Pending - Mac required**                                                                                                                                                                                                                        |
+| B2  | Inspect app-target metadata, Info.plist, entitlements and the signed identity before installation.                                                            | App Shortcut discovered; correct separate package/signing; voice purpose strings only when enabled; no Calendar/Reminders reads, background audio, secrets or unapproved entitlements; AlarmKit purpose disclosure and the embedded countdown widget are present only for the isolated scheduling build. **Pending** |
+| B3  | Install alongside production and confirm the chosen separate HTTPS backend/account.                                                                           | Production identity/data unaffected; trusted TLS works without bypass; installed runtime matches the test bundle. **Pending**                                                                                                                                                                                        |
+| W1  | Open the web Assistant guide on current Chrome/Edge, Firefox and Safari when available; try keyboard-only navigation, Escape/Close, zoom and a screen reader. | Reachable controls, announced results and readable content; no new microphone prompt just from opening the guide. **Pending**                                                                                                                                                                                        |
+| W2  | Type a supported command without AI consent, then clear/close and reopen.                                                                                     | Preview only; no phone effect or chat persistence; empty fresh session. **Pending**                                                                                                                                                                                                                                  |
+| W3  | Check unavailable/local-model-missing/denied/insecure-context speech and an available local English configuration.                                            | Honest text fallback; no server recognizer, remote voice or automatic language download. Available local speech still needs consent and a gesture. **Pending**                                                                                                                                                       |
+| W4  | With local voice available, start capture then switch tabs/blur/close; try late results and playback cancellation.                                            | Capture/playback stops; old transcript/consent cannot return. Closed tab/PWA never promises reliable alerts. **Pending**                                                                                                                                                                                             |
+| I1  | On the iPhone, inspect feature rows with a compatible test build and with missing/disabled native features.                                                   | Correct eligibility/preview/fallback; Android actions are not offered as executable. **Pending**                                                                                                                                                                                                                     |
+| I2  | First microphone use: allow, deny and later revoke microphone/Speech permissions in Settings.                                                                 | Permission requests require an explicit gesture; no recording before authorization; denied path stays usable with text. System prompts may clear session consent on inactivity: reselect consent and tap again after granting, with no automatic capture. **Pending**                                                |
+| I3  | With installed on-device English support, dictate a short command; Stop; use Clear/Close during start and capture; reopen.                                    | Editable bounded final text; capture stops, old results ignored, empty text/unchecked consent after reopening. Missing local support uses text without remote fallback. **Pending**                                                                                                                                  |
+| I4  | During capture/playback press Home, lock/unlock, interrupt audio and unplug headphones.                                                                       | Resources released, no private playback after output removal, no restarted capture or stale result. Read-aloud occurs only after its own request. **Pending**                                                                                                                                                        |
+| I5  | Open Calendar editor, enter a synthetic future event, Save, then view it in Calendar.                                                                         | Apple's Save result reported honestly; exactly the user-approved event appears. Its title/time never enter chat, Contexify SQL, model traffic or logs. **Pending**                                                                                                                                                   |
+| I6  | Cancel Calendar editing; repeat with Home/lock/Close or sign-out before Save; rapidly tap Open twice.                                                         | No automatic save/replay or overlapping editors; interrupted outcomes do not claim success. Check Calendar before making a new event after uncertainty. Existing saved Calendar events remain after Contexify sign-out. **Pending**                                                                                  |
+| I7  | Invoke the generated Open Assistant Shortcut/Siri entry while warm, cold, backgrounded and locked.                                                            | Local authentication enforced, Assistant opens once, no microphone/command/effect auto-start; no private text in Siri output. **Pending**                                                                                                                                                                            |
+| I8  | Try an expired/repeated entry and sign-in/guest changes.                                                                                                      | No stale auto-opening/action; guest retains text preview without automatic auth or effect. **Pending**                                                                                                                                                                                                               |
+| I9  | VoiceOver, large Dynamic Type, keyboard and iPad layout; inspect native Calendar Save/Cancel.                                                                 | Controls reachable and named, meaningful statuses, no clipped confirmations. **Pending**                                                                                                                                                                                                                             |
+| I10 | On iOS below 17 where supported by the app, or without native flag/module.                                                                                    | Calendar/Shortcuts clearly unavailable and direct manual alternative; no crash or broad data permission request. On supported iOS below 26, owned notification reminders remain available while ringing AlarmKit alarms/timers show unsupported; a missing/disabled module never claims an effect. **Pending**       |
+| A1  | At the next planned Android delivery, smoke-test opening Assistant and one existing authorized local control.                                                 | Existing Android behavior unchanged. No new APK/phone batch solely for the web guide. **Pending; source regression checks separate**                                                                                                                                                                                 |
 
 These tests are not substitutes for B1-B3 or physical/browser evidence. Full M6/release completion remains open until applicable acceptance and platform-specific acceptance close. Earlier M2-M5 deferred tests stay in their original documents. Calendar cancellation is bound to a request ID: closing an old component must not dismiss a newer component's editor.
 
@@ -69,7 +188,6 @@ These tests are not substitutes for B1-B3 or physical/browser evidence. Full M6/
 - [Apple: App Intents packages](https://developer.apple.com/documentation/appintents/appintentspackage), [intent authentication](https://developer.apple.com/documentation/appintents/appintent/authenticationpolicy).
 - [Apple: AlarmKit scheduling requirements](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit).
 - [MDN: local browser speech availability](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/available_static).
-
 
 ## Owned iOS scheduling architecture
 
@@ -91,25 +209,24 @@ The native source policy suite is available on a Mac with `swift test --package-
 
 All of these are **Pending**, along with B1-B3 and the existing web/voice/Calendar/Siri cases above. Run Swift policy/build/signature checks before the borrowed-phone window; then test the supported features together. The native source and automated client/API tests do not mark these cases passed.
 
-| ID | Check | Expected evidence |
-| --- | --- | --- |
-| N1 | Deny, allow and later revoke notification permission. | Typed/private UI remains usable; no silent prompt during feature discovery; denied creation has no registration. |
-| N2 | Create one notification reminder, inspect native time/zone/label, approve, refresh and wait; repeat offline/locked. | One generic OS alert; private details only after foreground/authenticated read; registration is not presented as heard/delivered proof. |
-| N3 | Cancel native approval, press Home/lock before approving, close/reopen, rapidly tap Create. | No unapproved effect, stale private draft or duplicate; native and JS serialize operations. |
-| N4 | Daily/weekly end dates, invalid date, DST gap/repeated hour, ninety-day/minute bounds and 32-occurrence capacity. | Exact bounded list, explicit fold choice, honest rejection; no hidden range adjustment or infinite repetition. Swift cases run first. |
-| N5 | Reboot after an approved occurrence, unlock and read back; change the display zone without changing actual time. | Remaining approved UTC instants retained without replaying earlier occurrences. Record actual OS alert behavior. |
-| N6 | Sign out, change account/origin, forget this device, or reconnect after server revocation. | Owned alerts/details cleared, including lock/in-flight races; unrelated Clock/Calendar preserved; no automatic restore on re-enrollment. Inspect actual OS cancellation. |
-| N7 | Enable encrypted notification-reminder copies, save/list, load as a draft, delete a copy, turn storage Off; test stale revision/denied storage. | Consent and exact native approval respected; no automatic schedule/upload; local vs account deletion clearly distinguished. |
-| N8 | Interrupt before/after claim, lose a server receipt or OS acknowledgement, simulate partial registration, corrupt/lose the local key. | Unknown state and request-ID cleanup, no duplicate/retry; cleanup tombstone blocks new schedules until checked. No private logs/plaintext backup. |
-| K1 | On iOS 26+, deny/allow/revoke AlarmKit; on earlier iOS check fallback. | Permission-free discovery; unsupported/denied ringing stays unavailable. Notification reminders remain a distinct supported feature. |
-| K2 | Create a near-future ringing alarm and bounded repeated alarm, inspect native approval, approve and check actual ringing. | Generic lock-screen label, correct requested times, no extra/unapproved alarm; bounded recurrence ends. |
-| K3 | Start a short timer, inspect countdown on Lock Screen/Dynamic Island/StandBy, stop from system controls while offline. | Correct AlarmKit countdown/alert, widget metadata has no private label or credentials; Stop does not create/repeat an alarm. |
-| K4 | Cancel an alarm/timer, Cancel/Home/lock before approval, tap twice, interrupt claim/registration/receipt. | Correct selected-target cancellation or truthful unknown; no automatic repeat, duplicate or background approval. |
-| K5 | Sign out/revoke/reconnect/forget while a timer is counting or registration is in flight; restart/reinstall/restore. | Owned cancellation and persistent cleanup guard, no silent schedule restoration; other apps' alarms remain intact. |
-| K6 | Clock/zone changes, Focus/silent mode, system pause/stop, denied Live Activities, device restart before first unlock, capacity and accessibility. | Record real OS behavior and truthful status; no claim of guaranteed alert/delivery from host tests. |
+| ID  | Check                                                                                                                                             | Expected evidence                                                                                                                                                        |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| N1  | Deny, allow and later revoke notification permission.                                                                                             | Typed/private UI remains usable; no silent prompt during feature discovery; denied creation has no registration.                                                         |
+| N2  | Create one notification reminder, inspect native time/zone/label, approve, refresh and wait; repeat offline/locked.                               | One generic OS alert; private details only after foreground/authenticated read; registration is not presented as heard/delivered proof.                                  |
+| N3  | Cancel native approval, press Home/lock before approving, close/reopen, rapidly tap Create.                                                       | No unapproved effect, stale private draft or duplicate; native and JS serialize operations.                                                                              |
+| N4  | Daily/weekly end dates, invalid date, DST gap/repeated hour, ninety-day/minute bounds and 32-occurrence capacity.                                 | Exact bounded list, explicit fold choice, honest rejection; no hidden range adjustment or infinite repetition. Swift cases run first.                                    |
+| N5  | Reboot after an approved occurrence, unlock and read back; change the display zone without changing actual time.                                  | Remaining approved UTC instants retained without replaying earlier occurrences. Record actual OS alert behavior.                                                         |
+| N6  | Sign out, change account/origin, forget this device, or reconnect after server revocation.                                                        | Owned alerts/details cleared, including lock/in-flight races; unrelated Clock/Calendar preserved; no automatic restore on re-enrollment. Inspect actual OS cancellation. |
+| N7  | Enable encrypted notification-reminder copies, save/list, load as a draft, delete a copy, turn storage Off; test stale revision/denied storage.   | Consent and exact native approval respected; no automatic schedule/upload; local vs account deletion clearly distinguished.                                              |
+| N8  | Interrupt before/after claim, lose a server receipt or OS acknowledgement, simulate partial registration, corrupt/lose the local key.             | Unknown state and request-ID cleanup, no duplicate/retry; cleanup tombstone blocks new schedules until checked. No private logs/plaintext backup.                        |
+| K1  | On iOS 26+, deny/allow/revoke AlarmKit; on earlier iOS check fallback.                                                                            | Permission-free discovery; unsupported/denied ringing stays unavailable. Notification reminders remain a distinct supported feature.                                     |
+| K2  | Create a near-future ringing alarm and bounded repeated alarm, inspect native approval, approve and check actual ringing.                         | Generic lock-screen label, correct requested times, no extra/unapproved alarm; bounded recurrence ends.                                                                  |
+| K3  | Start a short timer, inspect countdown on Lock Screen/Dynamic Island/StandBy, stop from system controls while offline.                            | Correct AlarmKit countdown/alert, widget metadata has no private label or credentials; Stop does not create/repeat an alarm.                                             |
+| K4  | Cancel an alarm/timer, Cancel/Home/lock before approval, tap twice, interrupt claim/registration/receipt.                                         | Correct selected-target cancellation or truthful unknown; no automatic repeat, duplicate or background approval.                                                         |
+| K5  | Sign out/revoke/reconnect/forget while a timer is counting or registration is in flight; restart/reinstall/restore.                               | Owned cancellation and persistent cleanup guard, no silent schedule restoration; other apps' alarms remain intact.                                                       |
+| K6  | Clock/zone changes, Focus/silent mode, system pause/stop, denied Live Activities, device restart before first unlock, capacity and accessibility. | Record real OS behavior and truthful status; no claim of guaranteed alert/delivery from host tests.                                                                      |
 
 The remaining work for these supported M6 paths is Apple compilation, signing, integration/device/browser acceptance and fixes found there. Production enablement and prior M2-M5 deferred verification remain separate gates. No extra implementation deferral is being substituted for the requested iOS scheduling source.
-
 
 ## Extended scheduling source verification - 2026-11-19
 

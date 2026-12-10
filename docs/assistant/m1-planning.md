@@ -18,12 +18,12 @@ Both clients and the shared assistant-core package receive additive generated pl
 
 Routes are under `/api/v1/assistant/planning`:
 
-| Method/path | Contract and authorization |
-| --- | --- |
-| `POST /grants` | Explicit boolean consent, policy version 1 and `synthetic_evaluation` scope, plus a valid assistant security session |
-| `POST /grants/{grant_id}/revoke` | Revoke a grant owned by that same user and parent session |
-| `GET /grants/{grant_id}/capabilities` | Read the proposal catalog using that grant and parent session |
-| `POST /proposals` | Grant ID, bounded command text, instruction provenance and a synthetic-case ID; requires consent/auth again and a configured provider |
+| Method/path                           | Contract and authorization                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /grants`                        | Explicit boolean consent, policy version 1 and `synthetic_evaluation` scope, plus a valid assistant security session                  |
+| `POST /grants/{grant_id}/revoke`      | Revoke a grant owned by that same user and parent session                                                                             |
+| `GET /grants/{grant_id}/capabilities` | Read the proposal catalog using that grant and parent session                                                                         |
+| `POST /proposals`                     | Grant ID, bounded command text, instruction provenance and a synthetic-case ID; requires consent/auth again and a configured provider |
 
 The grant is a scoped consent record, **not another bearer credential**. Every endpoint still needs the existing native device-management credential or web HttpOnly assistant cookie with CSRF/exact-origin checks. A grant ID alone, normal account credential, another user's cookie or another management session cannot use it. Web clients do not receive a new bearer token. Native grants retain device binding; server-derived parent/platform data cannot be overridden in the request.
 
@@ -50,7 +50,7 @@ The adapter checks the exact case-ID/text pair against an explicit copied, revie
 
 There is no automatic API-key lookup or use of the chat singleton. A future live evaluator must supply a key explicitly, confirm the real project/model is free-tier eligible, supply the reviewed synthetic corpus, own/close the adapter and obtain the outstanding live-test approval. Closed adapters do not reopen implicitly. Model/account eligibility, actual API compatibility/latency, quality and privacy traffic inspection are **not established** by mocked SDK tests.
 
-The user's **INR 0/month paid-spend allowance** is retained: M1 attaches no live provider, upgrades no account and makes no real API requests. It does not claim an application flag can control Google billing. Arbitrary private commands cannot use this free-tier evaluation path. Broader private processing and any paid budget retain D4/D8/D9 review. [M0 decisions and provider terms](m0-baseline.md).
+The user's **INR 0/month paid-spend allowance** is retained: M1 attaches no live provider, upgrades no account and makes no real API requests. It does not claim an application flag can control Google billing. Arbitrary private commands cannot use this free-tier evaluation path. Broader private processing and any paid budget retain D4/D8/D9 review. [M0 decisions and provider terms](early-implementation-checkpoints.md#m0-baseline-and-initial-decisions).
 
 ## Configuration and compatibility
 
@@ -62,13 +62,13 @@ The isolated practice host includes the router with the new gate still off, no l
 
 Completed locally on 2026-11-17, using disposable settings/accounts/databases, loopback Turso and injected providers/SDK factories, not production accounts or external APIs:
 
-| Check | Result and limits |
-| --- | --- |
+| Check                                                                    | Result and limits                                                                                                |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- |
 | Backend configuration/security/core/volume/brightness/planning/contracts | **170 passed**: 13 + 17 + 31 + 26 + 30 + 42 + 11; each file run separately through the existing isolated harness |
-| Existing authentication security regression suite | **435 passed**; isolated accounts/settings, no production service calls |
-| JavaScript suite (`node --test tests/*.test.cjs`) | **111 passed**; simulated host/native ports do not establish device behavior |
-| Frontend and mobile TypeScript | Both `tsc --noEmit --incremental false` checks passed |
-| Generated API declarations | `scripts/generate_api_contracts.py --check` passed; existing contracts retained |
+| Existing authentication security regression suite                        | **435 passed**; isolated accounts/settings, no production service calls                                          |
+| JavaScript suite (`node --test tests/*.test.cjs`)                        | **111 passed**; simulated host/native ports do not establish device behavior                                     |
+| Frontend and mobile TypeScript                                           | Both `tsc --noEmit --incremental false` checks passed                                                            |
+| Generated API declarations                                               | `scripts/generate_api_contracts.py --check` passed; existing contracts retained                                  |
 
 The 42 planning cases cover native/web authorization, CSRF/origin and account/session isolation; explicit consent, expiry/revocation/logout and late-output rejection; strict schema/Unicode/body limits; malformed/authority-injected/range/dependency output; bounded repair, quotas/backpressure/cancellation/deadlines; no provider/env-key binding; SDK no-tools/retry/timeout controls; exact synthetic-pair egress checks; and SQLite v4-to-v5 rollback/idempotence/record preservation/backup restore. Route checks also run against the existing loopback Turso harness. Public evaluation fixtures are checked against contracts with a fake provider; this is not a live language-quality evaluation.
 
