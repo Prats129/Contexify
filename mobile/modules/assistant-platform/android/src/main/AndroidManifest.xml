@@ -1,6 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <!-- Discovery of the OS contact picker, configured Phone/Messages handlers and reviewed Calendar editors. -->
   <queries>
+    <package android:name="com.whatsapp" />
     <package android:name="com.google.android.calendar" />
     <package android:name="com.samsung.android.calendar" />
     <package android:name="com.android.calendar" />

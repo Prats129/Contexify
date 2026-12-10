@@ -196,6 +196,22 @@ for (const platform of ["web", "android"]) {
     assert.ok(node, label);
     (node.props.onClick ?? node.props.onPress)();
   };
+  if (platform === "android") {
+    test("private commands can be chosen before starting Live audio", async () => {
+      const f = setup(null);
+      const destinations = [];
+      f.ui.render({
+        privateCommandsAvailable: true,
+        onClose: (privateCommands) => destinations.push(privateCommands),
+      });
+      press(f.ui, "Voice options");
+      f.ui.render();
+      press(f.ui, "Private calls and SMS");
+      await f.ui.flush();
+      assert.deepEqual(destinations, [true]);
+      assert.equal(f.counts().starts, 0);
+    });
+  }
   if (platform === "android")
     test("Android: options stay with controls unless the buttons themselves cannot fit", async () => {
       const contains = (node, target) =>

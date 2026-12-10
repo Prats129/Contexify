@@ -19,6 +19,7 @@ import {
   reviewedCommunication,
   communicationFeedback,
   type CommunicationKind,
+  type LocalCommunicationDraft,
   type ReviewedCommunication,
   type PlanningContext,
 } from "@contexify/assistant-core";
@@ -32,11 +33,13 @@ export function CommunicationManager({
   onClose,
   planningConnect,
   initialRequest,
+  initialDraft,
 }: {
   userId: string;
   theme: AppTheme;
   onClose(): void;
   planningConnect?: (signal: AbortSignal) => Promise<PlanningContext>;
+  initialDraft?: LocalCommunicationDraft | null;
   initialRequest?: {
     text: string;
     consent: true;
@@ -45,9 +48,11 @@ export function CommunicationManager({
   } | null;
 }) {
   const insets = useSafeAreaInsets();
-  const [kind, setKind] = useState<CommunicationKind>("dial");
-  const [number, setNumber] = useState("");
-  const [body, setBody] = useState("");
+  const [kind, setKind] = useState<CommunicationKind>(
+    initialDraft?.kind ?? "dial",
+  );
+  const [number, setNumber] = useState(initialDraft?.number ?? "");
+  const [body, setBody] = useState(initialDraft?.body ?? "");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [aiText, setAIText] = useState(initialRequest?.text ?? "");
@@ -64,6 +69,7 @@ export function CommunicationManager({
     picker: false,
     dial: false,
     sms: false,
+    whatsapp: false,
   });
   const companion = useRef<ReturnType<
     typeof createCommunicationCompanion
@@ -92,8 +98,6 @@ export function CommunicationManager({
     setAIText(
       initialRequest?.ownerUserId === userId ? initialRequest.text : "",
     );
-    setNumber("");
-    setBody("");
     setMessage("");
     let valid = true;
     void port.support().then((value) => {
@@ -346,7 +350,10 @@ export function CommunicationManager({
           ticket === generation.current &&
           AppState.currentState === "active"
         ) {
-          if (selected !== null) setNumber(selected);
+          if (selected !== null) {
+            setNumber(selected);
+            if (kind !== "dial") setBody(body);
+          }
           setMessage(
             selected === null
               ? "Contact selection cancelled or unavailable."
@@ -555,6 +562,23 @@ export function CommunicationManager({
               },
               busy || !support.picker,
             )}
+            {support.whatsapp &&
+              button(
+                "WhatsApp message",
+                () => {
+                  prepared.current = null;
+                  setKind("whatsapp");
+                  setMessage("");
+                },
+                busy,
+                kind === "whatsapp",
+              )}
+            {initialDraft?.contactName && !number && (
+              <Text style={{ color: theme.textMuted }}>
+                Choose {initialDraft.contactName} in Contacts, or enter their
+                number.
+              </Text>
+            )}
             <Text style={{ color: theme.textMain }}>
               International phone number
             </Text>
@@ -575,7 +599,7 @@ export function CommunicationManager({
                 padding: 12,
               }}
             />
-            {kind === "sms" && (
+            {kind !== "dial" && (
               <>
                 <Text style={{ color: theme.textMain }}>
                   Message to review (maximum 1000 characters)

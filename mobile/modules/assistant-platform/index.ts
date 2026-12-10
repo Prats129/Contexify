@@ -13,6 +13,7 @@ export interface AssistantPlatformModule {
     picker: boolean;
     dial: boolean;
     sms: boolean;
+    whatsapp?: boolean;
   }>;
   pickPhoneNumber?(requestId: string): Promise<{
     outcome: "selected" | "cancelled" | "outcome_unknown";

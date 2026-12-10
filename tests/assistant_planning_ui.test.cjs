@@ -173,6 +173,23 @@ test("Android calendar commands stay local even with AI planning enabled", async
   assert.match(f.ui.text(), /Review and save the event in Calendar/);
 });
 
+test("Android named SMS commands open an editable draft without a planner request", async (t) => {
+  const f = setup(t);
+  f.ui
+    .find("TextInput")
+    .props.onChangeText("Send an SMS to Mom saying See you soon!");
+  f.ui.render();
+  f.ui.find("TouchableOpacity", "Review command").props.onPress();
+  await f.ui.flush();
+  assert.deepEqual(f.ui.find("CommunicationManager").props.initialDraft, {
+    kind: "sms",
+    number: "",
+    body: "See you soon!",
+    contactName: "Mom",
+  });
+  assert.deepEqual(f.requests, []);
+});
+
 test("Android Maps commands and wake handoffs bypass AI planning", async (t) => {
   const screens = [];
   const f = setup(
@@ -207,6 +224,25 @@ test("Android Maps commands and wake handoffs bypass AI planning", async (t) => 
     { target: "maps_directions", value: "Central Station" },
     { target: "maps_search", value: "a nearby bakery" },
   ]);
+  assert.deepEqual(f.requests, []);
+});
+
+test("private wake call opens the local contact draft without a planner request", async (t) => {
+  const f = setup(t);
+  f.ui.render({
+    handsFreeCommand: {
+      id: "private-call",
+      text: "Call Rahul",
+      ownerUserId: userId,
+    },
+  });
+  await f.ui.flush();
+  assert.deepEqual(f.ui.find("CommunicationManager").props.initialDraft, {
+    kind: "dial",
+    number: "",
+    body: "",
+    contactName: "Rahul",
+  });
   assert.deepEqual(f.requests, []);
 });
 

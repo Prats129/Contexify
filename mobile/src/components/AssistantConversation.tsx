@@ -43,13 +43,15 @@ export function AssistantConversation({
   onRemember,
   onForget,
   onReturnToChat,
+  privateCommandsAvailable,
   wakeActivation,
 }: {
   wakeActivation?: WakeLiveActivation | null;
   userId: string;
   controls: DeviceControls;
   theme: AppTheme;
-  onClose(): void;
+  onClose(openPrivateCommands?: boolean): void;
+  privateCommandsAvailable?: boolean;
   chatSessionId?: string;
   onHistoryChanged?(): void;
   onStateChange?(state: ConversationState): void;
@@ -258,7 +260,13 @@ export function AssistantConversation({
             )
               return "unsupported";
             const dispatch = () =>
-              runSystemControl(userId, action.target, id, expiry, requirePrompt);
+              runSystemControl(
+                userId,
+                action.target,
+                id,
+                expiry,
+                requirePrompt,
+              );
             return await (isMediaPlaybackTarget(action.target)
               ? audio.withMediaPlayback(signal, dispatch)
               : dispatch());
@@ -355,7 +363,7 @@ export function AssistantConversation({
       ref.current = null;
     };
   }, [userId, controls, chatSessionId, wakeActivation?.id]);
-  async function finish(reset = false) {
+  async function finish(reset = false, openPrivateCommands = false) {
     if (finishingWake.current) return;
     finishingWake.current = true;
     const version = ++epoch.current;
@@ -369,14 +377,17 @@ export function AssistantConversation({
       if (version !== epoch.current) return;
       callbacks.current.onHistoryChanged?.();
       if (wakeActivation)
-        await wakeActivation.controls.complete(!reset && saved !== false);
+        await wakeActivation.controls.complete(
+          !reset && !openPrivateCommands && saved !== false,
+        );
       if (reset) {
         await callbacks.current.onForget?.();
         if (version !== epoch.current) return;
         setConsent(false);
         setMinimized(false);
         setMenu(false);
-      } else if (saved !== false) callbacks.current.onClose();
+      } else if (saved !== false)
+        callbacks.current.onClose(openPrivateCommands);
     } catch {
       setState((current) => ({
         ...current,
@@ -543,7 +554,7 @@ export function AssistantConversation({
   const statusInRow = active && statusSpace >= minStatusWidth;
   const optionsInRow = !active || dockWidth >= 2 * sideWidth + controlGap;
   const voiceOptions =
-    !minimized && (consent || background)
+    !minimized && (consent || background || privateCommandsAvailable)
       ? button("Voice options", () => setMenu(!menu), busy, "more-horizontal", {
           expanded: menu,
         })
@@ -650,34 +661,46 @@ export function AssistantConversation({
           )}
         </ScrollView>
       )}
-      {menu && !minimized && (consent || background) && (
-        <View style={{ gap: 4 }}>
-          {background &&
-            button(
-              floating ? "Floating button settings" : "Enable floating control",
-              configureFloating,
-              busy || state.phase === "connecting",
-              "external-link",
-              { label: true },
+      {menu &&
+        !minimized &&
+        (consent || background || privateCommandsAvailable) && (
+          <View style={{ gap: 4 }}>
+            {privateCommandsAvailable &&
+              button(
+                "Private calls and SMS",
+                () => void finish(false, true),
+                busy,
+                "phone",
+                { label: true },
+              )}
+            {background &&
+              button(
+                floating
+                  ? "Floating button settings"
+                  : "Enable floating control",
+                configureFloating,
+                busy || state.phase === "connecting",
+                "external-link",
+                { label: true },
+              )}
+            {background && !active && (
+              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                Optional: allow display over other apps for a floating return
+                button.
+              </Text>
             )}
-          {background && !active && (
-            <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-              Optional: allow display over other apps for a floating return
-              button.
-            </Text>
-          )}
-          {consent &&
-            button(
-              "Reset consent",
-              () => {
-                void finish(true);
-              },
-              busy,
-              "shield",
-              { label: true },
-            )}
-        </View>
-      )}
+            {consent &&
+              button(
+                "Reset consent",
+                () => {
+                  void finish(true);
+                },
+                busy,
+                "shield",
+                { label: true },
+              )}
+          </View>
+        )}
       {!optionsInRow && voiceOptions && (
         <View style={{ alignSelf: "flex-end" }}>{voiceOptions}</View>
       )}

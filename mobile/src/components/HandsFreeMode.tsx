@@ -18,12 +18,16 @@ export function HandsFreeMode({
   onClose,
   onStartLive,
   onStopLive,
+  onTogglePrivate,
+  beforeStartPrivate,
 }: {
   theme: AppTheme;
   ownerUserId: string;
   onClose: () => void;
   onStartLive?: (signal: AbortSignal) => Promise<void>;
   onStopLive?: () => Promise<void>;
+  onTogglePrivate?: () => void;
+  beforeStartPrivate?: () => Promise<void>;
 }) {
   const native = assistantWake();
   const [status, setStatus] = useState(native?.handsFreeStatus?.(ownerUserId));
@@ -112,7 +116,16 @@ export function HandsFreeMode({
         }
         if (!mounted.current || AppState.currentState !== "active") return;
         if (onStartLive) await onStartLive(request.signal);
-        else await native?.startHandsFree?.(ownerUserId, true);
+        else {
+          await beforeStartPrivate?.();
+          if (
+            request.signal.aborted ||
+            !mounted.current ||
+            AppState.currentState !== "active"
+          )
+            return;
+          await native?.startHandsFree?.(ownerUserId, true);
+        }
         if (!mounted.current) {
           if (!onStartLive) await native?.stopHandsFree?.();
           return;
@@ -311,6 +324,15 @@ export function HandsFreeMode({
               {message}
             </Text>
           )}
+          {onTogglePrivate &&
+            button(
+              onStartLive
+                ? "Switch to private wake commands"
+                : "Switch to Live voice",
+              onTogglePrivate,
+              busy || !!status?.running,
+              "quiet",
+            )}
           {(!onStartLive || !status?.running) &&
             button(
               onStartLive

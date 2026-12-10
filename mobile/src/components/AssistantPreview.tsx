@@ -28,6 +28,8 @@ import {
   describeClockTimerOutcome,
   calendarEventCommand,
   appScreenCommand,
+  localCommunicationCommand,
+  type LocalCommunicationDraft,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
 import {
@@ -68,6 +70,7 @@ export function AssistantPreview({
   volumeControls,
   volumeUserId,
   handsFreeCommand,
+  openLocalCommands = false,
   onHandsFreeCommandComplete,
 }: {
   theme: AppTheme;
@@ -77,6 +80,7 @@ export function AssistantPreview({
   volumeControls?: DeviceControls;
   volumeUserId?: string;
   handsFreeCommand?: HandsFreeCommand | null;
+  openLocalCommands?: boolean;
   onHandsFreeCommandComplete?: (commandId: string) => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -85,7 +89,9 @@ export function AssistantPreview({
   const [appleToolsOpen, setAppleToolsOpen] = useState(false);
   const [appleAlarmsOpen, setAppleAlarmsOpen] = useState(false);
   const [communicationsOpen, setCommunicationsOpen] = useState(false);
-  const [commandsOpen, setCommandsOpen] = useState(false);
+  const [localCommunication, setLocalCommunication] =
+    useState<LocalCommunicationDraft | null>(null);
+  const [commandsOpen, setCommandsOpen] = useState(openLocalCommands);
   const [initialCommunicationRequest, setInitialCommunicationRequest] =
     useState<{
       text: string;
@@ -354,6 +360,23 @@ export function AssistantPreview({
     if (!session) return;
     const text = session.getSnapshot().transcript;
     if (volumeAllowed) {
+      let communication;
+      try {
+        communication = localCommunicationCommand(text);
+      } catch (error) {
+        setControlMessage(
+          error instanceof Error
+            ? error.message
+            : "Review the phone number and message.",
+        );
+        return;
+      }
+      if (communication) {
+        session.clear();
+        setLocalCommunication(communication);
+        setCommunicationsOpen(true);
+        return;
+      }
       const event = calendarEventCommand(text);
       if (event === null) {
         setControlMessage(
@@ -546,6 +569,7 @@ export function AssistantPreview({
     const lifecycle = AppState.addEventListener("change", (next) => {
       if (next !== "active") {
         wake.cancel();
+        setLocalCommunication(null);
         session.clear();
       }
     });
@@ -927,12 +951,14 @@ export function AssistantPreview({
         userId={volumeUserId}
         theme={theme}
         initialRequest={initialCommunicationRequest}
+        initialDraft={localCommunication}
         planningConnect={
           planningAllowed && volumeUserId && volumeControls?.planningContext
             ? (signal) => volumeControls.planningContext!(volumeUserId, signal)
             : undefined
         }
         onClose={() => {
+          setLocalCommunication(null);
           setInitialCommunicationRequest(null);
           setCommunicationsOpen(false);
         }}

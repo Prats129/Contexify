@@ -94,12 +94,16 @@ class AssistantPlatformModule : Module() {
   }
   private fun intent(draft: CommunicationDraft) = if (draft.kind == "dial")
     Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", draft.number, null))
+    else if (draft.kind == "whatsapp") Intent(Intent.ACTION_VIEW,
+      Uri.Builder().scheme("https").authority("wa.me").appendPath(draft.number.drop(1))
+        .appendQueryParameter("text", draft.body).build())
     else Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", draft.number, null)).putExtra("sms_body", draft.body)
   @Suppress("DEPRECATION")
   private fun target(draft: CommunicationDraft): Target {
     val manager = context().packageManager
     val packageId = if (draft.kind == "dial")
       (context().getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage
+      else if (draft.kind == "whatsapp") "com.whatsapp"
       else Telephony.Sms.getDefaultSmsPackage(context())
     check(!packageId.isNullOrEmpty())
     val component = requireNotNull(manager.resolveActivity(intent(draft).setPackage(packageId), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo)
@@ -174,7 +178,7 @@ class AssistantPlatformModule : Module() {
         val destination = target(draft)
         val current = begin(id, promise, false, expiresAt)
         dialog = AlertDialog.Builder(foreground()).setTitle(if (draft.kind == "dial") "Open phone request?" else "Open message composer?")
-          .setMessage("Number: ${draft.number}\n" + (if (draft.kind == "sms") "\nMessage:\n${draft.body}\n" else "") +
+          .setMessage("Number: ${draft.number}\n" + (if (draft.kind != "dial") "\nMessage:\n${draft.body}\n" else "") +
             "\nApp: ${destination.component.packageName}\n\nReview again in the phone app and tap Call or Send yourself. Charges may apply. The phone app may retain this information; Contexify sign-out cannot remove it.")
           .setNegativeButton("Cancel") { _, _ -> if (request === current) finish("cancelled") }
           .setPositiveButton("Open") { _, _ ->
@@ -257,9 +261,9 @@ class AssistantPlatformModule : Module() {
     }
     AsyncFunction("communicationSupport") { ->
       val active = runCatching { foreground() }.isSuccess
-      fun can(kind: String) = active && runCatching { target(CommunicationDraft(kind, "+12025550123", if (kind == "sms") "test" else "")) }.isSuccess
+      fun can(kind: String) = active && runCatching { target(CommunicationDraft(kind, "+12025550123", if (kind == "dial") "" else "test")) }.isSuccess
       mapOf("picker" to (active && context().packageManager.resolveActivity(Intent(Intent.ACTION_PICK).setType(ContactsContract.CommonDataKinds.Phone.CONTENT_TYPE), PackageManager.MATCH_DEFAULT_ONLY) != null),
-        "dial" to can("dial"), "sms" to can("sms"))
+        "dial" to can("dial"), "sms" to can("sms"), "whatsapp" to can("whatsapp"))
     }.runOnQueue(Queues.MAIN)
     AsyncFunction("pickPhoneNumber") { id: String, promise: Promise ->
       try {
