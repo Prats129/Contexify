@@ -416,3 +416,257 @@ test("the added Android manifest requests no contact, call, SMS or package-enume
   assert.match(manifest, /android.intent.action.DIAL/);
   assert.match(manifest, /android.intent.action.SENDTO/);
 });
+
+test("Talk resolves a unique contact locally and asks for a choice only with multiple numbers", async () => {
+  const numbers = [
+    { name: "Rahul", label: "mobile", number: "+12025550123" },
+    { name: "Rahul", label: "work", number: "+12025550124" },
+  ];
+  for (const entries of [numbers.slice(0, 1), numbers]) {
+    const drafts = [];
+    const prompts = [];
+    const exits = [];
+    const utterances = ["Text Rahul saying Test A&B", "Option two"];
+    const ui = assistantUI(
+      "android",
+      {
+        theme: {},
+        onExit: (resume) => exits.push(resume),
+      },
+      "PrivateVoiceCommand",
+      {
+        nativePlatform: {
+          async findVoiceContacts(name) {
+            assert.equal(name, "Rahul");
+            return { entries, refine: false };
+          },
+          async dispatchVoiceCommunication(encoded) {
+            drafts.push(JSON.parse(encoded));
+          },
+        },
+        voice: {
+          availability: async () => ({ recognition: true, synthesis: true }),
+          speak: async (prompt) => prompts.push(prompt),
+          listen: async () => utterances.shift(),
+          dispose: async () => {},
+        },
+      },
+    );
+    try {
+      await ui.flush();
+      assert.equal(prompts.length, entries.length);
+      assert.deepEqual(drafts, [
+        {
+          kind: "sms",
+          number: entries.at(-1).number,
+          body: "Test A&B",
+        },
+      ]);
+      assert.deepEqual(exits, [false]);
+    } finally {
+      ui.unmount();
+    }
+  }
+});
+
+test("the spoken private exit cue resumes Live without a lookup or action", async () => {
+  const exits = [];
+  const ui = assistantUI(
+    "android",
+    {
+      theme: {},
+      onExit: (resume) => exits.push(resume),
+    },
+    "PrivateVoiceCommand",
+    {
+      nativePlatform: {
+        async findVoiceContacts() {
+          assert.fail("Unexpected contact lookup");
+        },
+        async dispatchVoiceCommunication() {
+          assert.fail("Unexpected handoff");
+        },
+      },
+      voice: {
+        availability: async () => ({ recognition: true, synthesis: false }),
+        listen: async () => "Turn off private command.",
+        dispose: async () => {},
+      },
+    },
+  );
+  try {
+    await ui.flush();
+    assert.deepEqual(exits, [true]);
+  } finally {
+    ui.unmount();
+  }
+});
+
+test("Talk and captured wake commands open Calendar, Maps, and Spotify without contact permissions", async () => {
+  const cases = [
+    [
+      "Find coffee shops in Google Maps",
+      { target: "maps_search", value: "coffee shops" },
+    ],
+    [
+      "Open https://open.spotify.com/track/1234567890123456789012",
+      { target: "spotify_content", value: "track:1234567890123456789012" },
+    ],
+    [
+      "Add a meeting tomorrow at 3 PM for 30 minutes",
+      { title: "meeting", day: "tomorrow", time: "15:00", durationMinutes: 30 },
+    ],
+  ];
+  const verify = async (request, expected, capturedCommand) => {
+    const requests = [];
+    const outcomes = [];
+    let captures = 0;
+    const ui = assistantUI(
+      "android",
+      {
+        theme: {},
+        capturedCommand,
+        onExit: (resume, result) => outcomes.push({ resume, result }),
+      },
+      "PrivateVoiceCommand",
+      {
+        nativePlatform: {},
+        openAndroidAppScreen: async (request) => {
+          requests.push(request);
+          return "Opened app.";
+        },
+        openAndroidCalendarEditor: async (draft) => {
+          requests.push(draft);
+          return "Opened app.";
+        },
+        voice: {
+          availability: async () => ({ recognition: true, synthesis: false }),
+          listen: async () => {
+            captures++;
+            return request;
+          },
+          dispose: async () => {},
+        },
+      },
+    );
+    try {
+      await ui.flush();
+      assert.deepEqual(requests, [expected]);
+      assert.deepEqual(outcomes, [{ resume: false, result: "Opened app." }]);
+      assert.equal(captures, capturedCommand ? 0 : 1);
+    } finally {
+      ui.unmount();
+    }
+  };
+  for (const [request, expected] of cases) {
+    await verify(request, expected, undefined);
+    await verify(request, expected, request);
+  }
+});
+
+test("private wake opens a requested alarm or recovery screen without recording again", async () => {
+  for (const [command, entry] of [
+    ["Show my alarms", "alarms"],
+    ["Check previous actions", "recovery"],
+  ]) {
+    const opened = [];
+    const ui = assistantUI(
+      "android",
+      {
+        theme: {},
+        capturedCommand: command,
+        onExit: (resume, result, target) => opened.push(target),
+      },
+      "PrivateVoiceCommand",
+      {
+        voice: {
+          listen: async () => assert.fail("Should use the captured command"),
+          dispose: async () => {},
+        },
+      },
+    );
+    try {
+      await ui.flush();
+      assert.deepEqual(opened, [entry]);
+    } finally {
+      ui.unmount();
+    }
+  }
+});
+
+test("private wake uses the same local contact resolver without routing into the old command panel", async () => {
+  const drafts = [];
+  const panels = [];
+  const ui = assistantUI(
+    "android",
+    {
+      theme: {},
+      capturedCommand: "Text Rahul saying Testing.",
+      onExit: (resume, result, entry) => panels.push(entry),
+    },
+    "PrivateVoiceCommand",
+    {
+      nativePlatform: {
+        async findVoiceContacts(name) {
+          assert.equal(name, "Rahul");
+          return {
+            entries: [{ name, label: "mobile", number: "+12025550123" }],
+            refine: false,
+          };
+        },
+        async dispatchVoiceCommunication(encoded) {
+          drafts.push(JSON.parse(encoded));
+        },
+      },
+      voice: {
+        listen: async () => assert.fail("No clarification is needed"),
+        dispose: async () => {},
+      },
+    },
+  );
+  try {
+    await ui.flush();
+    assert.deepEqual(drafts, [
+      { kind: "sms", number: "+12025550123", body: "Testing." },
+    ]);
+    assert.deepEqual(panels, [undefined]);
+  } finally {
+    ui.unmount();
+  }
+});
+
+test("Back to Live cannot reopen the microphone while a private call is being handed off", async () => {
+  const request = deferred();
+  const exits = [];
+  const ui = assistantUI(
+    "android",
+    { theme: {}, onExit: (resume) => exits.push(resume) },
+    "PrivateVoiceCommand",
+    {
+      nativePlatform: {
+        async findVoiceContacts() {
+          assert.fail("The command already includes a number");
+        },
+        dispatchVoiceCommunication: () => request.promise,
+      },
+      voice: {
+        availability: async () => ({ recognition: true, synthesis: false }),
+        listen: async () => "Call +12025550123",
+        dispose: async () => {},
+      },
+    },
+  );
+  try {
+    await ui.flush();
+    const back = ui.find("TouchableOpacity", "Back to Live");
+    assert.equal(back.props.disabled, true);
+    back.props.onPress();
+    await ui.flush();
+    assert.deepEqual(exits, []);
+    request.resolve();
+    await ui.flush();
+    assert.deepEqual(exits, [false]);
+  } finally {
+    ui.unmount();
+  }
+});

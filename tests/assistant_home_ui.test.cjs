@@ -67,18 +67,18 @@ function setup(t, platform, extra = {}, env = {}) {
   return { ui, click, counters: () => ({ captures, connections }) };
 }
 
-test("Android device tools home keeps private tools without starting another Live conversation", async (t) => {
+test("Android device tools keeps schedule setup without duplicating Talk calls", async (t) => {
   const f = setup(t, "android");
   await f.ui.flush();
-  assert.match(f.ui.text(), /Use Talk in chat/);
+  assert.match(f.ui.text(), /Assistant settings/);
   for (const label of [
     "Alarms in Clock",
     "Reminders and settings",
-    "Calls and messages",
     "Local commands",
   ])
     assert.ok(f.ui.find("TouchableOpacity", label), label);
   assert.equal(f.ui.find("TouchableOpacity", "Talk naturally"), undefined);
+  assert.equal(f.ui.find("TouchableOpacity", "Calls and messages"), undefined);
   assert.equal(f.ui.find("TextInput"), undefined);
   assert.deepEqual(f.counters(), { captures: 0, connections: 0 });
 });
@@ -95,7 +95,7 @@ test("Android returning to device tools clears local command text and microphone
       .accessibilityState.checked,
     true,
   );
-  f.click("Back to device tools");
+  f.click("Back to Assistant settings");
   f.click("Local commands");
   assert.equal(f.ui.find("TextInput").props.value, "");
   assert.equal(
@@ -174,7 +174,6 @@ test("Android private tools remain reachable and return to Device tools without 
   for (const [label, screen] of [
     ["Alarms in Clock", "AlarmManager"],
     ["Reminders and settings", "ReminderManager"],
-    ["Calls and messages", "CommunicationManager"],
   ]) {
     f.click(label);
     const child = f.ui.find(screen);

@@ -11,6 +11,9 @@ import {
 } from "../../modules/assistant-voice";
 
 let requestSequence = 0;
+type MobileVoiceAdapter = Omit<ForegroundVoiceAdapter, "dispose"> & {
+  dispose(): Promise<void>;
+};
 
 const nativeFailures: Readonly<Record<string, VoiceInputFailure>> = {
   ERR_SPEECH_1: "connection",
@@ -51,9 +54,7 @@ function inputFailure(error: unknown): VoiceInputError {
 }
 
 /** Missing native builds use text; there is no cloud or software fallback. */
-export function createMobileVoiceAdapter(
-  enabled: boolean,
-): ForegroundVoiceAdapter {
+export function createMobileVoiceAdapter(enabled: boolean): MobileVoiceAdapter {
   let native: AssistantVoiceModule | null = null;
   if (enabled && (Platform.OS === "android" || Platform.OS === "ios")) {
     try {
@@ -71,7 +72,7 @@ export function createMobileVoiceAdapter(
     subscriptions.forEach((subscription) => subscription.remove());
     subscriptions = [];
   };
-  const adapter: ForegroundVoiceAdapter = {
+  const adapter: MobileVoiceAdapter = {
     async availability() {
       if (!native || disposed)
         return {
@@ -177,9 +178,20 @@ export function createMobileVoiceAdapter(
         }
       }
     },
-    dispose() {
-      adapter.cancel();
+    async dispose() {
+      const id = activeId;
       disposed = true;
+      generation++;
+      busy = false;
+      activeId = null;
+      removeSubscriptions();
+      if (native && id) {
+        try {
+          await native.cancel(id);
+        } catch {
+          /* Native teardown remains independent. */
+        }
+      }
     },
   };
   return adapter;

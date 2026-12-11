@@ -91,7 +91,13 @@ try {
         if (!(Test-Path -LiteralPath $gradle)) { $gradle = '.\gradlew.bat' }
         $nativeTasks = @(':assistant-voice:testDebugUnitTest', ':assistant-device-security:testDebugUnitTest', ':assistant-platform:testDebugUnitTest', ':assistant-wake:testDebugUnitTest')
         if (!$NativeTestsOnly) { $nativeTasks += ':app:assembleDebug' }
-        & $gradle @nativeTasks `
+        $audioOptions = (Get-Content -Raw -LiteralPath (Join-Path $mobileRoot 'package.json') | ConvertFrom-Json).'react-native-audio-api'
+        $offlineArgs = @()
+        # Neither optional audio library set is used by this configuration.
+        if ($audioOptions.enableFFmpeg -eq $false -and $audioOptions.disableStaticExternalLibs -eq $true) {
+            $offlineArgs = @('-x', ':react-native-audio-api:downloadPrebuiltBinaries')
+        }
+        & $gradle @nativeTasks @offlineArgs `
             '-PreactNativeArchitectures=arm64-v8a' '--offline' '--max-workers=1' '--console=plain' '--no-daemon' `
             '-Dorg.gradle.jvmargs=-Xmx768m -XX:MaxMetaspaceSize=384m -XX:ReservedCodeCacheSize=96m -XX:ActiveProcessorCount=1' `
             '-Dorg.gradle.parallel=false' '-Pkotlin.compiler.execution.strategy=in-process' '-Pkotlin.incremental=false' '--stacktrace'

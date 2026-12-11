@@ -20,6 +20,7 @@ export function HandsFreeMode({
   onStopLive,
   onTogglePrivate,
   beforeStartPrivate,
+  onOpenSettings,
 }: {
   theme: AppTheme;
   ownerUserId: string;
@@ -28,6 +29,7 @@ export function HandsFreeMode({
   onStopLive?: () => Promise<void>;
   onTogglePrivate?: () => void;
   beforeStartPrivate?: () => Promise<void>;
+  onOpenSettings?: () => void;
 }) {
   const native = assistantWake();
   const [status, setStatus] = useState(native?.handsFreeStatus?.(ownerUserId));
@@ -351,6 +353,8 @@ export function HandsFreeMode({
             busy,
             status?.running ? "stop" : "quiet",
           )}
+          {onOpenSettings &&
+            button("Assistant settings", onOpenSettings, busy, "quiet")}
         </View>
       </ScrollView>
     </Modal>

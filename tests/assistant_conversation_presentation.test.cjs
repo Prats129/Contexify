@@ -125,6 +125,7 @@ for (const platform of ["web", "android"]) {
       stops = 0,
       ends = 0,
       callback;
+    let voiceOptions;
     let state = { phase: "idle", message: "Ready", turns: [] };
     const session = {
       getSnapshot: () => state,
@@ -171,7 +172,10 @@ for (const platform of ["web", "android"]) {
       "AssistantConversation",
       {
         windowDimensions,
-        conversationFactory: () => session,
+        conversationFactory: (options) => {
+          voiceOptions = options;
+          return session;
+        },
         conversationAudio: {
           createMobileConversationAudio: () => ({}),
           createBrowserConversationAudio: () => ({}),
@@ -183,6 +187,7 @@ for (const platform of ["web", "android"]) {
       ui,
       counts: () => ({ starts, stops, ends }),
       forgotten: () => forgotten,
+      say: (text) => voiceOptions.onUserTurn?.(text),
       publish(phase) {
         state = { ...state, phase };
         callback();
@@ -197,7 +202,7 @@ for (const platform of ["web", "android"]) {
     (node.props.onClick ?? node.props.onPress)();
   };
   if (platform === "android") {
-    test("private commands can be chosen before starting Live audio", async () => {
+    test("private commands stay in Talk before starting Live audio", async () => {
       const f = setup(null);
       const destinations = [];
       f.ui.render({
@@ -206,10 +211,68 @@ for (const platform of ["web", "android"]) {
       });
       press(f.ui, "Voice options");
       f.ui.render();
-      press(f.ui, "Private calls and SMS");
+      press(f.ui, "Private command");
       await f.ui.flush();
-      assert.deepEqual(destinations, [true]);
+      assert.ok(f.ui.find("PrivateVoiceCommand"));
+      assert.deepEqual(destinations, []);
       assert.equal(f.counts().starts, 0);
+    });
+
+    test("the spoken cue drains Live before private capture and can resume the chat", async () => {
+      const f = setup({ background: false });
+      f.ui.render({ privateCommandsAvailable: true });
+      await f.ui.flush();
+      f.say("Private command with Rahul");
+      assert.equal(f.counts().ends, 0);
+      f.say("Private command.");
+      assert.equal(f.ui.find("PrivateVoiceCommand"), undefined);
+      await f.ui.flush();
+      const privateMode = f.ui.find("PrivateVoiceCommand");
+      assert.ok(privateMode);
+      assert.equal(f.counts().ends, 1);
+      const originalStarts = f.counts().starts;
+      privateMode.props.onExit(true);
+      await f.ui.flush();
+      assert.equal(f.ui.find("PrivateVoiceCommand"), undefined);
+      assert.equal(f.counts().starts, originalStarts + 1);
+    });
+
+    test("Talk opens a requested reminder screen after Live finishes", async () => {
+      const f = setup({ background: false });
+      f.ui.render({ privateCommandsAvailable: true });
+      await f.ui.flush();
+      f.say("Show my reminders.");
+      assert.equal(f.ui.find("AssistantControlPanel"), undefined);
+      await f.ui.flush();
+      assert.equal(f.ui.find("AssistantControlPanel").props.entry, "reminders");
+      assert.equal(f.counts().ends, 1);
+      f.ui.unmount();
+    });
+
+    test("Live wake completes its active session before opening a foreground controls screen", async () => {
+      const f = setup(null);
+      const events = [];
+      f.ui.render({
+        privateCommandsAvailable: true,
+        onWakeControlEntry: (entry) => events.push(entry),
+        wakeActivation: {
+          id: "wake-test",
+          signal: new AbortController().signal,
+          controls: {
+            subscribe: () => () => {},
+            update() {},
+            ready() {},
+            async complete(saved) {
+              events.push(saved);
+            },
+          },
+        },
+      });
+      f.say("Show my alarms.");
+      assert.deepEqual(events, []);
+      await f.ui.flush();
+      assert.deepEqual(events, [true, "alarms"]);
+      f.ui.unmount();
     });
   }
   if (platform === "android")

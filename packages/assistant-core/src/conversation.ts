@@ -203,6 +203,7 @@ export function createConversationSession(options: {
   chatSessionId?: string;
   onHistoryChanged?: () => void;
   onEndRequested?: () => void;
+  onUserTurn?: (text: string) => void;
   socket?: (url: string) => WebSocket;
   actionPhase?: (action: ConversationAction) => ConversationActionPhase;
   action?: (
@@ -412,6 +413,7 @@ export function createConversationSession(options: {
         socket = ws;
         ws.binaryType = "arraybuffer";
         let ready = false;
+        let userTurn = "";
         let responseComplete = false;
         let endRequested = false;
         let checkPending = false;
@@ -600,6 +602,8 @@ export function createConversationSession(options: {
                 value.text.length > 4096
               )
                 throw Error("Invalid transcript.");
+              if (options.onUserTurn && value.role === "user")
+                userTurn = (userTurn + value.text).slice(0, 1025);
               const turns = state.turns.map((turn) => ({ ...turn }));
               if (options.chatSessionId) {
                 if (
@@ -656,6 +660,7 @@ export function createConversationSession(options: {
               });
             } else if (value.type === "interrupted") {
               responseComplete = true;
+              userTurn = "";
               options.audio.flush();
               update({
                 ...(actionController
@@ -669,6 +674,11 @@ export function createConversationSession(options: {
               });
             } else if (value.type === "turn_complete") {
               responseComplete = true;
+              const completedUserTurn = userTurn;
+              userTurn = "";
+              if (!actionController && !finishResolve && completedUserTurn)
+                options.onUserTurn?.(completedUserTurn);
+              if (finishResolve) return;
               if (!actionController && !options.audio.isPlaying())
                 update({
                   phase: "listening",

@@ -37,7 +37,8 @@ Ask about an uploaded document, follow up by voice in the same chat, and return 
 - **Live voice in the same chat.** Opt-in Gemini Live streams audio in both directions and lets you interrupt a spoken reply. Signed-in chat history can include text, voice transcripts, sources, and recorded action outcomes.
 - **Wake word and background voice.** Compatible Android builds use Sherpa-ONNX to detect **Hello world** on the phone. Choose whether wake opens a Gemini Live conversation or captures a private command locally. Background microphone access requires opt-in and follows Android lifecycle and lock-screen restrictions.
 - **Native device actions.** Open supported apps, adjust media volume or Contexify's window brightness, control the torch or media playback, and manage reminders. Clock, Calendar, Maps, Spotify, and Wi-Fi or Bluetooth settings open in their respective apps or system screens.
-- **Private calls and messages.** Type a command or use the on-device microphone or private wake mode to prepare a call, SMS, or WhatsApp draft. Choose the recipient, review the request, then press **Call** or **Send** in the receiving app.
+- **Private calls and messages.** Say **“Private command”** in Talk or choose **Private wake commands** in Hands-free. Both use on-device speech and contact lookup to request a call or open an SMS or WhatsApp draft. Send the draft in the receiving app.
+- **Assistant settings.** Open setup, support checks, or the local command fallback from Talk or Hands-free. Voice can open the existing alarm and reminder editors for review.
 
 ### Accounts and workspace
 
@@ -108,7 +109,7 @@ npm run dev
 
 Open the web app, start a conversation, and select a mode or attach a document. Use a text-based PDF or a TXT, MD, CSV, JSON, or LOG file. Scanned PDF OCR and DOCX ingestion are unavailable.
 
-The [development guide](docs/development.md) covers macOS and Linux setup and environment variables. The default mobile command starts Expo Go. Android Live voice, wake detection, and device tools require a [compatible native build](docs/assistant/current-capabilities.md#voice-and-history).
+The [development guide](docs/development.md) covers macOS and Linux setup and environment variables. The default mobile command starts Expo Go. Android Live voice, wake detection, and device controls require a [compatible native build](docs/assistant/current-capabilities.md#voice-and-history).
 
 ## Verification and deployment
 
@@ -124,7 +125,7 @@ The [development guide](docs/development.md) covers macOS and Linux setup and en
 
 ## Project status
 
-Live voice and shared chat history have been tested in local Android and browser environments. Android call and messaging drafts passed focused automated checks and local APK inspection. Physical-device verification of those drafts and the media playback retest during Live voice remain pending. Android device controls require a compatible test build. A public release remains pending. See the [Assistant guide](docs/assistant/current-capabilities.md#test-status) for the test record.
+Live voice and shared chat history have been tested in local Android and browser environments. The updated Android Talk and Hands-free controls passed focused automated checks and require a new test APK for phone verification. The Live music playback retest and public release are also pending. See the [Assistant guide](docs/assistant/current-capabilities.md#test-status) for the test record.
 
 [Contributor guidance](AGENTS.md) and the [docs index](docs/project-overview.md) cover repository conventions and project records.
 

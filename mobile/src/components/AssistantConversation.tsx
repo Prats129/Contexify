@@ -12,11 +12,13 @@ import Feather from "@expo/vector-icons/Feather";
 import { assistantVoice } from "../../modules/assistant-voice";
 import {
   createConversationSession,
+  assistantControlEntry,
   conversationActionPending,
   isMediaPlaybackTarget,
   conversationStatus,
   operationPlan,
   type ConversationState,
+  type AssistantControlEntry,
 } from "@contexify/assistant-core";
 import {
   createMobileConversationAudio,
@@ -25,6 +27,8 @@ import {
 import type { WakeLiveActivation } from "../services/assistant_hands_free_live";
 import type { DeviceControls } from "../services/assistant_device_controls";
 import type { AppTheme } from "../theme/colors";
+import { PrivateVoiceCommand } from "./PrivateVoiceCommand";
+import { AssistantControlPanel } from "./AssistantControlPanel";
 
 const dockPadding = 12;
 const controlSize = 48;
@@ -44,14 +48,16 @@ export function AssistantConversation({
   onForget,
   onReturnToChat,
   privateCommandsAvailable,
+  onWakeControlEntry,
   wakeActivation,
 }: {
   wakeActivation?: WakeLiveActivation | null;
   userId: string;
   controls: DeviceControls;
   theme: AppTheme;
-  onClose(openPrivateCommands?: boolean): void;
+  onClose(): void;
   privateCommandsAvailable?: boolean;
+  onWakeControlEntry?(entry: AssistantControlEntry): void;
   chatSessionId?: string;
   onHistoryChanged?(): void;
   onStateChange?(state: ConversationState): void;
@@ -70,6 +76,7 @@ export function AssistantConversation({
     onRemember,
     onForget,
     onReturnToChat,
+    onWakeControlEntry,
   });
   callbacks.current = {
     onHistoryChanged,
@@ -78,6 +85,7 @@ export function AssistantConversation({
     onRemember,
     onForget,
     onReturnToChat,
+    onWakeControlEntry,
   };
   const epoch = useRef(0);
   const permissionRequest = useRef<AbortController | null>(null);
@@ -85,6 +93,10 @@ export function AssistantConversation({
     null,
   );
   const finishingWake = useRef(false);
+  const privateSwitch = useRef<"switching" | "active" | null>(null);
+  const startPrivate = useRef<(entry?: AssistantControlEntry) => void>(
+    () => {},
+  );
   const backgroundRef = useRef(initialConsent?.background ?? false);
   const [background, setBackground] = useState(backgroundRef.current);
   const [consent, setConsent] = useState(Boolean(initialConsent));
@@ -93,6 +105,8 @@ export function AssistantConversation({
   const [details, setDetails] = useState(false);
   const [menu, setMenu] = useState(false);
   const [floating, setFloating] = useState(false);
+  const [privateMode, setPrivateMode] = useState(false);
+  const [controlEntry, setControlEntry] = useState<AssistantControlEntry>();
   const [state, setState] = useState<ConversationState>({
     phase: "idle",
     message: "",
@@ -101,7 +115,12 @@ export function AssistantConversation({
   const active = !["idle", "error"].includes(state.phase);
   const actionPending = conversationActionPending(state.phase);
   async function start(session = ref.current, confirmed = false) {
-    if (!session || (!consent && !confirmed) || starting.current === session)
+    if (
+      !session ||
+      (!consent && !confirmed) ||
+      starting.current === session ||
+      privateSwitch.current
+    )
       return;
     if (confirmed) setConsent(true);
     starting.current = session;
@@ -138,6 +157,65 @@ export function AssistantConversation({
       if (version === epoch.current) setBusy(false);
     }
   }
+  startPrivate.current = (entry) => {
+    const session = ref.current;
+    if (
+      !privateCommandsAvailable ||
+      (wakeActivation && (!entry || !callbacks.current.onWakeControlEntry)) ||
+      !session ||
+      privateSwitch.current ||
+      starting.current ||
+      finishingWake.current ||
+      AppState.currentState !== "active" ||
+      conversationActionPending(session.getSnapshot().phase)
+    )
+      return;
+    const version = ++epoch.current;
+    privateSwitch.current = "switching";
+    if (wakeActivation) finishingWake.current = true;
+    setBusy(true);
+    setMenu(false);
+    void session
+      .finish()
+      .then(async (saved) => {
+        if (wakeActivation && entry) {
+          const open =
+            saved &&
+            epoch.current === version &&
+            AppState.currentState === "active" &&
+            !wakeActivation.signal.aborted;
+          await wakeActivation.controls.complete(saved);
+          if (
+            open &&
+            AppState.currentState === "active" &&
+            !wakeActivation.signal.aborted
+          )
+            callbacks.current.onWakeControlEntry?.(entry);
+          return;
+        }
+        if (epoch.current !== version) return;
+        callbacks.current.onHistoryChanged?.();
+        if (saved && AppState.currentState === "active") {
+          privateSwitch.current = "active";
+          setControlEntry(entry);
+          setPrivateMode(true);
+        } else privateSwitch.current = null;
+      })
+      .catch(() => {
+        if (wakeActivation)
+          void wakeActivation.controls.complete(false).catch(() => {});
+        if (epoch.current !== version) return;
+        privateSwitch.current = null;
+        setState((current) => ({
+          ...current,
+          message: "Could not switch microphone modes. Try again.",
+        }));
+      })
+      .finally(() => {
+        if (wakeActivation) finishingWake.current = false;
+        if (epoch.current === version) setBusy(false);
+      });
+  };
   useEffect(() => {
     const appCatalog = controls.supportsExpandedAppCatalog?.();
     const systemControls = controls.supportsSystemControl?.();
@@ -195,6 +273,16 @@ export function AssistantConversation({
       onEndRequested: wakeActivation
         ? () => {
             void finish();
+          }
+        : undefined,
+      onUserTurn: privateCommandsAvailable
+        ? (text) => {
+            const entry = assistantControlEntry(text);
+            if (
+              entry ||
+              (!wakeActivation && /^private command[.!?]?$/i.test(text.trim()))
+            )
+              startPrivate.current(entry);
           }
         : undefined,
       chatSessionId,
@@ -325,8 +413,15 @@ export function AssistantConversation({
     publish();
     const unsubscribe = session.subscribe(publish);
     const lifecycle = AppState.addEventListener("change", (next) => {
+      if (next !== "active" && privateSwitch.current === "switching") {
+        epoch.current++;
+        privateSwitch.current = null;
+        setBusy(false);
+        return;
+      }
       if (
         next !== "active" &&
+        !privateSwitch.current &&
         !["idle", "error"].includes(session.getSnapshot().phase) &&
         (!backgroundRef.current ||
           (!wakeActivation && session.getSnapshot().phase === "connecting"))
@@ -354,6 +449,7 @@ export function AssistantConversation({
     if (initialConsent) void start(session);
     return () => {
       epoch.current++;
+      privateSwitch.current = null;
       permissionRequest.current?.abort();
       wakeControl?.();
       wakeActivation?.signal.removeEventListener("abort", stopWake);
@@ -362,8 +458,14 @@ export function AssistantConversation({
       session.dispose();
       ref.current = null;
     };
-  }, [userId, controls, chatSessionId, wakeActivation?.id]);
-  async function finish(reset = false, openPrivateCommands = false) {
+  }, [
+    userId,
+    controls,
+    chatSessionId,
+    wakeActivation?.id,
+    privateCommandsAvailable,
+  ]);
+  async function finish(reset = false) {
     if (finishingWake.current) return;
     finishingWake.current = true;
     const version = ++epoch.current;
@@ -377,17 +479,14 @@ export function AssistantConversation({
       if (version !== epoch.current) return;
       callbacks.current.onHistoryChanged?.();
       if (wakeActivation)
-        await wakeActivation.controls.complete(
-          !reset && !openPrivateCommands && saved !== false,
-        );
+        await wakeActivation.controls.complete(!reset && saved !== false);
       if (reset) {
         await callbacks.current.onForget?.();
         if (version !== epoch.current) return;
         setConsent(false);
         setMinimized(false);
         setMenu(false);
-      } else if (saved !== false)
-        callbacks.current.onClose(openPrivateCommands);
+      } else if (saved !== false) callbacks.current.onClose();
     } catch {
       setState((current) => ({
         ...current,
@@ -583,18 +682,57 @@ export function AssistantConversation({
       </Text>
     </View>
   );
+  const dockStyle = {
+    paddingHorizontal: dockPadding,
+    paddingTop: 10,
+    paddingBottom: Math.max(10, bottom + 8),
+    gap: 8,
+    borderTopWidth: 1,
+    borderColor: theme.borderSubtle,
+    backgroundColor: theme.bgApp,
+  };
+  if (privateMode) {
+    if (controlEntry) {
+      return (
+        <AssistantControlPanel
+          key={controlEntry}
+          entry={controlEntry}
+          theme={theme}
+          voiceAllowed
+          deviceChecksAllowed
+          volumeUserId={userId}
+          volumeControls={controls}
+          onClose={() => {
+            privateSwitch.current = null;
+            setControlEntry(undefined);
+            setPrivateMode(false);
+          }}
+        />
+      );
+    }
+    return (
+      <View style={dockStyle}>
+        <PrivateVoiceCommand
+          key={userId}
+          theme={theme}
+          onExit={(resume, result, entry) => {
+            if (privateSwitch.current !== "active") return;
+            if (entry) {
+              setControlEntry(entry);
+              return;
+            }
+            privateSwitch.current = null;
+            setPrivateMode(false);
+            if (result)
+              setState((current) => ({ ...current, message: result }));
+            if (resume && AppState.currentState === "active") void start();
+          }}
+        />
+      </View>
+    );
+  }
   return (
-    <View
-      style={{
-        paddingHorizontal: dockPadding,
-        paddingTop: 10,
-        paddingBottom: Math.max(10, bottom + 8),
-        gap: 8,
-        borderTopWidth: 1,
-        borderColor: theme.borderSubtle,
-        backgroundColor: theme.bgApp,
-      }}
-    >
+    <View style={dockStyle}>
       {!active && !minimized && (
         <ScrollView style={{ maxHeight: 300 }}>
           <Text
@@ -666,11 +804,20 @@ export function AssistantConversation({
         (consent || background || privateCommandsAvailable) && (
           <View style={{ gap: 4 }}>
             {privateCommandsAvailable &&
+              !wakeActivation &&
               button(
-                "Private calls and SMS",
-                () => void finish(false, true),
+                "Private command",
+                () => startPrivate.current(),
                 busy,
                 "phone",
+                { label: true },
+              )}
+            {privateCommandsAvailable &&
+              button(
+                "Assistant settings",
+                () => startPrivate.current("settings"),
+                busy,
+                "settings",
                 { label: true },
               )}
             {background &&

@@ -175,6 +175,9 @@ android.defaultConfig.externalNativeBuild.cmake.arguments.addAll([
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
     # A cached native project can predate app.json policy changes. Apply the same
     # merger removals to both source sets so debug declarations cannot regrant them.
+    live_permissions = (
+        ("SYSTEM_ALERT_WINDOW", "READ_CONTACTS", "CALL_PHONE") if live_voice else ()
+    )
     for target in (project / "src/main/AndroidManifest.xml", manifest):
         permission_tree = ET.parse(target)
         root = permission_tree.getroot()
@@ -182,7 +185,7 @@ android.defaultConfig.externalNativeBuild.cmake.arguments.addAll([
             "FOREGROUND_SERVICE",
             "FOREGROUND_SERVICE_MICROPHONE",
             "WAKE_LOCK",
-            *(("SYSTEM_ALERT_WINDOW",) if live_voice else ()),
+            *live_permissions,
         ):
             name = "android.permission." + permission
             existing = [

@@ -16,26 +16,18 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   createCommandSession,
   createPublicAssistantPlanner,
-  createWakeSession,
-  DEFAULT_WAKE_PHRASE,
-  type WakeState,
   type CommandSessionState,
+  type AssistantControlEntry,
   describeOperationResult,
   supportedOperationPlan,
   systemCommand,
   systemControlMessage,
   clockTimerCommand,
   describeClockTimerOutcome,
-  calendarEventCommand,
-  appScreenCommand,
+  androidAppCommand,
   localCommunicationCommand,
-  type LocalCommunicationDraft,
 } from "@contexify/assistant-core";
 import { createMobileVoiceAdapter } from "../services/assistant_voice";
-import {
-  createMobileWakeAdapter,
-  mobileWakeAvailable,
-} from "../services/assistant_wake";
 import {
   readDeviceControlReadiness,
   describeDeviceControlReadiness,
@@ -62,7 +54,7 @@ import { AppleAlarmManager } from "./AppleAlarmManager";
 import { CommunicationManager } from "./CommunicationManager";
 import type { HandsFreeCommand } from "../../modules/assistant-wake";
 
-export function AssistantPreview({
+export function AssistantControlPanel({
   theme,
   onClose,
   voiceAllowed = false,
@@ -70,8 +62,8 @@ export function AssistantPreview({
   volumeControls,
   volumeUserId,
   handsFreeCommand,
-  openLocalCommands = false,
   onHandsFreeCommandComplete,
+  entry = "settings",
 }: {
   theme: AppTheme;
   onClose: () => void;
@@ -80,18 +72,21 @@ export function AssistantPreview({
   volumeControls?: DeviceControls;
   volumeUserId?: string;
   handsFreeCommand?: HandsFreeCommand | null;
-  openLocalCommands?: boolean;
   onHandsFreeCommandComplete?: (commandId: string) => void;
+  entry?: AssistantControlEntry;
 }) {
   const insets = useSafeAreaInsets();
-  const [remindersOpen, setRemindersOpen] = useState(false);
-  const [alarmsOpen, setAlarmsOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState(entry === "reminders");
+  const [alarmsOpen, setAlarmsOpen] = useState(entry === "alarms");
   const [appleToolsOpen, setAppleToolsOpen] = useState(false);
   const [appleAlarmsOpen, setAppleAlarmsOpen] = useState(false);
   const [communicationsOpen, setCommunicationsOpen] = useState(false);
-  const [localCommunication, setLocalCommunication] =
-    useState<LocalCommunicationDraft | null>(null);
-  const [commandsOpen, setCommandsOpen] = useState(openLocalCommands);
+  const [commandsOpen, setCommandsOpen] = useState(
+    entry === "commands" ||
+      Boolean(
+        handsFreeCommand && handsFreeCommand.ownerUserId === volumeUserId,
+      ),
+  );
   const [initialCommunicationRequest, setInitialCommunicationRequest] =
     useState<{
       text: string;
@@ -108,17 +103,11 @@ export function AssistantPreview({
     null,
   );
   const [state, setState] = useState<CommandSessionState | null>(null);
-  const wakeRef = useRef<ReturnType<typeof createWakeSession> | null>(null);
-  const [wakeState, setWakeState] = useState<WakeState>({
-    phase: "idle",
-    message: "",
-  });
   const readinessRequest = useRef<AbortController | null>(null);
   const [checkingDevice, setCheckingDevice] = useState(false);
   const [deviceMessage, setDeviceMessage] = useState("");
   const [controlMessage, setControlMessage] = useState("");
   const [controlBusy, setControlBusy] = useState(false);
-  const [toolsOpen, setToolsOpen] = useState(false);
   const [microphonePermission, setMicrophonePermission] = useState<
     "unknown" | "checking" | "granted" | "needed" | "blocked"
   >("unknown");
@@ -338,7 +327,6 @@ export function AssistantPreview({
       AppState.currentState !== "active"
     )
       return;
-    wakeRef.current?.cancel();
     const session = sessionRef.current;
     if (session)
       session.setTranscript(keepDraft ? session.getSnapshot().transcript : "");
@@ -373,30 +361,22 @@ export function AssistantPreview({
       }
       if (communication) {
         session.clear();
-        setLocalCommunication(communication);
-        setCommunicationsOpen(true);
-        return;
-      }
-      const event = calendarEventCommand(text);
-      if (event === null) {
         setControlMessage(
-          "Include a title, date and time. For example, “Add a meeting tomorrow at 3 PM for 30 minutes.”",
+          "Use Private command in Talk or Hands-free for calls and messages.",
         );
         return;
       }
-      if (event !== undefined) {
-        await openLocalScreen(() => openAndroidCalendarEditor(event));
+      const screen = androidAppCommand(text);
+      if (screen?.kind === "invalid") {
+        setControlMessage(screen.message);
         return;
       }
-      const screen = appScreenCommand(text);
-      if (screen === null) {
-        setControlMessage(
-          "Enter a place for Google Maps or a full Spotify content link.",
+      if (screen) {
+        await openLocalScreen(() =>
+          screen.kind === "calendar"
+            ? openAndroidCalendarEditor(screen.draft)
+            : openAndroidAppScreen(screen.request),
         );
-        return;
-      }
-      if (screen !== undefined) {
-        await openLocalScreen(() => openAndroidAppScreen(screen));
         return;
       }
     }
@@ -454,7 +434,6 @@ export function AssistantPreview({
   }
   function clearCommand() {
     finishHandsFreeHandoff();
-    wakeRef.current?.cancel();
     controlOperation.current++;
     volumeControls?.cancel();
     setControlMessage("");
@@ -545,40 +524,18 @@ export function AssistantPreview({
       volumeAllowed ? volumeControls?.createApplicationPlanId : undefined,
     );
     sessionRef.current = session;
-    const wake = createWakeSession(
-      createMobileWakeAdapter(),
-      () =>
-        sessionRef.current === session &&
-        AppState.currentState === "active" &&
-        !controlRunning.current &&
-        session.getSnapshot().phase === "idle" &&
-        session.getSnapshot().consent,
-      async () => {
-        await session.listen();
-      },
-    );
-    wakeRef.current = wake;
-    setWakeState(wake.getSnapshot());
-    const unsubscribeWake = wake.subscribe(() =>
-      setWakeState(wake.getSnapshot()),
-    );
     setState(session.getSnapshot());
     const unsubscribe = session.subscribe(() =>
       setState(session.getSnapshot()),
     );
     const lifecycle = AppState.addEventListener("change", (next) => {
       if (next !== "active") {
-        wake.cancel();
-        setLocalCommunication(null);
         session.clear();
       }
     });
     void session.refreshAvailability();
     return () => {
       unsubscribe();
-      unsubscribeWake();
-      wake.dispose();
-      if (wakeRef.current === wake) wakeRef.current = null;
       lifecycle.remove();
       session.dispose();
       sessionRef.current = null;
@@ -618,7 +575,6 @@ export function AssistantPreview({
     setCommandsOpen(true);
     importedHandsFree.current = command.id;
     handsFreeProcessing.current = true;
-    wakeRef.current?.cancel();
     session.setTranscript(command.text);
     // The existing planner's consent scope and native action policy still apply.
     const current = () =>
@@ -768,12 +724,7 @@ export function AssistantPreview({
   }
   const microphoneReady =
     !androidMicrophone || microphonePermission === "granted";
-  const wakeBusy = wakeState.phase !== "idle";
-  const wakeAllowed = mobileWakeAvailable(
-    voiceAllowed && process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true",
-  );
-  const busy =
-    state?.phase !== "idle" || controlBusy || wakeBusy || permissionBusy;
+  const busy = state?.phase !== "idle" || controlBusy || permissionBusy;
   const statusHeading =
     state?.phase === "listening"
       ? "Speak your command now"
@@ -783,15 +734,9 @@ export function AssistantPreview({
           ? "Processing your command…"
           : state?.phase === "speaking"
             ? "Reading the plan aloud…"
-            : wakeState.phase === "listening"
-              ? "Waiting for the wake phrase"
-              : wakeState.phase === "starting"
-                ? "Preparing wake listening…"
-                : wakeState.phase === "stopping"
-                  ? "Stopping wake listening…"
-                  : controlBusy
-                    ? "Device request in progress…"
-                    : "Ready";
+            : controlBusy
+              ? "Device request in progress…"
+              : "Ready";
   function button(label: string, action: () => void, disabled = false) {
     return (
       <TouchableOpacity
@@ -831,7 +776,7 @@ export function AssistantPreview({
       )}
     </View>
   );
-  const deviceTools = (
+  const settingsActions = (
     <View style={{ gap: 12 }}>
       {Platform.OS === "ios" &&
         button(
@@ -892,7 +837,8 @@ export function AssistantPreview({
           },
           Boolean(busy),
         )}
-      {volumeUserId &&
+      {Platform.OS === "ios" &&
+        volumeUserId &&
         process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
         process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" &&
         button(
@@ -951,14 +897,12 @@ export function AssistantPreview({
         userId={volumeUserId}
         theme={theme}
         initialRequest={initialCommunicationRequest}
-        initialDraft={localCommunication}
         planningConnect={
           planningAllowed && volumeUserId && volumeControls?.planningContext
             ? (signal) => volumeControls.planningContext!(volumeUserId, signal)
             : undefined
         }
         onClose={() => {
-          setLocalCommunication(null);
           setInitialCommunicationRequest(null);
           setCommunicationsOpen(false);
         }}
@@ -981,7 +925,7 @@ export function AssistantPreview({
         userId={volumeUserId}
         controls={volumeControls}
         theme={theme}
-        onClose={() => setAlarmsOpen(false)}
+        onClose={entry === "alarms" ? closePreview : () => setAlarmsOpen(false)}
       />
     );
   if (remindersOpen && volumeControls && volumeUserId)
@@ -991,7 +935,9 @@ export function AssistantPreview({
         userId={volumeUserId}
         controls={volumeControls}
         theme={theme}
-        onClose={() => setRemindersOpen(false)}
+        onClose={
+          entry === "reminders" ? closePreview : () => setRemindersOpen(false)
+        }
       />
     );
   return (
@@ -1045,7 +991,11 @@ export function AssistantPreview({
                 flex: 1,
               }}
             >
-              {showHome ? "Device tools" : "Local commands"}
+              {showHome
+                ? entry === "recovery"
+                  ? "Previous actions"
+                  : "Assistant settings"
+                : "Local commands"}
             </Text>
             {button("Close", closePreview)}
           </View>
@@ -1057,9 +1007,9 @@ export function AssistantPreview({
             {showHome ? (
               <View style={{ gap: 16 }}>
                 <Text style={{ color: theme.textMuted }}>
-                  Use Talk in chat for conversations. Manage device tools here.
+                  Manage device setup, scheduled actions, and previous requests.
                 </Text>
-                {deviceTools}
+                {settingsActions}
                 {button("Local commands", () => setCommandsOpen(true), busy)}
                 {deviceSetup}
                 {Boolean(controlMessage) && (
@@ -1073,7 +1023,7 @@ export function AssistantPreview({
               </View>
             ) : (
               <>
-                {button("Back to device tools", () => {
+                {button("Back to Assistant settings", () => {
                   clearCommand();
                   setCommandsOpen(false);
                 })}
@@ -1145,7 +1095,6 @@ export function AssistantPreview({
                       onPress={() => {
                         if (!state.consent && !microphoneReady) return;
                         setPermissionMessage("");
-                        wakeRef.current?.cancel();
                         sessionRef.current?.setConsent(!state.consent);
                       }}
                       style={{
@@ -1171,7 +1120,6 @@ export function AssistantPreview({
                   planningAllowed && (
                     <TouchableOpacity
                       accessibilityRole="checkbox"
-                      disabled={wakeBusy && !state?.planningConsent}
                       accessibilityState={{
                         checked: state?.planningConsent ?? false,
                       }}
@@ -1203,15 +1151,6 @@ export function AssistantPreview({
                       </Text>
                     </TouchableOpacity>
                   )}
-                {wakeAllowed && (
-                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                    Tap Listen for {DEFAULT_WAKE_PHRASE}, say “
-                    {DEFAULT_WAKE_PHRASE}
-                    ”, then pause. Speak your command when “Speak your command
-                    now” appears. Wake listening stops after one command, 30
-                    seconds, or when you leave.
-                  </Text>
-                )}
                 <Text style={{ color: theme.textMain, fontWeight: "600" }}>
                   Your command or transcript
                 </Text>
@@ -1221,7 +1160,6 @@ export function AssistantPreview({
                   maxLength={1024}
                   autoCorrect={false}
                   editable={
-                    !wakeBusy &&
                     !controlBusy &&
                     !capturing &&
                     (state?.phase !== "processing" || state.planningConsent)
@@ -1359,25 +1297,15 @@ export function AssistantPreview({
                       )}
                     </View>
                   )}
-                {button(
-                  toolsOpen ? "Hide tools and support" : "Tools and support",
-                  () => setToolsOpen((open) => !open),
-                  busy,
-                )}
-                {toolsOpen && (
-                  <>
-                    {state?.availability.synthesis &&
-                      button(
-                        "Read preview aloud",
-                        () => {
-                          setControlMessage("");
-                          void sessionRef.current?.readPreview();
-                        },
-                        busy || !state.preview,
-                      )}
-                    {deviceTools}
-                  </>
-                )}
+                {state?.availability.synthesis &&
+                  button(
+                    "Read preview aloud",
+                    () => {
+                      setControlMessage("");
+                      void sessionRef.current?.readPreview();
+                    },
+                    busy || !state.preview,
+                  )}
               </>
             )}
           </ScrollView>
@@ -1404,36 +1332,11 @@ export function AssistantPreview({
               >
                 {!voiceAllowed
                   ? "Sign in to use assistant voice and device controls. You can still review typed commands."
-                  : (wakeBusy &&
-                      wakeState.phase !== "handoff" &&
-                      wakeState.message) ||
-                    controlMessage ||
+                  : controlMessage ||
                     state?.message ||
-                    wakeState.message ||
                     state?.availability.message}
               </Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {wakeAllowed &&
-                  state?.availability.recognition &&
-                  button(
-                    wakeBusy
-                      ? "Stop wake listening"
-                      : `Listen for ${DEFAULT_WAKE_PHRASE}`,
-                    () => {
-                      if (wakeBusy) {
-                        wakeRef.current?.cancel();
-                        sessionRef.current?.clear();
-                      } else {
-                        if (!microphoneReady) return;
-                        setControlMessage("");
-                        sessionRef.current?.setTranscript("");
-                        void wakeRef.current?.start();
-                      }
-                    },
-                    wakeBusy
-                      ? wakeState.phase === "stopping"
-                      : busy || !state.consent || !microphoneReady,
-                  )}
                 {state?.availability.recognition &&
                   button(
                     capturing ? "Stop microphone" : "Use microphone",

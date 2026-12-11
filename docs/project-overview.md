@@ -6,7 +6,7 @@ Start with the [README](../README.md) for the project overview and Windows setup
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [Development and configuration](development.md)                             | Environment variables, local setup, Docker, build commands, and offline checks. |
 | [Architecture](architecture.md)                                             | Package boundaries, request flows, and storage.                                 |
-| [Assistant capabilities and test status](assistant/current-capabilities.md) | Voice, Android device tools, platform limits, and pending device checks.        |
+| [Assistant capabilities and test status](assistant/current-capabilities.md) | Talk, Hands-free, Android device controls, platform limits, and pending checks. |
 | [Third-party licensing review](third-party-licensing.md)                    | Dependency and asset evidence, preserved notices, and distribution checks.      |
 | [API reference](architecture.md#api-reference)                              | Generated OpenAPI docs and the chat streaming entry points.                     |
 

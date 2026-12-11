@@ -28,6 +28,11 @@ export interface AssistantPlatformModule {
     draft: string,
     expiresAt: number,
   ): Promise<CommunicationOutcome>;
+  findVoiceContacts?(name: string): Promise<{
+    entries: { name: string; label: string; number: string }[];
+    refine: boolean;
+  }>;
+  dispatchVoiceCommunication?(draft: string): Promise<void>;
   cancelCommunicationRequest?(requestId: string): Promise<void>;
   support(): Promise<{ calendar_editor: boolean; shortcuts: boolean }>;
   editCalendarEvent(

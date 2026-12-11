@@ -1,7 +1,9 @@
 import {
+  assistantControlEntry as spokenControlEntry,
   conversationConsentKey,
   projectConversationMessages,
   type ConversationState,
+  type AssistantControlEntry,
 } from "@contexify/assistant-core";
 import { useConversationState } from "./src/hooks/useConversationState";
 import {
@@ -74,8 +76,9 @@ import { AuthModal } from "./src/components/AuthModal";
 import { ProfileModal } from "./src/components/ProfileModal";
 import { ServerConfigModal } from "./src/components/ServerConfigModal";
 import { AttachmentsModal } from "./src/components/AttachmentsModal";
-import { AssistantPreview } from "./src/components/AssistantPreview";
+import { AssistantControlPanel } from "./src/components/AssistantControlPanel";
 import { AssistantConversation } from "./src/components/AssistantConversation";
+import { PrivateVoiceCommand } from "./src/components/PrivateVoiceCommand";
 import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
 import { HandsFreeMode } from "./src/components/HandsFreeMode";
 import {
@@ -126,7 +129,8 @@ export default function App() {
   // Global State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAssistantOpen, setIsAssistantOpen] = useState(false);
-  const [privateCommandsOpen, setPrivateCommandsOpen] = useState(false);
+  const [assistantControlEntry, setAssistantControlEntry] =
+    useState<AssistantControlEntry>("settings");
   const [privateWakeMode, setPrivateWakeMode] = useState(false);
   const [liveChatId, setLiveChatId] = useState<string | null>(null);
   const [voicePreparing, setVoicePreparing] = useState(false);
@@ -151,6 +155,13 @@ export default function App() {
   const [backgroundWakeOpen, setBackgroundWakeOpen] = useState(false);
   const [handsFreeCommand, setHandsFreeCommand] =
     useState<HandsFreeCommand | null>(null);
+  const wakeVoiceCommand =
+    handsFreeCommand &&
+    !isAssistantOpen &&
+    handsFreeCommand.ownerUserId === currentUser?.id &&
+    process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true"
+      ? handsFreeCommand
+      : null;
   const handsFreeSubscription = useRef<ReturnType<
     typeof subscribeHandsFreeCommands
   > | null>(null);
@@ -172,10 +183,9 @@ export default function App() {
     if (liveChatId) return;
     setBackgroundWakeOpen(false);
     setNoticesOpen(false);
+    setAssistantControlEntry("settings");
     setIsAssistantOpen(true);
   }, [liveChatId]);
-  const openAssistantRef = useRef(openAssistant);
-  openAssistantRef.current = openAssistant;
   useEffect(() => subscribeAssistantEntry(openAssistant), [openAssistant]);
   const currentUserRef = useRef<User | null>(null);
   const authVersionRef = useRef(0);
@@ -192,10 +202,18 @@ export default function App() {
     const subscription = subscribeHandsFreeCommands(
       currentUser.id,
       (command) => {
-        setHandsFreeCommand(command);
-        if (command) {
-          openAssistantRef.current();
+        if (command && liveChatIdRef.current) {
+          handsFreeSubscription.current?.closeCommand(command.id);
+          return;
         }
+        setHandsFreeCommand(command);
+        if (!command) return;
+        setBackgroundWakeOpen(false);
+        setNoticesOpen(false);
+        setAssistantControlEntry("commands");
+        setIsAssistantOpen(
+          process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED !== "true",
+        );
       },
     );
     handsFreeSubscription.current = subscription;
@@ -236,6 +254,7 @@ export default function App() {
             }).catch(() => {});
         } else if (wakeActivationRef.current) {
           wakeActivationRef.current = null;
+          liveChatIdRef.current = null;
           setWakeActivation(null);
           setLiveChatId(null);
         }
@@ -262,17 +281,7 @@ export default function App() {
     setHandsFreeCommand(null);
     handsFreeSubscription.current?.closeCommand();
     setIsAssistantOpen(false);
-    setPrivateCommandsOpen(false);
-    if (privateCommandsOpen) void resumeAutomaticWake.current(true);
   };
-  useEffect(() => {
-    if (!isAssistantOpen) {
-      setPrivateCommandsOpen(false);
-      handsFreeSubscription.current?.closeCommand();
-      setHandsFreeCommand(null);
-    }
-  }, [isAssistantOpen]);
-
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
@@ -1450,10 +1459,8 @@ export default function App() {
     return created.id;
   }
 
-  const resumeAutomaticWake = useRef<(leavingPrivate?: boolean) => Promise<void>>(
-    async () => {},
-  );
-  resumeAutomaticWake.current = async (leavingPrivate) => {
+  const resumeAutomaticWake = useRef<() => Promise<void>>(async () => {});
+  resumeAutomaticWake.current = async () => {
     const owner = currentUserRef.current,
       manager = handsFreeLiveRef.current;
     if (
@@ -1462,7 +1469,6 @@ export default function App() {
       owner.id.startsWith("guest_") ||
       !manager ||
       manager.chat ||
-      (privateCommandsOpen && !leavingPrivate) ||
       liveChatIdRef.current ||
       autoWakePausedRef.current ||
       autoWakeBusyRef.current ||
@@ -2242,7 +2248,7 @@ export default function App() {
 
           {/* Top Native Header */}
           <Header
-            onOpenAssistant={openAssistant}
+            onOpenAssistant={Platform.OS === "ios" ? openAssistant : undefined}
             onOpenDrawer={handleOpenDrawer}
             onNewChat={handleNewChat}
             isDark={isDark}
@@ -2860,22 +2866,57 @@ export default function App() {
                 privateCommandsAvailable={
                   process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true"
                 }
-                onClose={(openPrivateCommands) => {
+                onWakeControlEntry={(entry) => {
+                  if (
+                    currentUserRef.current?.id !== currentUser.id ||
+                    liveChatIdRef.current ||
+                    AppState.currentState !== "active"
+                  ) return;
+                  setAssistantControlEntry(entry);
+                  setIsAssistantOpen(true);
+                }}
+                onClose={() => {
                   liveChatIdRef.current = null;
                   setLiveChatId(null);
-                  if (openPrivateCommands) {
-                    setPrivateCommandsOpen(true);
-                    setIsAssistantOpen(true);
-                  } else {
-                    void resumeAutomaticWake.current();
-                  }
+                  void resumeAutomaticWake.current();
                   if (conversationStore.active.sessionId === liveChatId)
                     void loadHistoryPage("latest", undefined, true);
                 }}
               />
             )}
+            {wakeVoiceCommand && !liveChatId && (
+              <View style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
+                <PrivateVoiceCommand
+                  key={wakeVoiceCommand.id}
+                  theme={theme}
+                  capturedCommand={wakeVoiceCommand.text}
+                  onExit={(_, result, entry, commandText) => {
+                    if (entry) {
+                      setAssistantControlEntry(entry);
+                      setIsAssistantOpen(true);
+                      if (entry === "commands" && commandText) {
+                        setHandsFreeCommand({
+                          ...wakeVoiceCommand,
+                          text: commandText,
+                        });
+                      }
+                      return;
+                    }
+                    handsFreeSubscription.current?.closeCommand(
+                      wakeVoiceCommand.id,
+                    );
+                    setHandsFreeCommand(null);
+                    if (result) {
+                      conversationStore.patch(conversationStore.active, {
+                        operationError: result,
+                      });
+                    }
+                  }}
+                />
+              </View>
+            )}
             {/* Bottom Chat Input Bar */}
-            {!liveChatId && (
+            {!liveChatId && !wakeVoiceCommand && (
               <ChatInput
                 onTalk={
                   Platform.OS === "android" &&
@@ -2989,14 +3030,20 @@ export default function App() {
           />
 
           {isAssistantOpen && (
-            <AssistantPreview
-              key={currentUser?.id ?? "guest"}
+            <AssistantControlPanel
+              key={`${currentUser?.id ?? "guest"}:${assistantControlEntry}`}
+              entry={assistantControlEntry}
               voiceAllowed={isAuthReady && currentUser !== null}
               deviceChecksAllowed={isAuthReady && currentUser !== null}
               volumeControls={apiService.assistantSecurity}
               volumeUserId={isAuthReady ? currentUser?.id : undefined}
-              handsFreeCommand={handsFreeCommand}
-              openLocalCommands={privateCommandsOpen}
+              handsFreeCommand={
+                assistantControlEntry === "commands" &&
+                handsFreeCommand &&
+                !spokenControlEntry(handsFreeCommand.text)
+                  ? handsFreeCommand
+                  : null
+              }
               onHandsFreeCommandComplete={(id) => {
                 handsFreeSubscription.current?.closeCommand(id);
               }}
@@ -3015,6 +3062,11 @@ export default function App() {
             <HandsFreeMode
               key={currentUser.id}
               ownerUserId={currentUser.id}
+              onOpenSettings={
+                process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true"
+                  ? openAssistant
+                  : undefined
+              }
               onTogglePrivate={
                 wakeLiveAvailable && backgroundWakeAvailable
                   ? () => setPrivateWakeMode((value) => !value)

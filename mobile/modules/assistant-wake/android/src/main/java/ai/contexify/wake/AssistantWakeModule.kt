@@ -5,23 +5,14 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
-import android.os.Handler
-import android.os.Looper
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-/** Foreground PCM transport and explicit, test-only background compatibility entry. */
+/** Native controls for approved Android wake and background microphone sessions. */
 class AssistantWakeModule : Module() {
-  private data class Capture(val id: String, val recorder: AudioRecord)
-  @Volatile private var capture: Capture? = null
-  private val handler = Handler(Looper.getMainLooper())
-  private var timeout: Runnable? = null
   private fun context(): Context = requireNotNull(appContext.reactContext)
   private fun enabled(): Boolean = context().packageManager
     .getApplicationInfo(context().packageName, PackageManager.GET_META_DATA)
@@ -32,15 +23,6 @@ class AssistantWakeModule : Module() {
     val guard = context().getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
     check(!guard.isDeviceLocked && !activity.isFinishing && !activity.isDestroyed)
     check((activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true)
-  }
-  @Synchronized private fun stop(id: String? = null) {
-    val current = capture ?: return
-    if (id != null && current.id != id) return
-    capture = null
-    timeout?.let { handler.removeCallbacks(it) }; timeout = null
-    try { current.recorder.stop() } catch (_: IllegalStateException) { }
-    current.recorder.release()
-    WakeCaptureLease.release("foreground:${current.id}")
   }
   override fun definition() = ModuleDefinition {
     Name("AssistantWake")
@@ -66,7 +48,7 @@ class AssistantWakeModule : Module() {
       require(owner.isNotBlank() && owner.length <= 128 && chat.isNotBlank() && chat.length <= 128)
       val remaining = expiry - System.currentTimeMillis()
       require(expiry.isFinite() && remaining > 5000 && expiry < 9007199254740991.0)
-      check(WakeProbeService.enabled(context()) && capture == null && !WakeProbeService.running)
+      check(WakeProbeService.enabled(context()) && !WakeProbeService.running)
       check(!WakeProbeService.automaticStopped(context(), owner))
       check(context().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
       check(context().getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
@@ -96,7 +78,7 @@ class AssistantWakeModule : Module() {
       check(consent)
       require(owner.isNotBlank() && owner.length <= 128)
       foreground()
-      check(WakeProbeService.enabled(context()) && capture == null && !WakeProbeService.running)
+      check(WakeProbeService.enabled(context()) && !WakeProbeService.running)
       check(context().getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
       check(context().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
       context().startForegroundService(Intent(context(), WakeProbeService::class.java)
@@ -125,7 +107,7 @@ class AssistantWakeModule : Module() {
     AsyncFunction("startBackgroundProbe") { consent: Boolean ->
       check(consent)
       foreground()
-      check(WakeProbeService.enabled(context()) && capture == null && !WakeProbeService.running)
+      check(WakeProbeService.enabled(context()) && !WakeProbeService.running)
       check(context().getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled())
       check(context().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
       context().startForegroundService(Intent(context(), WakeProbeService::class.java).setAction(WakeProbeService.START))
@@ -139,12 +121,9 @@ class AssistantWakeModule : Module() {
         context().stopService(Intent(context(), WakeProbeService::class.java))
       Unit
     }.runOnQueue(Queues.MAIN)
-    OnActivityEntersBackground { stop() }
-    OnActivityDestroys { stop() }
     OnDestroy {
       WakeProbeService.cancelPendingLive()
       WakeProbeService.liveListener = null
-      stop()
       appContext.reactContext?.let { it.stopService(Intent(it, WakeProbeService::class.java)) }
     }
     AsyncFunction("readNotice") { noticeId: String ->
@@ -165,49 +144,5 @@ class AssistantWakeModule : Module() {
         }
       }
     }
-    Function("available") {
-      enabled() && context().assets.list("assistant-wake")?.contains("encoder.onnx") == true
-    }
-    AsyncFunction("prepareModel") {
-      check(enabled())
-      WakeModel.prepare(context())
-    }
-    AsyncFunction("start") { id: String ->
-      foreground()
-      check(!WakeProbeService.running)
-      require(id.length in 1..80)
-      check(context().checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-      check(capture == null)
-      check(WakeCaptureLease.acquire("foreground:$id"))
-      try {
-        val minimum = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-        check(minimum > 0)
-        val recorder = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000,
-          AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minimum, 12800))
-        capture = Capture(id, recorder)
-        try {
-          check(recorder.state == AudioRecord.STATE_INITIALIZED)
-          recorder.startRecording()
-          check(recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING)
-          timeout = Runnable { stop(id) }.also { handler.postDelayed(it, 30000) }
-        } catch (error: RuntimeException) { stop(id); throw error }
-      } catch (error: RuntimeException) {
-        WakeCaptureLease.release("foreground:$id")
-        throw error
-      }
-    }.runOnQueue(Queues.MAIN)
-    AsyncFunction("readSamples") { id: String ->
-      val current = capture
-      if (current == null || current.id != id) emptyList<Double>() else {
-        val buffer = ShortArray(1600)
-        val count = try { current.recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING) }
-          catch (_: IllegalStateException) { 0 }
-        if (capture !== current || count == 0) emptyList<Double>()
-        else if (count < 0) error("Wake capture unavailable")
-        else List(count) { buffer[it].toDouble() / 32768.0 }
-      }
-    }
-    AsyncFunction("stop") { id: String -> stop(id) }.runOnQueue(Queues.MAIN)
-    Function("isRecording") { id: String -> capture?.id == id }
   }
 }

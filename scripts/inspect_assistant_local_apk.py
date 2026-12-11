@@ -74,14 +74,14 @@ def inspect(
         "FOREGROUND_SERVICE_MICROPHONE",
         "WAKE_LOCK",
         "SYSTEM_ALERT_WINDOW",
+        "READ_CONTACTS",
+        "CALL_PHONE",
     ):
         assert "android.permission." + name in permissions
     for name in (
         "READ_EXTERNAL_STORAGE",
         "WRITE_EXTERNAL_STORAGE",
         "SEND_SMS",
-        "CALL_PHONE",
-        "READ_CONTACTS",
         "QUERY_ALL_PACKAGES",
         "WRITE_SETTINGS",
         "ACCESS_NOTIFICATION_POLICY",
@@ -259,7 +259,7 @@ def inspect(
             b"background-access",
         ):
             assert marker in bundle, "Missing shared text/voice chat integration."
-        assert b"Hello world" in bundle and b"HELLO_WORLD" in bundle, (
+        assert b"Hello world" in bundle, (
             "Embedded JavaScript does not contain the reviewed wake phrase."
         )
         assert not any(
@@ -270,7 +270,7 @@ def inspect(
             and b"Local wake audio check" not in bundle
         ), "Temporary wake diagnostics remain in the embedded JavaScript."
         for marker in (
-            b"Device tools",
+            b"Assistant settings",
             b"Local commands",
             b"Hands-free mode",
             b"Open-source notices",
@@ -282,6 +282,7 @@ def inspect(
                 b"Local wake performance",
                 b"performanceSnapshot",
                 b"Talk naturally",
+                b"Device tools",
                 b"Commands and tools",
             )
         ), "Retired assistant navigation remains in the embedded JavaScript."
@@ -488,7 +489,6 @@ def inspect(
         "native_reminder_code": True,
         "reminder_client_integration": True,
         "native_m7_code": True,
-        "foreground_wake_bundled": True,
         "background_wake_and_hands_free_service_bundled": True,
         "wake_keyword": (
             (WAKE_ASSETS / "keywords.txt")

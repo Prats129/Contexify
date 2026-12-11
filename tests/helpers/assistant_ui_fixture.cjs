@@ -121,6 +121,7 @@ function assistantUI(
     "AppleAssistantTools",
     "AppleAlarmManager",
     "CommunicationManager",
+    "PrivateVoiceCommand",
     "HandsFreeMode",
     "OpenSourceNotices",
   ].includes(component)
@@ -128,7 +129,7 @@ function assistantUI(
       ? "frontend/src/components/Modals/AssistantConversation.tsx"
       : `mobile/src/components/${component}.tsx`
     : platform === "android" || platform === "ios"
-      ? "mobile/src/components/AssistantPreview.tsx"
+      ? "mobile/src/components/AssistantControlPanel.tsx"
       : "frontend/src/components/Modals/AssistantPreview.tsx";
   const source = fs
     .readFileSync(filename, "utf8")
@@ -160,6 +161,14 @@ function assistantUI(
       if (name === "./CommunicationManager")
         return {
           CommunicationManager: (props) => jsx("CommunicationManager", props),
+        };
+      if (name === "./PrivateVoiceCommand")
+        return {
+          PrivateVoiceCommand: (props) => jsx("PrivateVoiceCommand", props),
+        };
+      if (name === "./AssistantControlPanel")
+        return {
+          AssistantControlPanel: (props) => jsx("AssistantControlPanel", props),
         };
       if (name === "./AppleAlarmManager")
         return { AppleAlarmManager: () => jsx("AppleAlarmManager", {}) };
@@ -205,6 +214,8 @@ function assistantUI(
         return new Proxy({}, { get: (_, name) => String(name) });
       if (name.endsWith("/assistant-voice"))
         return { assistantVoice: () => ports.nativeVoice ?? null };
+      if (name.endsWith("/assistant-platform"))
+        return { assistantPlatform: () => ports.nativePlatform ?? null };
       if (name === "@contexify/assistant-core")
         return ports.conversationFactory
           ? { ...core, createConversationSession: ports.conversationFactory }
@@ -255,13 +266,6 @@ function assistantUI(
           createMobileVoiceAdapter: () => voice,
           createBrowserVoiceAdapter: () => voice,
         };
-      if (name.endsWith("/assistant_wake"))
-        return (
-          ports.wake ?? {
-            mobileWakeAvailable: () => false,
-            createMobileWakeAdapter: () => ({ listen: async () => false }),
-          }
-        );
       if (name.endsWith("/assistant_volume"))
         return load("mobile/src/services/assistant_volume.ts");
       if (name.endsWith("/assistant_platform"))
@@ -289,7 +293,11 @@ function assistantUI(
       index = 0;
       dirty = false;
       effects = [];
-      tree = exports[component](props);
+      const entry =
+        component === "AssistantPreview" && platform !== "web"
+          ? "AssistantControlPanel"
+          : component;
+      tree = exports[entry](props);
       effects.forEach((run) => run());
       if (!dirty) return tree;
     }

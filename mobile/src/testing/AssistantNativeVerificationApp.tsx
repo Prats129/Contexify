@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { AssistantPreview } from "../components/AssistantPreview";
+import { AssistantControlPanel } from "../components/AssistantControlPanel";
 import { getAppTheme } from "../theme/colors";
 import appConfig from "../../app.json";
 
@@ -52,7 +52,7 @@ export default function AssistantNativeVerificationApp() {
           </TouchableOpacity>
         </View>
         {open && (
-          <AssistantPreview
+          <AssistantControlPanel
             theme={theme}
             onClose={() => setOpen(false)}
             voiceAllowed

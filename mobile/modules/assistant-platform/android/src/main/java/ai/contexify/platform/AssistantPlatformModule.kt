@@ -1,5 +1,6 @@
 package ai.contexify.platform
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.KeyguardManager
@@ -9,12 +10,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.CalendarContract
 import android.provider.ContactsContract
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Telephony
 import android.telecom.TelecomManager
 import androidx.lifecycle.Lifecycle
@@ -27,10 +30,11 @@ import java.security.MessageDigest
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 import org.json.JSONException
 import org.json.JSONObject
 
-/** OS pickers and editors. No private data access permissions or networking. */
+/** Local contact lookup, calls, and OS handoffs. This module makes no network requests. */
 class AssistantPlatformModule : Module() {
   private data class Target(val component: ComponentName, val version: Long, val updated: Long, val signers: List<String>)
   private data class Request(val id: String, val promise: Promise, val picker: Boolean, val code: Int, val deadline: Long)
@@ -51,6 +55,46 @@ class AssistantPlatformModule : Module() {
     check(!keyguard.isDeviceLocked && !activity.isFinishing && !activity.isDestroyed &&
       (activity as? LifecycleOwner)?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true)
     return activity
+  }
+
+  private fun findVoiceContacts(name: String): Map<String, Any> {
+    check(enabled())
+    val ctx = context()
+    check(ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
+    val query = name.trim().lowercase(Locale.ROOT)
+    require(query.isNotEmpty() && query.length <= 80)
+    val uri = Phone.CONTENT_FILTER_URI.buildUpon().appendPath(name.trim())
+      .appendQueryParameter(Phone.SEARCH_PHONE_NUMBER_KEY, "false").build()
+    val columns = arrayOf(Phone.CONTACT_ID, Phone.DISPLAY_NAME, Phone.NORMALIZED_NUMBER, Phone.NUMBER, Phone.TYPE, Phone.LABEL)
+    val entries = linkedMapOf<Pair<Long, String>, Map<String, String>>()
+    var scanned = 0
+    var refine = false
+    ctx.contentResolver.query(uri, columns, null, null, null)?.use { rows ->
+      while (rows.moveToNext()) {
+        if (++scanned > 100) {
+          refine = true
+          break
+        }
+        val display = rows.getString(1)?.trim() ?: continue
+        val normalized = display.lowercase(Locale.ROOT)
+        if (normalized != query && !normalized.startsWith("$query ")) continue
+        val raw = rows.getString(3)?.trim() ?: ""
+        val number = rows.getString(2) ?: raw.replace(Regex("[ ()-]"), "")
+        if (!Regex("\\+?[0-9 ()-]+").matches(raw) || !Regex("\\+[1-9][0-9]{7,14}").matches(number)) {
+          refine = true
+          continue
+        }
+        val label = Phone.getTypeLabel(ctx.resources, rows.getInt(4), rows.getString(5)).toString()
+        entries[rows.getLong(0) to number] = mapOf(
+          "name" to display.take(80), "label" to label.take(24), "number" to number,
+        )
+        if (entries.size > 4) {
+          refine = true
+          break
+        }
+      }
+    }
+    return mapOf("entries" to if (refine) emptyList() else entries.values.toList(), "refine" to refine)
   }
 
   private fun resolveReviewedActivity(activity: Activity, intent: Intent, packageId: String): Intent? {
@@ -98,6 +142,13 @@ class AssistantPlatformModule : Module() {
       Uri.Builder().scheme("https").authority("wa.me").appendPath(draft.number.drop(1))
         .appendQueryParameter("text", draft.body).build())
     else Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", draft.number, null)).putExtra("sms_body", draft.body)
+  private fun decodeCommunicationDraft(encoded: String): CommunicationDraft {
+    require(encoded.toByteArray(Charsets.UTF_8).size <= 8192)
+    val json = JSONObject(encoded)
+    require(json.keys().asSequence().toSet() == setOf("kind", "number", "body"))
+    require(listOf("kind", "number", "body").all { json.get(it) is String })
+    return CommunicationDraft(json.getString("kind"), json.getString("number"), json.getString("body"))
+  }
   @Suppress("DEPRECATION")
   private fun target(draft: CommunicationDraft): Target {
     val manager = context().packageManager
@@ -170,11 +221,7 @@ class AssistantPlatformModule : Module() {
   }
   private fun open(id: String, encoded: String, promise: Promise, expiresAt: Double? = null) {
       try {
-        require(encoded.toByteArray(Charsets.UTF_8).size <= 8192)
-        val json = JSONObject(encoded)
-        require(json.keys().asSequence().toSet() == setOf("kind", "number", "body"))
-        require(listOf("kind", "number", "body").all { json.get(it) is String })
-        val draft = CommunicationDraft(json.getString("kind"), json.getString("number"), json.getString("body"))
+        val draft = decodeCommunicationDraft(encoded)
         val destination = target(draft)
         val current = begin(id, promise, false, expiresAt)
         dialog = AlertDialog.Builder(foreground()).setTitle(if (draft.kind == "dial") "Open phone request?" else "Open message composer?")
@@ -204,6 +251,19 @@ class AssistantPlatformModule : Module() {
   }
   override fun definition() = ModuleDefinition {
     Name("AssistantPlatform")
+    AsyncFunction("findVoiceContacts") { name: String -> findVoiceContacts(name) }
+    AsyncFunction("dispatchVoiceCommunication") { encoded: String ->
+      val activity = foreground()
+      check(request == null)
+      val draft = decodeCommunicationDraft(encoded)
+      if (draft.kind == "dial") {
+        check(activity.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
+        val telecom = activity.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+        telecom.placeCall(Uri.fromParts("tel", draft.number, null), Bundle())
+      } else {
+        activity.startActivity(intent(draft).setComponent(target(draft).component))
+      }
+    }.runOnQueue(Queues.MAIN)
     AsyncFunction("openAndroidAppScreen") { target: String, value: String ->
       check(request == null)
       val activity = foreground()

@@ -197,6 +197,14 @@ test("Android variants block broad storage; only Live-enabled builds permit the 
     ))
       assert.ok(blocked.includes(permission), variant.name);
     assert.ok(!blocked.includes("android.permission.RECORD_AUDIO"));
+    for (const name of ["READ_CONTACTS", "CALL_PHONE"]) {
+      assert.equal(
+        variant.android.permissions?.includes(`android.permission.${name}`) ??
+          false,
+        variant.android.package === "ai.contexify.app.assistantvolumetest" &&
+          liveOverlay,
+      );
+    }
     if (variant.android.package !== "ai.contexify.app.assistantverification") {
       for (const permission of [
         "INTERNET",

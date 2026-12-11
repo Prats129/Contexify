@@ -473,6 +473,25 @@ test("duplex capture and playback, follow-up turns, interruption flush, stop cle
   f.session.dispose();
 });
 
+test("a local mode switch receives only a completed user turn", async () => {
+  const received = [];
+  const { ready, session } = fixture({
+    onUserTurn: (text) => received.push(text),
+  });
+  const ws = await ready();
+  ws.emit({ type: "transcript", role: "user", text: "Private " });
+  ws.emit({ type: "transcript", role: "user", text: "command." });
+  ws.emit({ type: "transcript", role: "assistant", text: "Okay." });
+  assert.deepEqual(received, []);
+  ws.emit({ type: "turn_complete" });
+  ws.emit({ type: "turn_complete" });
+  ws.emit({ type: "transcript", role: "user", text: "Private command" });
+  ws.emit({ type: "interrupted" });
+  ws.emit({ type: "turn_complete" });
+  assert.deepEqual(received, ["Private command."]);
+  session.dispose();
+});
+
 test("late replies and audio cannot cross stop/restart generations", async () => {
   const f = fixture();
   const old = await f.ready();

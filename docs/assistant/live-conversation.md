@@ -181,14 +181,15 @@ site settings; that browser setting has not been independently verified.
 
 ## Assistant entry UI follow-up
 
-Current navigation after the approved cleanup: **Talk** in chat is the only
-Live conversation entry. Android's former Assistant menu is **Device tools**,
+For current navigation, see the [Assistant guide](current-capabilities.md).
+In the 2026-12-07 cleanup, **Talk** in chat became the Live conversation
+entry. Android's former Assistant menu was **Device tools**,
 with private reminders, alarms, communications, one-time setup, support checks
-and action recovery. **Local commands** retains the existing offline preview,
+and action recovery. **Local commands** retained the offline preview,
 optional public planning and foreground wake controls. Returning to Device tools
-clears local command text and session consent. Background hands-free command
-imports still open Local commands directly and use the existing executor and
-exact action approvals. The Android wake-to-Live integration now reuses the same
+cleared local command text and session consent. Background hands-free command
+imports opened Local commands directly and used the existing executor and
+exact action approvals. The Android wake-to-Live integration reuses the same
 saved-chat Live pipeline; see [wake-live-integration.md](wake-live-integration.md)
 for separate consent, bounded authorization and device acceptance status.
 

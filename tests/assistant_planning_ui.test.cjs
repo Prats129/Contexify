@@ -173,7 +173,7 @@ test("Android calendar commands stay local even with AI planning enabled", async
   assert.match(f.ui.text(), /Review and save the event in Calendar/);
 });
 
-test("Android named SMS commands open an editable draft without a planner request", async (t) => {
+test("Android Local commands directs private SMS to Talk without sending it to the planner", async (t) => {
   const f = setup(t);
   f.ui
     .find("TextInput")
@@ -181,12 +181,8 @@ test("Android named SMS commands open an editable draft without a planner reques
   f.ui.render();
   f.ui.find("TouchableOpacity", "Review command").props.onPress();
   await f.ui.flush();
-  assert.deepEqual(f.ui.find("CommunicationManager").props.initialDraft, {
-    kind: "sms",
-    number: "",
-    body: "See you soon!",
-    contactName: "Mom",
-  });
+  assert.equal(f.ui.find("CommunicationManager"), undefined);
+  assert.match(f.ui.text(), /Use Private command in Talk or Hands-free/);
   assert.deepEqual(f.requests, []);
 });
 
@@ -227,7 +223,7 @@ test("Android Maps commands and wake handoffs bypass AI planning", async (t) => 
   assert.deepEqual(f.requests, []);
 });
 
-test("private wake call opens the local contact draft without a planner request", async (t) => {
+test("the manual command panel cannot route a wake call into the public planner", async (t) => {
   const f = setup(t);
   f.ui.render({
     handsFreeCommand: {
@@ -237,12 +233,8 @@ test("private wake call opens the local contact draft without a planner request"
     },
   });
   await f.ui.flush();
-  assert.deepEqual(f.ui.find("CommunicationManager").props.initialDraft, {
-    kind: "dial",
-    number: "",
-    body: "",
-    contactName: "Rahul",
-  });
+  assert.equal(f.ui.find("CommunicationManager"), undefined);
+  assert.match(f.ui.text(), /Use Private command in Talk or Hands-free/);
   assert.deepEqual(f.requests, []);
 });
 
@@ -439,7 +431,7 @@ test("previous-action checks show historical uncertainty and do not dispatch eff
       ];
     },
   });
-  f.ui.find("TouchableOpacity", "Tools and support").props.onPress();
+  f.ui.find("TouchableOpacity", "Back to Assistant settings").props.onPress();
   f.ui.render();
   f.ui.find("TouchableOpacity", "Check previous actions").props.onPress();
   await f.ui.flush();

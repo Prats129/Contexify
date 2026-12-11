@@ -98,6 +98,13 @@ module.exports = () => {
       android: {
         ...liveAndroid,
         package: "ai.contexify.app.assistantvolumetest",
+        ...(liveAudioEnabled && {
+          permissions: [
+            ...(liveAndroid.permissions ?? []),
+            "android.permission.READ_CONTACTS",
+            "android.permission.CALL_PHONE",
+          ],
+        }),
       },
       ios: {
         ...base.ios,
