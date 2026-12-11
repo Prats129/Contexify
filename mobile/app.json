@@ -3,7 +3,7 @@
     "name": "Contexify AI",
     "slug": "contexify",
     "scheme": "contexify",
-    "version": "1.1.0",
+    "version": "1.4.4",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -22,6 +22,11 @@
     },
     "android": {
       "package": "ai.contexify.app",
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#030712",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -42,7 +47,8 @@
     "plugins": [
       "expo-web-browser",
       "@react-native-google-signin/google-signin",
-      "expo-font"
+      "expo-font",
+      ["expo-secure-store", { "configureAndroidBackup": true }]
     ]
   }
 }

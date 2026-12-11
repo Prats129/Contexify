@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, model_validator
 from app.schemas.chat import (
     ChatMode,
     Citation,
+    ConversationMetadata,
     MediaAttachment,
     MessageReplyReference,
     normalize_chat_mode,
@@ -88,6 +89,10 @@ class MessageResponse(BaseModel):
     attachments: Optional[List[MediaAttachment]] = None
     reply_to: Optional[MessageReplyReference] = None
     created_at: str
+    origin: str = "text"
+    state: str = "complete"
+    turn_id: Optional[str] = None
+    metadata: Optional[ConversationMetadata] = None
 
 
 class SessionHistoryResponse(BaseModel):

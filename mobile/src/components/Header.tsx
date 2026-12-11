@@ -11,7 +11,8 @@ import {
   useWindowDimensions,
   type ViewInstance,
 } from "react-native";
-import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import * as Haptics from "expo-haptics";
 import { getAppTheme, type AppTheme } from "../theme/colors";
 
@@ -23,6 +24,7 @@ interface HeaderProps {
   isTemporaryChat?: boolean;
   onToggleTemporaryChat?: () => void;
   onClearChat?: () => void;
+  onOpenAssistant?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -33,6 +35,7 @@ export const Header: React.FC<HeaderProps> = ({
   isTemporaryChat = false,
   onToggleTemporaryChat,
   onClearChat,
+  onOpenAssistant,
 }) => {
   const theme = customTheme || getAppTheme(isDark);
   const { width, height } = useWindowDimensions();
@@ -195,6 +198,18 @@ export const Header: React.FC<HeaderProps> = ({
               { maxWidth: width - 16 },
             ]}
           >
+            {onOpenAssistant && (
+              <TouchableOpacity
+                style={styles.menuItem}
+                accessibilityRole="menuitem"
+                onPress={() => selectMenuAction(onOpenAssistant)}
+              >
+                <Feather name="mic" size={18} color={theme.textMain} />
+                <Text style={[styles.menuText, { color: theme.textMain }]}>
+                  iPhone Assistant
+                </Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={[styles.menuItem, !onClearChat && styles.disabledItem]}
               disabled={!onClearChat}

@@ -1,6 +1,13 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
+  isPublicConversationUrl,
+  summarizeConversationActions,
+  conversationActionLabel,
+} from "@contexify/assistant-core";
+import {
   LuTriangleAlert,
+  LuMic,
+  LuActivity,
   LuCopy,
   LuCheck,
   LuExternalLink,
@@ -14,9 +21,13 @@ import type {
   Citation,
   MediaAttachment,
   MessageReplyReference,
+  Message,
 } from "../../types";
 
 interface MessageItemProps {
+  metadata?: Message["metadata"];
+  origin?: string;
+  state?: string;
   id?: string;
   role: "user" | "assistant";
   content: string;
@@ -43,6 +54,9 @@ interface MessageItemProps {
 
 export const MessageItem: React.FC<MessageItemProps> = React.memo(
   ({
+    metadata,
+    origin,
+    state,
     id,
     role,
     content,
@@ -59,6 +73,14 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
     onJumpToMessage,
   }) => {
     const isUser = role === "user";
+    const usesSolidBubble = isUser && origin !== "voice";
+    const activityOnly =
+      origin === "voice" &&
+      !isUser &&
+      !content.trim() &&
+      !reply_to &&
+      Boolean(metadata?.actions?.length || metadata?.searches?.length);
+    const actionSummaries = summarizeConversationActions(metadata?.actions);
     const [copied, setCopied] = useState(false);
     const [copiedTextType, setCopiedTextType] = useState<"all" | "selection">(
       "all",
@@ -250,7 +272,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h4
               key={lineIdx}
               className={`text-sm font-bold ${
-                isUser ? "text-white" : "text-(--text-main)"
+                usesSolidBubble ? "text-white" : "text-(--text-main)"
               } mt-2.5 mb-1 flex items-center gap-1.5`}
             >
               {renderInline(line.slice(4), lineIdx)}
@@ -264,7 +286,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h3
               key={lineIdx}
               className={`text-base font-bold ${
-                isUser ? "text-white" : "text-(--text-main)"
+                usesSolidBubble ? "text-white" : "text-(--text-main)"
               } mt-3 mb-1.5`}
             >
               {renderInline(line.slice(3), lineIdx)}
@@ -278,7 +300,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h2
               key={lineIdx}
               className={`text-lg font-bold ${
-                isUser ? "text-white" : "text-(--text-main)"
+                usesSolidBubble ? "text-white" : "text-(--text-main)"
               } mt-3.5 mb-2`}
             >
               {renderInline(line.slice(2), lineIdx)}
@@ -293,7 +315,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <div key={lineIdx} className="flex items-start gap-2 my-1 pl-1">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  isUser ? "bg-white" : "bg-primary-theme"
+                  usesSolidBubble ? "bg-white" : "bg-primary-theme"
                 } shrink-0 mt-2`}
               ></span>
               <div className="flex-1 min-w-0">
@@ -311,7 +333,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <div key={lineIdx} className="flex items-start gap-2 my-1 pl-1">
               <span
                 className={`text-xs font-bold ${
-                  isUser ? "text-white" : "text-primary-theme"
+                  usesSolidBubble ? "text-white" : "text-primary-theme"
                 } shrink-0 mt-0.5 min-w-[1.2rem]`}
               >
                 {num}.
@@ -434,99 +456,164 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             </div>
           )}
 
-          <div
-            ref={bubbleRef}
-            className={`px-3.5 sm:px-4 py-2.5 rounded-2xl text-sm leading-relaxed transition-all duration-300 wrap-break-word select-text cursor-text ${
-              isUser
-                ? `bg-primary-theme text-white ${
-                    isHighlighted
-                      ? "ring-3 ring-primary-theme/50 shadow-lg"
+          {!activityOnly && (
+            <div
+              ref={bubbleRef}
+              className={`px-3.5 sm:px-4 py-2.5 rounded-2xl text-sm leading-relaxed transition-all duration-300 wrap-break-word select-text cursor-text ${
+                isUser
+                  ? `${usesSolidBubble ? "bg-primary-theme text-white" : "bg-primary-light-theme text-(--text-main)"} ${
+                      isHighlighted
+                        ? "ring-3 ring-primary-theme/50 shadow-lg"
+                        : ""
+                    }`
+                  : `${origin === "voice" ? "bg-transparent !px-0 !pb-1 text-base" : "bg-(--bg-card) border border-(--border-subtle) shadow-xs"} text-(--text-main) ${
+                      isHighlighted ? "ring-2 ring-primary-theme shadow-md" : ""
+                    }`
+              }`}
+            >
+              {/* Quoted Reply Reference */}
+              {reply_to && (
+                <div
+                  role={reply_to.id && onJumpToMessage ? "button" : undefined}
+                  tabIndex={reply_to.id && onJumpToMessage ? 0 : undefined}
+                  onClick={(e) => {
+                    if (reply_to.id && onJumpToMessage) {
+                      e.stopPropagation();
+                      onJumpToMessage(reply_to.id);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      (e.key === "Enter" || e.key === " ") &&
+                      reply_to.id &&
+                      onJumpToMessage
+                    ) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onJumpToMessage(reply_to.id);
+                    }
+                  }}
+                  className={`group/quote mb-2 px-2.5 py-1.5 rounded-lg border-l-3 text-xs leading-snug transition-all ${
+                    reply_to.id && onJumpToMessage
+                      ? "cursor-pointer select-none active:scale-[0.99]"
                       : ""
-                  }`
-                : `bg-(--bg-card) border border-(--border-subtle) text-(--text-main) shadow-xs ${
-                    isHighlighted ? "ring-2 ring-primary-theme shadow-md" : ""
-                  }`
-            }`}
-          >
-            {/* Quoted Reply Reference */}
-            {reply_to && (
-              <div
-                role={reply_to.id && onJumpToMessage ? "button" : undefined}
-                tabIndex={reply_to.id && onJumpToMessage ? 0 : undefined}
-                onClick={(e) => {
-                  if (reply_to.id && onJumpToMessage) {
-                    e.stopPropagation();
-                    onJumpToMessage(reply_to.id);
+                  } ${
+                    usesSolidBubble
+                      ? "bg-white/15 hover:bg-white/25 border-l-white/80 text-white"
+                      : "bg-(--bg-input) hover:bg-(--border-subtle) border-l-primary-theme text-(--text-main)"
+                  }`}
+                  title={
+                    reply_to.id && onJumpToMessage
+                      ? "Jump to original message"
+                      : undefined
                   }
-                }}
-                onKeyDown={(e) => {
-                  if (
-                    (e.key === "Enter" || e.key === " ") &&
-                    reply_to.id &&
-                    onJumpToMessage
-                  ) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onJumpToMessage(reply_to.id);
-                  }
-                }}
-                className={`group/quote mb-2 px-2.5 py-1.5 rounded-lg border-l-3 text-xs leading-snug transition-all ${
-                  reply_to.id && onJumpToMessage
-                    ? "cursor-pointer select-none active:scale-[0.99]"
-                    : ""
-                } ${
-                  isUser
-                    ? "bg-white/15 hover:bg-white/25 border-l-white/80 text-white"
-                    : "bg-(--bg-input) hover:bg-(--border-subtle) border-l-primary-theme text-(--text-main)"
-                }`}
-                title={
-                  reply_to.id && onJumpToMessage
-                    ? "Jump to original message"
-                    : undefined
-                }
-              >
-                <div className="flex items-center gap-1 font-semibold text-[11px] mb-0.5">
-                  <LuCornerUpLeft
-                    size={11}
-                    className={isUser ? "text-white" : "text-primary-theme"}
-                  />
-                  <span
-                    className={isUser ? "text-white" : "text-primary-theme"}
-                  >
-                    {reply_to.role === "user" ? "You" : "Contexify AI"}
-                  </span>
-                </div>
-                <p
-                  className={`line-clamp-2 text-[11.5px] ${isUser ? "text-white/85" : "text-(--text-muted)"}`}
                 >
-                  {reply_to.content}
-                </p>
-              </div>
-            )}
+                  <div className="flex items-center gap-1 font-semibold text-[11px] mb-0.5">
+                    <LuCornerUpLeft
+                      size={11}
+                      className={
+                        usesSolidBubble ? "text-white" : "text-primary-theme"
+                      }
+                    />
+                    <span
+                      className={
+                        usesSolidBubble ? "text-white" : "text-primary-theme"
+                      }
+                    >
+                      {reply_to.role === "user" ? "You" : "Contexify AI"}
+                    </span>
+                  </div>
+                  <p
+                    className={`line-clamp-2 text-[11.5px] ${usesSolidBubble ? "text-white/85" : "text-(--text-muted)"}`}
+                  >
+                    {reply_to.content}
+                  </p>
+                </div>
+              )}
 
-            {isError ? (
-              <span className="text-red-500 flex items-center gap-1.5">
-                <LuTriangleAlert size={16} /> {content}
-              </span>
-            ) : isStreaming && !content?.trim() ? (
-              <span className="flex items-center gap-2 text-(--text-muted) text-xs py-0.5">
-                <span className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.32s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.16s]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce" />
+              {isError ? (
+                <span className="text-red-500 flex items-center gap-1.5">
+                  <LuTriangleAlert size={16} /> {content}
                 </span>
-                <span>Thinking...</span>
-              </span>
-            ) : (
-              <>
-                {formatContent(content)}
-                {isStreaming && (
-                  <span className="inline-block w-1.5 h-4 ml-1 bg-primary-theme animate-pulse align-middle rounded-xs" />
-                )}
-              </>
-            )}
-          </div>
+              ) : isStreaming && !content?.trim() ? (
+                <span className="flex items-center gap-2 text-(--text-muted) text-xs py-0.5">
+                  <span className="flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.32s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce [animation-delay:-0.16s]" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-primary-theme animate-bounce" />
+                  </span>
+                  <span>Thinking...</span>
+                </span>
+              ) : (
+                <>
+                  {formatContent(content)}
+                  {isStreaming && (
+                    <span className="inline-block w-1.5 h-4 ml-1 bg-primary-theme animate-pulse align-middle rounded-xs" />
+                  )}
+                </>
+              )}
+            </div>
+          )}
 
+          {origin === "voice" && (
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-(--text-muted)">
+              {activityOnly ? (
+                <LuActivity size={13} aria-hidden="true" />
+              ) : (
+                <LuMic size={13} aria-hidden="true" />
+              )}
+              {activityOnly ? (
+                "Assistant activity"
+              ) : (
+                <span>
+                  <span className="sr-only">Voice transcript</span>
+                  <span aria-hidden="true">Voice</span>
+                </span>
+              )}
+              {state && state !== "complete" ? ` · ${state}` : ""}
+            </p>
+          )}
+          {metadata?.searches?.map((search) => {
+            const sources = (search.sources ?? []).filter((source) =>
+              isPublicConversationUrl(source.url),
+            );
+            return (
+              <details
+                key={search.id}
+                className="mt-2 text-xs"
+                aria-label="Saved web sources"
+              >
+                <summary className="min-h-11 cursor-pointer content-center rounded-full border border-(--border-subtle) px-3 w-fit">
+                  {search.status === "complete"
+                    ? `Sources (${sources.length})`
+                    : "Web search " + search.status}
+                </summary>
+                <p className="mt-2 text-(--text-muted)">{search.query}</p>
+                {sources.map((source) => (
+                  <a
+                    key={source.url}
+                    href={source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    referrerPolicy="no-referrer"
+                    className="mt-1.5 flex min-h-11 flex-col justify-center rounded-xl bg-(--bg-card) px-3 py-2 text-(--text-main) wrap-break-word focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
+                  >
+                    <span className="font-medium underline">
+                      {source.title || new URL(source.url).hostname}
+                    </span>
+                    <span className="mt-0.5 text-(--text-muted)">
+                      {new URL(source.url).hostname}
+                    </span>
+                  </a>
+                ))}
+              </details>
+            );
+          })}
+          {actionSummaries.map((action) => (
+            <p key={action.id} className="mt-2 text-xs text-(--text-muted)">
+              {conversationActionLabel(action)}
+            </p>
+          ))}
           {/* Action toolbar (ChatGPT & Perplexity style) */}
           {content && !isStreaming && (
             <div

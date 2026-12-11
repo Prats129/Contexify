@@ -2,7 +2,7 @@ import os
 from pathlib import Path
 from typing import Self
 
-from pydantic import Field, ValidationInfo, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -17,6 +17,22 @@ class Settings(BaseSettings):
 
     # Security & CORS
     CORS_ORIGINS: list[str] = ["*"]
+
+    # Independent opt-in gates. Simulation never enables real device actions.
+    ASSISTANT_SECURITY_ENABLED: bool = False
+    ASSISTANT_SIMULATION_ENABLED: bool = False
+    ASSISTANT_EXECUTION_ENABLED: bool = False
+    # Separate external-processing purpose, not a device-command enable switch.
+    ASSISTANT_PLANNING_ENABLED: bool = False
+    # Live audio has a separate consent and egress boundary from command planning.
+    ASSISTANT_CONVERSATION_ENABLED: bool = False
+    ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED: bool = False
+    # Shared private-data keyring; separate from SQL/backups and never a feature gate.
+    ASSISTANT_PRIVATE_DATA_KEYRING: SecretStr | None = None
+    ASSISTANT_API_ORIGIN: str = ""
+    ASSISTANT_WEB_ORIGINS: list[str] = []
+    ASSISTANT_SESSION_TTL_SECONDS: int = Field(default=900, ge=60, le=900)
+    ASSISTANT_FRESH_AUTH_SECONDS: int = Field(default=300, ge=30, le=300)
 
     MODEL_HISTORY_MESSAGES: int = Field(default=40, ge=10, le=200)
     SESSION_CACHE_MAX_ENTRIES: int = Field(default=128, ge=1, le=4096)
@@ -227,6 +243,56 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_selected_backends(self) -> Self:
+        if self.ASSISTANT_SIMULATION_ENABLED and not self.ASSISTANT_SECURITY_ENABLED:
+            raise ValueError("Assistant simulation requires assistant security.")
+        if self.ASSISTANT_EXECUTION_ENABLED and not self.ASSISTANT_SECURITY_ENABLED:
+            raise ValueError("Assistant execution requires assistant security.")
+        if self.ASSISTANT_PLANNING_ENABLED and not self.ASSISTANT_SECURITY_ENABLED:
+            raise ValueError("Assistant planning requires assistant security.")
+        if self.ASSISTANT_CONVERSATION_ENABLED and (
+            not self.ASSISTANT_SECURITY_ENABLED
+            or not self.ASSISTANT_CONVERSATION_FREE_TIER_CONFIRMED
+        ):
+            raise ValueError(
+                "Live conversation requires security and confirmed free-tier billing."
+            )
+        if self.ASSISTANT_SECURITY_ENABLED:
+            from urllib.parse import urlsplit
+
+            def https_origin(value: str) -> bool:
+                try:
+                    parsed = urlsplit(value)
+                    return (
+                        parsed.scheme == "https"
+                        and bool(parsed.hostname)
+                        and not parsed.username
+                        and not parsed.password
+                        and parsed.path == ""
+                        and not parsed.query
+                        and not parsed.fragment
+                        and parsed.port in (None, 443)
+                        and value == f"https://{parsed.netloc}"
+                    )
+                except ValueError:
+                    return False
+
+            if not https_origin(self.ASSISTANT_API_ORIGIN) or any(
+                not https_origin(origin) for origin in self.ASSISTANT_WEB_ORIGINS
+            ):
+                raise ValueError(
+                    "Assistant security requires explicit HTTPS origins without paths."
+                )
+            if not self.ASSISTANT_WEB_ORIGINS:
+                raise ValueError(
+                    "Configure at least one explicit assistant web origin."
+                )
+            if "*" in self.CORS_ORIGINS:
+                raise ValueError("Assistant security requires explicit CORS origins.")
+            if not set(self.ASSISTANT_WEB_ORIGINS).issubset(set(self.CORS_ORIGINS)):
+                raise ValueError(
+                    "Assistant web origins must also be allowed CORS origins."
+                )
+
         if not self.STORAGE_MODE:
             r2_values = (
                 self.CLOUDFLARE_R2_ACCOUNT_ID,
@@ -281,7 +347,17 @@ class Settings(BaseSettings):
     )
 
 
-settings = Settings()
+def _configuration_env_file():
+    selected = os.environ.get("CONTEXIFY_ENV_FILE")
+    if selected is None:
+        return Settings.model_config["env_file"]
+    path = Path(selected).resolve(strict=True)
+    if not path.is_file():
+        raise ValueError("The selected configuration file must be a regular file.")
+    return path
+
+
+settings = Settings(_env_file=_configuration_env_file())
 
 # Ensure directories exist
 settings.DATA_DIR.mkdir(parents=True, exist_ok=True)

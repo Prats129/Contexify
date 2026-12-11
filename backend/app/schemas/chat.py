@@ -92,6 +92,7 @@ class MessageReplyReference(BaseModel):
 
 class ChatRequest(BaseModel):
     is_temporary: bool = False
+    request_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{16,128}$")
     session_id: str = Field(
         default_factory=lambda: f"guest_{uuid.uuid4().hex[:12]}",
         description="Unique identifier for chat thread",
@@ -169,6 +170,42 @@ class Citation(BaseModel):
     chunk_index: int
     snippet: str
     similarity_score: float
+
+
+class ConversationSource(BaseModel):
+    title: str = Field(max_length=300)
+    url: str = Field(max_length=2048)
+
+
+class ConversationSearchRecord(BaseModel):
+    id: str = Field(max_length=128)
+    query: str = Field(max_length=256)
+    status: Literal["searching", "complete", "unavailable", "limited", "cancelled"]
+    sources: List[ConversationSource] = Field(default_factory=list, max_length=4)
+    retrieved_at: str
+
+
+class ConversationActionRecord(BaseModel):
+    id: str = Field(max_length=128)
+    capability_id: str = Field(max_length=128)
+    outcome: Literal[
+        "verified",
+        "handoff_requested",
+        "failed",
+        "cancelled",
+        "outcome_unknown",
+        "unsupported",
+    ]
+    # A model proposal/client report is not a verified executor receipt.
+    evidence: Literal["client_report", "device_receipt", "task_record"] = (
+        "client_report"
+    )
+    task_id: Optional[str] = None
+
+
+class ConversationMetadata(BaseModel):
+    searches: List[ConversationSearchRecord] = Field(default_factory=list, max_length=8)
+    actions: List[ConversationActionRecord] = Field(default_factory=list, max_length=16)
 
 
 class MessageAcknowledgement(BaseModel):

@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <application>
+    <service android:name="ai.contexify.wake.WakeProbeService"
+      android:enabled="@bool/assistant_background_wake_enabled"
+      android:exported="false" android:stopWithTask="true" android:foregroundServiceType="microphone" />
+  </application>
+</manifest>

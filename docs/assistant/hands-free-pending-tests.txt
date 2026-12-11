@@ -1,0 +1,59 @@
+HANDS-FREE MODE: THREE REMAINING PHONE CHECKS
+Saved: 2026-12-03
+Implementation: Complete for moving to subsequent work.
+Phone verification: Deferred at user request. Test later in a quiet place.
+These checks have not yet been performed or marked passed.
+
+BEFORE STARTING
+- Use APK 23 in Contexify Volume Test on the S25.
+- Connect the S25 to the PC hotspot. Keep the local test backend running.
+- Sign into your test account. Leave AI planning off.
+- Note the current media volume; the checks below should not change it.
+- Turn on Hands-free mode with microphone consent. Wait until it is listening.
+- Keep Google/Gemini as your normal default assistant.
+
+1. A FRESH COMMAND WORKS AFTER UNLOCKING
+   a. With hands-free mode on, lock the phone for a few seconds, then unlock it.
+      Do not stop or restart hands-free mode.
+   b. Open Calculator. Say "Hello world" and pause.
+   c. After the two quick tones/short vibration, immediately say:
+      "set volume to 40 percent"
+   d. Tap the command-ready notification if needed, then CANCEL the approval.
+   PASS: A fresh command reaches approval once after unlocking, without
+   restarting the mode. Cancelling leaves volume unchanged.
+   Result: PASS / FAIL / NOT TESTED
+   If failed, exact message/what happened:
+
+2. STOP ENDS MICROPHONE LISTENING
+   a. After check 1, wait until hands-free mode is listening again.
+   b. Pull down the phone's notification panel and tap Stop in Contexify's
+      hands-free notification.
+   c. Wait a few seconds. Check that Contexify's ongoing notification and
+      microphone-use indicator have gone. Another app may have its own indicator.
+   d. Say "Hello world" once.
+   PASS: Contexify gives no ready cue, captures no command and stays stopped.
+   Result: PASS / FAIL / NOT TESTED
+   If failed, exact message/what happened:
+
+3. SIGNING OUT ENDS THE HANDS-FREE SESSION
+   a. Sign in if needed. Explicitly turn hands-free mode on again with consent.
+   b. While it is listening, sign out of Contexify Volume Test.
+   c. Wait a few seconds. Check that its ongoing notification and microphone
+      use end. Say "Hello world" once; Contexify should not respond.
+   d. Sign back into the test account. Do not turn hands-free mode on yet.
+   PASS: No old command text, approval or volume change appears after signing
+   back in. Hands-free mode stays off until you give fresh consent and start it.
+   If a stale approval appears, cancel it and report the issue.
+   Result: PASS / FAIL / NOT TESTED
+   If failed, exact message/what happened:
+
+ALREADY PASSED: DO NOT REPEAT
+- Foreground 40%/50% commands and their approvals.
+- Clear background ready cue and cancelling a command without changing volume.
+- An unopened command expires, leaves volume unchanged and returns to listening.
+- Speaking a command while locked causes no capture, approval or volume change.
+
+REPORT BACK
+1: PASS/FAIL, 2: PASS/FAIL, 3: PASS/FAIL.
+For a failure, include the screen message and what happened. Do not send passwords.
+These checks remain pending until you report the results. No new APK is needed.

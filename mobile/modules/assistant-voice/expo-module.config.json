@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AssistantVoiceModule"] },
+  "android": { "modules": ["ai.contexify.voice.AssistantVoiceModule"] }
+}

@@ -42,9 +42,16 @@ class VectorStoreRepository:
             import chromadb
 
             self.persist_dir = str(settings.CHROMA_PERSIST_DIR)
-            self.client = chromadb.PersistentClient(path=self.persist_dir)
+            self.client = chromadb.PersistentClient(
+                path=self.persist_dir,
+                settings=chromadb.Settings(
+                    anonymized_telemetry=False, allow_reset=False
+                ),
+            )
             self.collection = self.client.get_or_create_collection(
-                name="document_knowledge_base", metadata={"hnsw:space": "cosine"}
+                name="document_knowledge_base",
+                metadata={"hnsw:space": "cosine"},
+                embedding_function=None,  # Embeddings come from the reviewed application service.
             )
             logger.info(
                 f"VectorStoreRepository initialized with ChromaDB at {self.persist_dir}"
@@ -333,7 +340,9 @@ class VectorStoreRepository:
             else:
                 self.client.delete_collection("document_knowledge_base")
                 self.collection = self.client.get_or_create_collection(
-                    name="document_knowledge_base", metadata={"hnsw:space": "cosine"}
+                    name="document_knowledge_base",
+                    metadata={"hnsw:space": "cosine"},
+                    embedding_function=None,
                 )
                 logger.info(
                     "Recreated empty ChromaDB collection 'document_knowledge_base'"

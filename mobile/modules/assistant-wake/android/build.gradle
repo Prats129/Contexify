@@ -1,0 +1,35 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'ai.contexify.wake'
+version = '0.1.0'
+
+def mobileRoot = new File(projectDir, '../../..').canonicalFile
+def wakeProject = project
+def sherpaAndroid = new File(mobileRoot, 'node_modules/@siteed/sherpa-onnx.rn/android').canonicalFile
+def verifyNativeInputs = tasks.register('verifySherpaNativeInputs', Exec) {
+  workingDir mobileRoot
+  commandLine 'node', new File(mobileRoot, 'scripts/check-native-dependencies.cjs').absolutePath
+}
+// Cover existing Gradle projects as well as Expo prebuild, before Sherpa compilation.
+rootProject.allprojects { nativeProject ->
+  if (nativeProject == wakeProject || nativeProject.projectDir.canonicalFile == sherpaAndroid) {
+    nativeProject.tasks.configureEach { nativeTask ->
+      if (nativeTask.name == 'preBuild') nativeTask.dependsOn(verifyNativeInputs)
+    }
+  }
+}
+
+android {
+  namespace 'ai.contexify.wake'
+  sourceSets.main.assets.srcDirs += ['../model', '../licenses']
+}
+
+dependencies {
+  implementation project(':siteed_sherpa-onnx.rn')
+  implementation project(':assistant-voice')
+  implementation project(':react-native-audio-api')
+  testImplementation 'junit:junit:4.13.2'
+}

@@ -1,4 +1,5 @@
 import { createAuthTransport } from "./auth_transport";
+import { createAssistantDeviceSecurity } from "./assistant_security";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Platform } from "react-native";
 import type {
@@ -30,6 +31,11 @@ const DEFAULT_HOST: string =
 let cachedBaseUrl: string | null = null;
 let baseUrlRevision = 0;
 
+// A release binary cannot become a development client via a public env switch.
+const RELEASE_TRANSPORT =
+  process.env.EXPO_PUBLIC_APP_ENV === "production" ||
+  (typeof __DEV__ !== "undefined" && !__DEV__);
+
 const normalizeApiBaseUrl = (value: string): string => {
   const clean = value
     .trim()
@@ -46,12 +52,16 @@ const normalizeApiBaseUrl = (value: string): string => {
       url.hash
     )
       throw new Error("Invalid server URL");
+    if (RELEASE_TRANSPORT && url.protocol !== "https:")
+      throw new Error("HTTPS required");
     return `${url.origin}${url.pathname}`
       .replace(/\/+$/, "")
       .replace(/\/api\/v1$/, "");
   } catch {
     throw new Error(
-      "Enter a valid http:// or https:// server URL without credentials, query parameters, or fragments.",
+      RELEASE_TRANSPORT
+        ? "The release app requires its configured HTTPS server."
+        : "Enter a valid http:// or https:// server URL without credentials, query parameters, or fragments.",
     );
   }
 };
@@ -59,6 +69,13 @@ const normalizeApiBaseUrl = (value: string): string => {
 export const getApiBaseUrl = async (): Promise<string> => {
   if (cachedBaseUrl) return cachedBaseUrl;
   const revision = baseUrlRevision;
+  if (RELEASE_TRANSPORT) {
+    const configured = process.env.EXPO_PUBLIC_API_URL?.trim();
+    if (!configured)
+      throw new Error("The release app has no configured HTTPS server.");
+    cachedBaseUrl = normalizeApiBaseUrl(configured);
+    return cachedBaseUrl;
+  }
   let saved: string | null = null;
   try {
     saved = await AsyncStorage.getItem("contexify_server_url");
@@ -72,12 +89,20 @@ export const getApiBaseUrl = async (): Promise<string> => {
 
 export const setApiBaseUrl = async (newUrl: string) => {
   const clean = normalizeApiBaseUrl(newUrl);
+  if (
+    RELEASE_TRANSPORT &&
+    clean !== normalizeApiBaseUrl(process.env.EXPO_PUBLIC_API_URL || "")
+  )
+    throw new Error("The release app cannot switch to an unapproved server.");
+  // Do not await a stale preference read before replacing the selected server.
+  if (clean !== cachedBaseUrl) await assistantSecurity.clearReminderData();
   await AsyncStorage.setItem("contexify_server_url", clean);
   baseUrlRevision++;
   cachedBaseUrl = clean;
 };
 
 export const resetApiBaseUrl = async () => {
+  await assistantSecurity.clearReminderData();
   await AsyncStorage.removeItem("contexify_server_url");
   baseUrlRevision++;
   cachedBaseUrl = null;
@@ -196,15 +221,24 @@ export function extractErrorMessage(
 }
 
 const auth = createAuthTransport(getCleanHost);
-const {
-  authenticatedFetch,
-  acceptLogin,
-  authHeaders,
-  readAuth,
-  expireSession,
-} = auth;
+const assistantSecurity = createAssistantDeviceSecurity(
+  getCleanHost,
+  auth.authHeaders,
+  auth.expireSession,
+);
+auth.onSessionExpired(() => {
+  void assistantSecurity.clearReminderData().catch(() => {});
+});
+const { authenticatedFetch, authHeaders, readAuth, expireSession } = auth;
+
+async function acceptLogin(response: Response, url: string): Promise<User> {
+  const user = await auth.acceptLogin(response, url);
+  await assistantSecurity.matchReminderAccount(user.id);
+  return user;
+}
 
 export const apiService = {
+  assistantSecurity,
   async getGoogleNonce(): Promise<string> {
     const response = await authenticatedFetch(
       await getEndpoint("/user/auth/google/challenge"),
@@ -219,7 +253,13 @@ export const apiService = {
   },
   onSessionExpired: auth.onSessionExpired,
   hasUserSession: auth.hasUserSession,
-  logout: auth.logout,
+  async logout(): Promise<void> {
+    try {
+      await assistantSecurity.clearReminderData();
+    } finally {
+      await auth.logout();
+    }
+  },
   // --- Health Check ---
   async pingHealth(baseUrl?: string, signal?: AbortSignal): Promise<boolean> {
     const host = normalizeApiBaseUrl(baseUrl ?? (await getApiBaseUrl()));
@@ -523,13 +563,18 @@ export const apiService = {
       through?: string;
       around?: string;
     } = {},
+    limit = 50,
   ): Promise<SessionHistoryResponse> {
-    const query = new URLSearchParams({ limit: "50", ...cursor });
+    const query = new URLSearchParams({ limit: String(limit), ...cursor });
     const url = await getEndpoint(
       `/session/${encodeURIComponent(sessionId)}/history?${query}`,
     );
     const res = await authenticatedFetch(url);
-    if (!res.ok) throw new Error("Could not load this chat. Please try again.");
+    if (!res.ok)
+      throw Object.assign(
+        new Error("Could not load this chat. Please try again."),
+        { status: res.status },
+      );
     const data = await res.json();
     if (
       !data?.session ||
@@ -1016,6 +1061,7 @@ export const apiService = {
         xhr.send(
           JSON.stringify({
             session_id: sessionId || `guest_${Date.now()}`,
+            request_id: `turn_${Date.now()}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`,
             user_id: userId || undefined,
             message: query || "",
             query: query || "",

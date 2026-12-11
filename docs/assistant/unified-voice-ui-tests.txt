@@ -1,0 +1,162 @@
+UNIFIED VOICE UI - focused Android and Web acceptance
+Status: user confirmed the earlier Android playback/menu fixes and subsequent search fix.
+The new activity-row/confirmation-badge follow-up is included in APK 31; manual acceptance is pending.
+Latest Web UI: automated and synthetic Chromium checks passed; manual live acceptance is pending.
+Use non-sensitive examples only. Existing general assistant tests need not be repeated.
+Latest: APK 32 is built and inspected: Contexify-Unified-Voice-Test-1.4.8-32.apk.
+It contains the navigation cleanup and earlier APK 31 fixes; manual acceptance is pending.
+APK 30 FOLLOW-UP is confirmed by the user; retain it as a regression reference.
+When manually checking Web, use cases 1-4, 6 and 7 below; Android-only controls do not apply.
+APK 29 covered the prior UI/floating work; its first-session silent playback is addressed by this follow-up.
+Location: backend/.pytest_cache/assistant-local-android/. Install over Contexify Volume Test; do not uninstall it.
+For Android test sign-in, keep the S25 connected to the PC hotspot.
+Use the normal trusted HTTPS test setup when Web testing is resumed; do not bypass TLS.
+
+1. Start and remembered consent
+Open a signed-in chat and tap the Live voice icon. First use must explain cloud audio,
+chat history, saved transcripts and public search before starting capture. Denying permission
+must not start voice. Allow and start, choosing Remember. End and tap Live again in this
+same chat: it should start without another consent screen (subject to OS permissions).
+Another account/backend/chat must not inherit this consent.
+
+2. Main chat, interruption and keyboard
+Have a short exchange; interrupt one answer. Text must grow in the main chat, in order,
+without duplicate rows when saved history arrives. Tap Keyboard / End voice: the microphone
+must close immediately, saving must be acknowledged, and the same chat/draft must remain.
+Reopen the chat: saved transcripts and interrupted state must remain accurate.
+
+3. Minimize and return
+During voice, minimize the controls and read another chat or section. Expand/Return to
+voice chat: it must be the same running conversation, with no duplicate connection or
+context crossing into the chat being viewed. The optional Android floating button requires
+background consent and display-over-other-apps permission; Web has in-page controls only.
+
+4. Mute and consent reset
+Mute: the assistant must not receive a new spoken turn; playback may continue. Unmute
+resumes the microphone. Reset consent must end capture and require consent next time.
+During a device approval, microphone transmission must remain paused even if Unmute is
+pressed. Approving/rejecting must not override a user mute.
+
+5. Android background and notification
+Enable the separate background choice and start while Contexify is visible. Switch apps,
+then test screen lock: conversation should continue where Android permits. The notification
+must provide Mute/Unmute/End and reveal no transcript. End must release audio, remove the
+notification and stop responding. Task dismissal/sign-out must end the session without restart.
+Without background opt-in, leaving the app must stop voice. If a device action is proposed
+outside Contexify, it must wait for foreground/unlocked approval or expire without action.
+
+6. Web background and lifecycle
+Switch tabs/windows: healthy voice should continue; returning must not restart it. Close or
+reload the page: capture must end. If the browser suspends audio or the network disconnects,
+show a stopped/error state and require explicit restart; never silently start a microphone.
+Background behavior may differ by browser/OS and is not guaranteed on mobile browsers.
+
+7. Sources and failures
+Ask one current-information question. Its saved response should have a compact Sources
+control; expand it and open a titled source. Opening a source must not itself end a healthy
+background-enabled conversation. Search failure must not produce invented source links.
+Interrupt the network once and clear/delete an active voice chat once: retain honest save
+status, no stale transcript resurrection, and no automatic reconnection or action replay.
+
+
+APK 29 FOLLOW-UP - only the four reported issues
+Manual result: pending. Earlier unchanged behavior does not need a full retest.
+
+A. Compact controls and consent
+Start voice: the controls must fit in a compact row. Every icon must have a
+screen-reader label. Voice options contains Reset consent. End and Keyboard
+stop capture while preserving this chat and any draft. Reset consent, then
+open voice: check that the summary is short and Details expands the full
+information. Nothing records before you allow voice and press Start.
+
+B. First start
+For the real first-permission path, end voice and deny/revoke microphone access
+in Android app settings (do not uninstall or clear data). Return to the chat,
+start voice, and grant microphone permission. Wait for Listening and speak once.
+It must respond without closing/restarting voice. Also cancel a pending start:
+a late permission grant must not turn the microphone on after End.
+
+C. Floating return button
+If old choices skip setup, use Voice options > Reset consent first.
+Enable Continue outside the app, then tap Show a floating button / Set up.
+Grant Android's Display over other apps permission and return. Start voice and
+open Calculator/the home screen: a small draggable button must appear. Tap it:
+return to the SAME voice chat without reconnecting, duplicating messages or
+executing an action. Mute must be reflected on the button. Lock: the button
+must hide; unlock: it may return while the same background session is active.
+End, reset consent, sign out or dismiss the app: the bubble must disappear.
+Declining overlay permission must leave notification-based voice usable.
+
+D. Startup and control regression
+Minimize/expand once and mute/unmute once: no second voice connection. Ask for
+volume 40% and reject: no volume change. Approve a new request: exactly one
+change. During approval, microphone remains paused. Disconnect the network:
+voice and floating UI must stop, with no automatic restart or action replay.
+
+
+APK 30 FOLLOW-UP - only the three reported issues
+Manual result: user confirmed all three fixes work. Do not repeat unchanged earlier tests.
+
+1. Cold first-conversation playback
+End voice and dismiss Contexify from recent apps. Open the app again and start
+voice ONCE. Wait for Listening, ask a harmless question, and check that both the
+assistant text and voice arrive without closing/restarting the conversation.
+End, reopen voice, and confirm the next reply is also audible. End the session.
+
+2. Options before consent
+Use Voice options > Reset consent. Before selecting any consent/background
+choice, there must be no empty three-dot button. Once consent is allowed or
+background settings are selected, Voice options must open actual actions.
+
+3. Clear menu labels and existing controls
+Open Voice options during voice: the shield must say Reset consent. With
+background voice enabled, the floating-button action must have a readable label
+and open Android settings. The bottom icon row must retain its existing layout.
+End must stop audio; starting/ending while setup is pending must not produce
+late speech or leave the microphone running. Existing chat history must remain.
+
+ACTIVITY ROWS AND PENDING CONFIRMATION - latest follow-up
+Manual result: pending. Install APK 32 over the existing test app; do not uninstall.
+APK 30 contains neither this activity-row fix nor the badge. These checks do not
+expand supported device actions. Approval opens inside Contexify after tapping
+the floating avatar; it does not appear automatically over another app.
+
+1. Set an allowed volume or app brightness value and approve it. A saved action
+update without spoken text must show Assistant activity and its outcome, without
+an empty speech bubble or Voice transcript label. Repeated matching updates in
+one row must show a count; cancelled and verified results must stay distinct.
+The spoken response and existing search sources must remain visible.
+
+2. Start background-enabled voice with the optional floating button. Switch to
+another app and ask for an allowed device action. The floating button must show
+a visible ! badge while confirmation is pending. Tap it: return to the same chat
+and review the normal confirmation; the tap itself must not approve any action.
+Approve or cancel: the badge must clear. Repeat without responding and let the
+request expire: the badge must clear without executing. End/reset/sign out must
+remove the floating control. A locked screen must not display the bubble.
+The in-app minimized control must also announce confirmation required and clear
+that badge after the pending request ends.
+
+
+NAVIGATION CLEANUP - 2026-12-07
+Manual result: pending. Install APK 32 over the existing test app; do not uninstall.
+Its package and signing identity match APK 31, and cleanup inspection passed.
+Earlier acceptance results stay recorded; this is only the changed navigation.
+
+1. Android: the drawer keeps Hands-free mode and Open-source notices, with no
+   Local wake performance entry. Open each retained screen and close it normally.
+   The header menu opens Device tools, with reminders, Clock alarms, calls/messages,
+   device setup, support checks and previous-action recovery when supported.
+2. Open Local commands from Device tools, enter a draft and allow its session
+   microphone. Return to Device tools, then reopen Local commands: draft and
+   session microphone consent must be cleared. No recording starts on navigation.
+3. Enable hands-free, say Hello world and request an allowed setting change:
+   it must still reach the existing exact approval once. Cancel must perform no
+   change; approve a fresh request once. Stop hands-free must release its mic.
+   Wake-to-Live integration is not part of this cleanup.
+4. Chat Talk must still use the same saved chat, consent, search and approval
+   flow. There is no second Talk naturally launcher in Device tools/Command preview.
+5. Web: Command preview still accepts typed commands without invoking a native
+   executor. Chat Talk remains the conversation entry. A browser voice check
+   requires the existing secure-context setup; certificate trust is not restored
+   by this cleanup.

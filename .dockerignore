@@ -20,6 +20,13 @@ frontend/**
 !frontend/src/**
 !frontend/public/
 !frontend/public/**
+!packages/
+packages/**
+!packages/assistant-core/
+packages/assistant-core/**
+!packages/assistant-core/package.json
+!packages/assistant-core/src/
+!packages/assistant-core/src/**
 
 # Keep secrets and runtime artifacts out even inside included source trees.
 

@@ -16,7 +16,8 @@ import {
   Animated,
   PanResponder,
 } from "react-native";
-import { Feather, Ionicons } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import * as DocumentPicker from "expo-document-picker";
 import {
@@ -29,6 +30,8 @@ import {
   PasswordStrengthMeter,
   checkPasswordStrength,
 } from "./PasswordStrengthMeter";
+import { ReminderManager } from "./ReminderManager";
+import { AlarmManager } from "./AlarmManager";
 import type { User } from "../types";
 
 interface ProfileModalProps {
@@ -56,6 +59,11 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onLogout,
   theme,
 }) => {
+  const [remindersOpen, setRemindersOpen] = useState(false);
+  const [alarmsOpen, setAlarmsOpen] = useState(false);
+  useEffect(() => {
+    if (!visible || !currentUser) setRemindersOpen(false);
+  }, [visible, currentUser?.id]);
   // Display name state
   const [displayName, setDisplayName] = useState("");
   const [isUpdatingName, setIsUpdatingName] = useState(false);
@@ -405,6 +413,26 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
     );
   };
 
+  if (alarmsOpen && visible)
+    return (
+      <AlarmManager
+        key={currentUser.id}
+        userId={currentUser.id}
+        controls={apiService.assistantSecurity}
+        theme={theme}
+        onClose={() => setAlarmsOpen(false)}
+      />
+    );
+  if (remindersOpen && visible)
+    return (
+      <ReminderManager
+        key={currentUser.id}
+        userId={currentUser.id}
+        controls={apiService.assistantSecurity}
+        theme={theme}
+        onClose={() => setRemindersOpen(false)}
+      />
+    );
   return (
     <Modal
       visible={visible}
@@ -491,6 +519,40 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             keyboardShouldPersistTaps="handled"
             nestedScrollEnabled={true}
           >
+            {Platform.OS === "android" &&
+              process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
+              process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => setRemindersOpen(true)}
+                  style={{
+                    minHeight: 44,
+                    padding: 12,
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ color: theme.textMain, fontWeight: "600" }}>
+                    Reminders and privacy settings
+                  </Text>
+                </TouchableOpacity>
+              )}
+            {Platform.OS === "android" &&
+              process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
+              process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => setAlarmsOpen(true)}
+                  style={{
+                    minHeight: 44,
+                    padding: 12,
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text style={{ color: theme.textMain, fontWeight: "600" }}>
+                    Alarms in Clock
+                  </Text>
+                </TouchableOpacity>
+              )}
             {/* User Hero Badge with Profile Photo Upload */}
             <View
               style={[

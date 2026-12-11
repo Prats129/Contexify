@@ -1,4 +1,16 @@
+import {
+  assistantControlEntry as spokenControlEntry,
+  conversationConsentKey,
+  projectConversationMessages,
+  type ConversationState,
+  type AssistantControlEntry,
+} from "@contexify/assistant-core";
 import { useConversationState } from "./src/hooks/useConversationState";
+import {
+  automaticVoiceKey,
+  readAutomaticVoice,
+  updateAutomaticVoice,
+} from "./src/services/automatic_voice";
 import React, {
   useState,
   useEffect,
@@ -8,6 +20,7 @@ import React, {
 } from "react";
 import {
   View,
+  AppState,
   Text,
   StyleSheet,
   FlatList,
@@ -27,7 +40,9 @@ import {
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Feather, Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import * as Haptics from "expo-haptics";
 
 import {
@@ -38,7 +53,7 @@ import {
   type ThemeMode,
 } from "./src/theme/colors";
 import { mergeHistoryWindow } from "./src/services/conversation_store";
-import { apiService } from "./src/services/api";
+import { apiService, getApiBaseUrl } from "./src/services/api";
 import type {
   User,
   ChatSession,
@@ -61,6 +76,23 @@ import { AuthModal } from "./src/components/AuthModal";
 import { ProfileModal } from "./src/components/ProfileModal";
 import { ServerConfigModal } from "./src/components/ServerConfigModal";
 import { AttachmentsModal } from "./src/components/AttachmentsModal";
+import { AssistantControlPanel } from "./src/components/AssistantControlPanel";
+import { AssistantConversation } from "./src/components/AssistantConversation";
+import { PrivateVoiceCommand } from "./src/components/PrivateVoiceCommand";
+import { OpenSourceNotices } from "./src/components/OpenSourceNotices";
+import { HandsFreeMode } from "./src/components/HandsFreeMode";
+import {
+  createHandsFreeLive,
+  handsFreeLiveAvailable,
+  type WakeLiveActivation,
+} from "./src/services/assistant_hands_free_live";
+import { assistantWake, type HandsFreeCommand } from "./modules/assistant-wake";
+import {
+  handsFreeAvailable,
+  stopHandsFree,
+  subscribeHandsFreeCommands,
+} from "./src/services/assistant_hands_free";
+import { subscribeAssistantEntry } from "./src/services/assistant_platform";
 
 function generateGuestSessionId(): string {
   return (
@@ -96,10 +128,160 @@ export default function App() {
 
   // Global State
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
+  const [assistantControlEntry, setAssistantControlEntry] =
+    useState<AssistantControlEntry>("settings");
+  const [privateWakeMode, setPrivateWakeMode] = useState(false);
+  const [liveChatId, setLiveChatId] = useState<string | null>(null);
+  const [voicePreparing, setVoicePreparing] = useState(false);
+  const [liveState, setLiveState] = useState<ConversationState>({
+    phase: "idle",
+    message: "",
+    turns: [],
+  });
+  const [voiceConsentKey, setVoiceConsentKey] = useState("");
+  const [voiceConsent, setVoiceConsent] = useState<{
+    background: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    setLiveChatId(null);
+    setLiveState({ phase: "idle", message: "", turns: [] });
+    setVoiceConsent(null);
+    setVoiceConsentKey("");
+    setPrivateWakeMode(false);
+  }, [currentUser?.id]);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const [backgroundWakeOpen, setBackgroundWakeOpen] = useState(false);
+  const [handsFreeCommand, setHandsFreeCommand] =
+    useState<HandsFreeCommand | null>(null);
+  const wakeVoiceCommand =
+    handsFreeCommand &&
+    !isAssistantOpen &&
+    handsFreeCommand.ownerUserId === currentUser?.id &&
+    process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true"
+      ? handsFreeCommand
+      : null;
+  const handsFreeSubscription = useRef<ReturnType<
+    typeof subscribeHandsFreeCommands
+  > | null>(null);
+  const handsFreeLiveRef = useRef<ReturnType<
+    typeof createHandsFreeLive
+  > | null>(null);
+  const [wakeActivation, setWakeActivation] =
+    useState<WakeLiveActivation | null>(null);
+  const wakeActivationRef = useRef<WakeLiveActivation | null>(null);
+  const automaticVoiceScopeRef = useRef("");
+  const autoWakePausedRef = useRef(false);
+  const autoWakeSetupRef = useRef<AbortController | null>(null);
+  const autoWakeBusyRef = useRef(false);
+  const liveChatIdRef = useRef(liveChatId);
+  liveChatIdRef.current = liveChatId;
+  const wakeLiveAvailable = useMemo(handsFreeLiveAvailable, []);
+  const backgroundWakeAvailable = useMemo(handsFreeAvailable, []);
+  const openAssistant = useCallback(() => {
+    if (liveChatId) return;
+    setBackgroundWakeOpen(false);
+    setNoticesOpen(false);
+    setAssistantControlEntry("settings");
+    setIsAssistantOpen(true);
+  }, [liveChatId]);
+  useEffect(() => subscribeAssistantEntry(openAssistant), [openAssistant]);
   const currentUserRef = useRef<User | null>(null);
   const authVersionRef = useRef(0);
   const [isAuthReady, setIsAuthReady] = useState(false);
 
+  useEffect(() => {
+    if (
+      !isAuthReady ||
+      !currentUser ||
+      !backgroundWakeAvailable ||
+      (wakeLiveAvailable && !privateWakeMode)
+    )
+      return;
+    const subscription = subscribeHandsFreeCommands(
+      currentUser.id,
+      (command) => {
+        if (command && liveChatIdRef.current) {
+          handsFreeSubscription.current?.closeCommand(command.id);
+          return;
+        }
+        setHandsFreeCommand(command);
+        if (!command) return;
+        setBackgroundWakeOpen(false);
+        setNoticesOpen(false);
+        setAssistantControlEntry("commands");
+        setIsAssistantOpen(
+          process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED !== "true",
+        );
+      },
+    );
+    handsFreeSubscription.current = subscription;
+    return () => {
+      subscription.dispose();
+      if (handsFreeSubscription.current === subscription)
+        handsFreeSubscription.current = null;
+    };
+  }, [
+    isAuthReady,
+    currentUser?.id,
+    backgroundWakeAvailable,
+    wakeLiveAvailable,
+    privateWakeMode,
+  ]);
+
+  useEffect(() => {
+    if (!isAuthReady || !currentUser || !wakeLiveAvailable) return;
+    const manager = createHandsFreeLive(
+      currentUser.id,
+      apiService.assistantSecurity,
+      (activation) => {
+        if (activation) {
+          if (liveChatIdRef.current && !wakeActivationRef.current) {
+            void activation.controls.complete(false);
+            return;
+          }
+          wakeActivationRef.current = activation;
+          setWakeActivation(activation);
+          setVoiceConsent({ background: true });
+          setLiveState({ phase: "idle", message: "", turns: [] });
+          setIsAssistantOpen(false);
+          setBackgroundWakeOpen(false);
+          setLiveChatId(activation.chat);
+          if (automaticVoiceScopeRef.current)
+            void updateAutomaticVoice(automaticVoiceScopeRef.current, {
+              lastChat: activation.chat,
+            }).catch(() => {});
+        } else if (wakeActivationRef.current) {
+          wakeActivationRef.current = null;
+          liveChatIdRef.current = null;
+          setWakeActivation(null);
+          setLiveChatId(null);
+        }
+      },
+      (message, userStopped) => {
+        if (userStopped) void disableAutomaticVoice();
+        else if (
+          !message.includes("no automatic restart") &&
+          message !== "Hands-free Live stopped"
+        )
+          conversationStore.patch(conversationStore.active, {
+            operationError: message,
+          });
+      },
+    );
+    handsFreeLiveRef.current = manager;
+    return () => {
+      manager.dispose();
+      if (handsFreeLiveRef.current === manager) handsFreeLiveRef.current = null;
+    };
+  }, [isAuthReady, currentUser?.id, wakeLiveAvailable]);
+
+  const closeAssistant = () => {
+    setHandsFreeCommand(null);
+    handsFreeSubscription.current?.closeCommand();
+    setIsAssistantOpen(false);
+  };
   useEffect(() => {
     currentUserRef.current = currentUser;
   }, [currentUser]);
@@ -137,6 +319,18 @@ export default function App() {
     setOperationError,
     setQuery,
   } = useConversationState();
+
+  const hasNewerHistory = conversation.state.hasNewerHistory;
+  const displayedMessages = useMemo(
+    () =>
+      liveChatId &&
+      liveChatId === activeSessionId &&
+      !hasNewerHistory &&
+      liveState.turns.length > 0
+        ? projectConversationMessages(messages, liveState.turns, liveChatId)
+        : messages,
+    [activeSessionId, hasNewerHistory, liveChatId, liveState.turns, messages],
+  );
 
   const [clearedChats, setClearedChats] = useState<Record<string, string>>({});
   const isClearingChat = conversation.state.isClearingHistory;
@@ -709,12 +903,15 @@ export default function App() {
   const loadHistoryPage = async (
     direction: "older" | "newer" | "latest" | "target",
     targetId?: string,
+    force = false,
+    checkpoint = false,
   ): Promise<boolean> => {
     const entry = conversationStore.active;
     if (
       !entry.sessionId ||
+      (checkpoint && entry.state.hasNewerHistory) ||
       entry.state.isSending ||
-      entry.state.isLoadingHistory ||
+      (entry.state.isLoadingHistory && !force) ||
       entry.preserveHistory
     )
       return false;
@@ -734,7 +931,7 @@ export default function App() {
             : {};
     conversationStore.patch(entry, {
       isLoadingHistory: true,
-      historyLoadingDirection: direction,
+      historyLoadingDirection: checkpoint ? null : direction,
       historyError: null,
     });
     try {
@@ -748,15 +945,34 @@ export default function App() {
         request !== entry.historyRequest
       )
         return false;
+      // A checkpoint updates the current contiguous window without resetting scroll intent.
+      // A cleared/replaced history has no overlap and must replace stale cached rows.
+      const loadedIds = new Set(current.map((message) => message.id));
+      const mergeCheckpoint =
+        checkpoint &&
+        history.messages.some((message) => loadedIds.has(message.id));
       conversationStore.patch(entry, {
-        ...mergeHistoryWindow(entry.state, history, direction),
-        ...(direction === "latest"
+        ...mergeHistoryWindow(
+          entry.state,
+          history,
+          mergeCheckpoint ? "newer" : direction,
+        ),
+        ...(direction === "latest" && !mergeCheckpoint
           ? {
               historyLatestRevision:
                 (entry.state.historyLatestRevision ?? 0) + 1,
             }
           : {}),
       });
+      if (force && history.session?.title) {
+        setSessions((previous) =>
+          previous.map((session) =>
+            session.id === entry.sessionId
+              ? { ...session, title: history.session.title }
+              : session,
+          ),
+        );
+      }
       return conversationStore.active === entry;
     } catch {
       if (
@@ -952,8 +1168,11 @@ export default function App() {
 
   // --- 4. Delete Session ---
   const handleDeleteSession = async (sessionId: string) => {
+    if (handsFreeLiveRef.current?.chat === sessionId)
+      handsFreeLiveRef.current.stop();
     try {
       await apiService.deleteSession(sessionId);
+      if (liveChatId === sessionId) setLiveChatId(null);
       const currentList = Array.isArray(sessions) ? sessions : [];
       const updated = currentList.filter((s) => s.id !== sessionId);
       setSessions(updated);
@@ -1045,9 +1264,12 @@ export default function App() {
               conversation.state.isClearingHistory
             )
               return;
+            if (handsFreeLiveRef.current?.chat === sessionId)
+              handsFreeLiveRef.current.stop();
             conversationStore.patch(conversation, { isClearingHistory: true });
             try {
               await apiService.clearSessionMessages(sessionId);
+              if (liveChatId === sessionId) setLiveChatId(null);
               if (authVersion !== authVersionRef.current) return;
               setClearedChats((previous) => ({
                 ...previous,
@@ -1091,7 +1313,237 @@ export default function App() {
     );
   };
 
+  const openVoiceChat = async (prepareWake = false) => {
+    const owner = currentUser;
+    const entry = conversationStore.active;
+    const authVersion = authVersionRef.current;
+    if (
+      !isAuthReady ||
+      !owner ||
+      owner.id.startsWith("guest_") ||
+      voicePreparing ||
+      liveChatId ||
+      entry.preparing ||
+      entry.state.isSending ||
+      entry.state.isUploading ||
+      entry.state.isClearingHistory ||
+      entry.state.isLoadingHistory
+    )
+      return;
+    if (!prepareWake) {
+      const pendingWake = autoWakeSetupRef.current;
+      autoWakeSetupRef.current = null;
+      autoWakeBusyRef.current = false;
+      pendingWake?.abort();
+    }
+    if (!prepareWake && handsFreeLiveRef.current?.chat) {
+      if (handsFreeLiveRef.current.chat === entry.sessionId) {
+        await handsFreeLiveRef.current.activate();
+        return;
+      }
+      handsFreeLiveRef.current.stop();
+    }
+    entry.preparing = true;
+    setVoicePreparing(true);
+    try {
+      let chatId = entry.sessionId;
+      if (!chatId) {
+        const created = await apiService.createSession(
+          owner.id,
+          "New Conversation",
+          entry.state.currentMode,
+          entry.state.isTemporaryChat,
+        );
+        if (
+          authVersion !== authVersionRef.current ||
+          !conversationStore.live(entry)
+        )
+          return;
+        chatId = created.id;
+        conversationStore.adopt(entry, chatId);
+        if (!entry.state.isTemporaryChat) {
+          setSessions((previous) => [created, ...previous]);
+          setTotalSessions((previous) => previous + 1);
+        }
+      }
+      if (
+        authVersion !== authVersionRef.current ||
+        conversationStore.active !== entry
+      )
+        return;
+      setIsAssistantOpen(false);
+      const scope = conversationConsentKey(
+        owner.id,
+        await getApiBaseUrl(),
+        chatId,
+      );
+      let remembered: { background: boolean } | null = null;
+      try {
+        const accountChoice = await readAutomaticVoice(
+          automaticVoiceKey(owner.id, await getApiBaseUrl()),
+        );
+        remembered = accountChoice?.allowed
+          ? { background: accountChoice.background }
+          : null;
+      } catch {
+        /* Storage may be disabled. */
+      }
+      if (
+        authVersion !== authVersionRef.current ||
+        conversationStore.active !== entry
+      )
+        return;
+      setVoiceConsentKey(scope);
+      if (prepareWake) return { chatId };
+      setVoiceConsent(remembered);
+      setLiveState({ phase: "idle", message: "", turns: [] });
+      setLiveChatId(chatId);
+    } catch {
+      conversationStore.patch(entry, {
+        operationError:
+          "Could not open voice in this chat. Check sign-in and connection.",
+      });
+    } finally {
+      entry.preparing = false;
+      setVoicePreparing(false);
+    }
+  };
+
+  async function disableAutomaticVoice(forget = false) {
+    autoWakePausedRef.current = true;
+    autoWakeSetupRef.current?.abort();
+    handsFreeLiveRef.current?.stop();
+    const owner = currentUserRef.current;
+    if (owner) await assistantWake()?.setAutomaticWakeStopped?.(owner.id, true);
+    const key =
+      automaticVoiceScopeRef.current ||
+      (owner ? automaticVoiceKey(owner.id, await getApiBaseUrl()) : "");
+    if (key)
+      await updateAutomaticVoice(key, {
+        automaticWake: false,
+        ...(forget
+          ? { allowed: false, background: false, lastChat: null }
+          : {}),
+      });
+    await apiService.assistantSecurity.disableBackgroundConversation?.();
+  }
+
+  async function resolveWakeChat(chat: string, signal: AbortSignal) {
+    const owner = currentUserRef.current,
+      version = authVersionRef.current;
+    const valid = () =>
+      !signal.aborted &&
+      owner &&
+      owner.id === currentUserRef.current?.id &&
+      version === authVersionRef.current;
+    if (!valid()) throw Error("Voice setup cancelled.");
+    if (chat !== "new-voice-chat") {
+      try {
+        await apiService.getSessionHistory(chat, {}, 1);
+        if (!valid()) throw Error("Voice setup cancelled.");
+        return chat;
+      } catch (error) {
+        if ((error as { status?: number }).status !== 404) throw error;
+      }
+    }
+    if (!valid()) throw Error("Voice setup cancelled.");
+    const created = await apiService.createSession(
+      owner!.id,
+      "Voice conversation",
+      "AUTO",
+      false,
+    );
+    if (!valid()) throw Error("Voice setup cancelled.");
+    setSessions((previous) => [created, ...previous]);
+    setTotalSessions((previous) => previous + 1);
+    return created.id;
+  }
+
+  const resumeAutomaticWake = useRef<() => Promise<void>>(async () => {});
+  resumeAutomaticWake.current = async () => {
+    const owner = currentUserRef.current,
+      manager = handsFreeLiveRef.current;
+    if (
+      !isAuthReady ||
+      !owner ||
+      owner.id.startsWith("guest_") ||
+      !manager ||
+      manager.chat ||
+      liveChatIdRef.current ||
+      autoWakePausedRef.current ||
+      autoWakeBusyRef.current ||
+      AppState.currentState !== "active"
+    )
+      return;
+    autoWakeBusyRef.current = true;
+    const signal = new AbortController();
+    autoWakeSetupRef.current = signal;
+    const version = authVersionRef.current;
+    try {
+      const key = automaticVoiceKey(owner.id, await getApiBaseUrl());
+      const choice = await readAutomaticVoice(key);
+      if (assistantWake()?.automaticWakeStopped?.(owner.id)) {
+        await updateAutomaticVoice(key, { automaticWake: false });
+        return;
+      }
+      if (
+        !choice?.allowed ||
+        !choice.automaticWake ||
+        signal.signal.aborted ||
+        version !== authVersionRef.current
+      )
+        return;
+      automaticVoiceScopeRef.current = key;
+      const context = await apiService.assistantSecurity
+        .backgroundConversationContext!(owner.id, signal.signal);
+      if (
+        signal.signal.aborted ||
+        version !== authVersionRef.current ||
+        liveChatIdRef.current ||
+        AppState.currentState !== "active"
+      )
+        return;
+      await manager.arm(choice.lastChat ?? "new-voice-chat", signal.signal, {
+        context,
+        resolveChat: resolveWakeChat,
+      });
+    } catch {
+      if (!signal.signal.aborted && version === authVersionRef.current)
+        conversationStore.patch(conversationStore.active, {
+          operationError:
+            "Automatic voice is paused. Check sign-in and permissions in Hands-free mode.",
+        });
+    } finally {
+      if (autoWakeSetupRef.current === signal) {
+        autoWakeSetupRef.current = null;
+        autoWakeBusyRef.current = false;
+      }
+    }
+  };
+  useEffect(() => {
+    if (!isAuthReady || !currentUser || !wakeLiveAvailable) return;
+    autoWakePausedRef.current = false;
+    automaticVoiceScopeRef.current = "";
+    void resumeAutomaticWake.current();
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void resumeAutomaticWake.current();
+      else {
+        const pending = autoWakeSetupRef.current;
+        autoWakeSetupRef.current = null;
+        autoWakeBusyRef.current = false;
+        pending?.abort();
+      }
+    });
+    return () => {
+      autoWakeSetupRef.current?.abort();
+      autoWakeSetupRef.current = null;
+      autoWakeBusyRef.current = false;
+      listener.remove();
+    };
+  }, [isAuthReady, currentUser?.id, wakeLiveAvailable]);
+
   const handleSendMessage = async (customQuery?: string) => {
+    if (voicePreparing || liveChatId) return;
     const authVersion = authVersionRef.current;
     if (conversationStore.active !== conversation) return;
     const textToSend = (customQuery || query).trim();
@@ -1693,6 +2145,9 @@ export default function App() {
 
   // --- 10. Auth Success / Logout ---
   const cancelStreamForAuthChange = () => {
+    stopHandsFree();
+    setHandsFreeCommand(null);
+    setBackgroundWakeOpen(false);
     authVersionRef.current++;
     sessionsRequestRef.current++;
     sessionsAbortRef.current?.abort();
@@ -1726,13 +2181,17 @@ export default function App() {
   };
 
   const handleLogout = async () => {
+    const voiceCleanup = disableAutomaticVoice(true).catch(() => {});
     cancelStreamForAuthChange();
+    liveChatIdRef.current = null;
+    setLiveChatId(null);
     handleNewChat(null);
     void apiService.logout();
     currentUserRef.current = null;
     setCurrentUser(null);
     setIsTemporaryChat(false);
     await AsyncStorage.removeItem("contexify_mobile_user");
+    await voiceCleanup;
   };
 
   useEffect(
@@ -1751,6 +2210,9 @@ export default function App() {
         id={item.id}
         role={item.role}
         content={item.content}
+        metadata={item.metadata}
+        origin={item.origin}
+        state={item.state}
         citations={item.citations}
         attachments={item.attachments}
         reply_to={item.reply_to}
@@ -1786,6 +2248,7 @@ export default function App() {
 
           {/* Top Native Header */}
           <Header
+            onOpenAssistant={Platform.OS === "ios" ? openAssistant : undefined}
             onOpenDrawer={handleOpenDrawer}
             onNewChat={handleNewChat}
             isDark={isDark}
@@ -1918,7 +2381,7 @@ export default function App() {
                   </View>
                 )}
               {/* Welcome Screen or ChatGPT Temporary Chat Screen */}
-              {messages.length === 0 && !streamingMessage ? (
+              {displayedMessages.length === 0 && !streamingMessage ? (
                 isTempActive ? (
                   <View
                     style={styles.welcomeContainer}
@@ -2169,7 +2632,7 @@ export default function App() {
                 <FlatList
                   key={conversation.viewId}
                   ref={flatListRef}
-                  data={messages}
+                  data={displayedMessages}
                   keyExtractor={keyExtractor}
                   contentContainerStyle={styles.messageListContent}
                   keyboardDismissMode={
@@ -2229,7 +2692,7 @@ export default function App() {
                       !gesture.positioned ||
                       gesture.latestRevision !==
                         (conversation.state.historyLatestRevision ?? 0);
-                    if (!messages.length) return;
+                    if (!displayedMessages.length) return;
                     if (initial) {
                       historyGestureRef.current = {
                         viewId: conversation.viewId,
@@ -2363,35 +2826,143 @@ export default function App() {
               )}
             </View>
 
+            {liveChatId && isAuthReady && currentUser && (
+              <AssistantConversation
+                key={`${currentUser.id}:${liveChatId}`}
+                userId={currentUser.id}
+                controls={apiService.assistantSecurity}
+                theme={theme}
+                chatSessionId={liveChatId}
+                wakeActivation={wakeActivation}
+                onStateChange={setLiveState}
+                initialConsent={voiceConsent}
+                onRemember={async (background) => {
+                  const key = automaticVoiceKey(
+                    currentUser.id,
+                    await getApiBaseUrl(),
+                  );
+                  await updateAutomaticVoice(key, {
+                    allowed: true,
+                    background,
+                    lastChat: liveChatId,
+                  });
+                }}
+                onForget={async () => {
+                  await disableAutomaticVoice(true);
+                  if (voiceConsentKey)
+                    await AsyncStorage.removeItem(voiceConsentKey);
+                }}
+                onReturnToChat={
+                  activeSessionId !== liveChatId
+                    ? () => {
+                        void selectSession(liveChatId);
+                      }
+                    : undefined
+                }
+                onHistoryChanged={() => {
+                  if (conversationStore.active.sessionId === liveChatId)
+                    void loadHistoryPage("latest", undefined, false, true);
+                }}
+                privateCommandsAvailable={
+                  process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true"
+                }
+                onWakeControlEntry={(entry) => {
+                  if (
+                    currentUserRef.current?.id !== currentUser.id ||
+                    liveChatIdRef.current ||
+                    AppState.currentState !== "active"
+                  ) return;
+                  setAssistantControlEntry(entry);
+                  setIsAssistantOpen(true);
+                }}
+                onClose={() => {
+                  liveChatIdRef.current = null;
+                  setLiveChatId(null);
+                  void resumeAutomaticWake.current();
+                  if (conversationStore.active.sessionId === liveChatId)
+                    void loadHistoryPage("latest", undefined, true);
+                }}
+              />
+            )}
+            {wakeVoiceCommand && !liveChatId && (
+              <View style={{ paddingHorizontal: 16, paddingVertical: 10 }}>
+                <PrivateVoiceCommand
+                  key={wakeVoiceCommand.id}
+                  theme={theme}
+                  capturedCommand={wakeVoiceCommand.text}
+                  onExit={(_, result, entry, commandText) => {
+                    if (entry) {
+                      setAssistantControlEntry(entry);
+                      setIsAssistantOpen(true);
+                      if (entry === "commands" && commandText) {
+                        setHandsFreeCommand({
+                          ...wakeVoiceCommand,
+                          text: commandText,
+                        });
+                      }
+                      return;
+                    }
+                    handsFreeSubscription.current?.closeCommand(
+                      wakeVoiceCommand.id,
+                    );
+                    setHandsFreeCommand(null);
+                    if (result) {
+                      conversationStore.patch(conversationStore.active, {
+                        operationError: result,
+                      });
+                    }
+                  }}
+                />
+              </View>
+            )}
             {/* Bottom Chat Input Bar */}
-            <ChatInput
-              key={conversation.viewId}
-              query={query}
-              onChangeQuery={setQuery}
-              onSend={() => handleSendMessage()}
-              onStop={handleStopGeneration}
-              isSending={isSending}
-              isBusy={isLoadingHistory || isClearingChat}
-              onAttachFile={handleAttachFile}
-              isUploading={isUploading}
-              documents={documents.filter((doc) =>
-                pendingDocumentIds.includes(doc.document_id),
-              )}
-              onDeleteDocument={handleDetachDocument}
-              attachedMedia={attachedMedia}
-              onDeleteMedia={handleDeleteMedia}
-              currentMode={currentMode}
-              onToggleMode={handleToggleMode}
-              isDark={isDark}
-              theme={theme}
-              replyingTo={replyingTo}
-              onCancelReply={() => setReplyingTo(null)}
-              onJumpToReply={
-                replyingTo?.id
-                  ? () => handleJumpToMessage(replyingTo.id)
-                  : undefined
-              }
-            />
+            {!liveChatId && !wakeVoiceCommand && (
+              <ChatInput
+                onTalk={
+                  Platform.OS === "android" &&
+                  Number(Platform.Version) >= 31 &&
+                  isAuthReady &&
+                  currentUser &&
+                  !currentUser.id.startsWith("guest_") &&
+                  process.env.EXPO_PUBLIC_ASSISTANT_VOICE_ENABLED === "true"
+                    ? () => {
+                        void openVoiceChat();
+                      }
+                    : undefined
+                }
+                key={conversation.viewId}
+                query={query}
+                onChangeQuery={setQuery}
+                onSend={() => handleSendMessage()}
+                onStop={handleStopGeneration}
+                isSending={isSending}
+                isBusy={
+                  isLoadingHistory ||
+                  isClearingChat ||
+                  voicePreparing ||
+                  Boolean(liveChatId)
+                }
+                onAttachFile={handleAttachFile}
+                isUploading={isUploading}
+                documents={documents.filter((doc) =>
+                  pendingDocumentIds.includes(doc.document_id),
+                )}
+                onDeleteDocument={handleDetachDocument}
+                attachedMedia={attachedMedia}
+                onDeleteMedia={handleDeleteMedia}
+                currentMode={currentMode}
+                onToggleMode={handleToggleMode}
+                isDark={isDark}
+                theme={theme}
+                replyingTo={replyingTo}
+                onCancelReply={() => setReplyingTo(null)}
+                onJumpToReply={
+                  replyingTo?.id
+                    ? () => handleJumpToMessage(replyingTo.id)
+                    : undefined
+                }
+              />
+            )}
           </View>
 
           {/* Drawer Menu Modal */}
@@ -2424,6 +2995,24 @@ export default function App() {
             }
             onOpenAuth={() => setAuthVisible(true)}
             onOpenProfile={() => setProfileVisible(true)}
+            onOpenNotices={() => {
+              setIsAssistantOpen(false);
+              setNoticesOpen(true);
+            }}
+            onOpenBackgroundWake={
+              backgroundWakeAvailable &&
+              isAuthReady &&
+              currentUser &&
+              !liveChatId
+                ? () => {
+                    handsFreeSubscription.current?.closeCommand();
+                    setHandsFreeCommand(null);
+                    setIsAssistantOpen(false);
+                    setNoticesOpen(false);
+                    setBackgroundWakeOpen(true);
+                  }
+                : undefined
+            }
             onToggleTheme={handleToggleTheme}
             onOpenServerConfig={() => setServerConfigVisible(true)}
             onLogout={handleLogout}
@@ -2440,6 +3029,130 @@ export default function App() {
             theme={theme}
           />
 
+          {isAssistantOpen && (
+            <AssistantControlPanel
+              key={`${currentUser?.id ?? "guest"}:${assistantControlEntry}`}
+              entry={assistantControlEntry}
+              voiceAllowed={isAuthReady && currentUser !== null}
+              deviceChecksAllowed={isAuthReady && currentUser !== null}
+              volumeControls={apiService.assistantSecurity}
+              volumeUserId={isAuthReady ? currentUser?.id : undefined}
+              handsFreeCommand={
+                assistantControlEntry === "commands" &&
+                handsFreeCommand &&
+                !spokenControlEntry(handsFreeCommand.text)
+                  ? handsFreeCommand
+                  : null
+              }
+              onHandsFreeCommandComplete={(id) => {
+                handsFreeSubscription.current?.closeCommand(id);
+              }}
+              theme={theme}
+              onClose={closeAssistant}
+            />
+          )}
+
+          {noticesOpen && (
+            <OpenSourceNotices
+              theme={theme}
+              onClose={() => setNoticesOpen(false)}
+            />
+          )}
+          {backgroundWakeOpen && isAuthReady && currentUser && (
+            <HandsFreeMode
+              key={currentUser.id}
+              ownerUserId={currentUser.id}
+              onOpenSettings={
+                process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true"
+                  ? openAssistant
+                  : undefined
+              }
+              onTogglePrivate={
+                wakeLiveAvailable && backgroundWakeAvailable
+                  ? () => setPrivateWakeMode((value) => !value)
+                  : undefined
+              }
+              beforeStartPrivate={
+                wakeLiveAvailable ? () => disableAutomaticVoice() : undefined
+              }
+              onStartLive={
+                wakeLiveAvailable && !privateWakeMode
+                  ? async (signal) => {
+                      const manager = handsFreeLiveRef.current;
+                      if (!manager || signal.aborted)
+                        throw Error("Voice setup cancelled.");
+                      const key = automaticVoiceKey(
+                        currentUser.id,
+                        await getApiBaseUrl(),
+                      );
+                      automaticVoiceScopeRef.current = key;
+                      let sessionId: string | undefined;
+                      const cancel = () => {
+                        autoWakePausedRef.current = true;
+                        if (sessionId) manager.stop(sessionId);
+                        void assistantWake()
+                          ?.setAutomaticWakeStopped?.(currentUser.id, true)
+                          .catch(() => {});
+                        void updateAutomaticVoice(key, {
+                          automaticWake: false,
+                        }).catch(() => {});
+                      };
+                      signal.addEventListener("abort", cancel, { once: true });
+                      try {
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        const prepared = await openVoiceChat(true);
+                        if (!prepared || signal.aborted)
+                          throw Error(
+                            "Open an available signed-in chat first.",
+                          );
+                        const context = await apiService.assistantSecurity
+                          .prepareBackgroundConversation!(
+                          currentUser.id,
+                          prepared.chatId,
+                          signal,
+                        );
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        await assistantWake()?.setAutomaticWakeStopped?.(
+                          currentUser.id,
+                          false,
+                        );
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        sessionId = await manager.arm(prepared.chatId, signal, {
+                          context,
+                          resolveChat: resolveWakeChat,
+                        });
+                        if (signal.aborted || !sessionId)
+                          throw Error("Voice setup cancelled.");
+                        await updateAutomaticVoice(key, {
+                          allowed: true,
+                          automaticWake: true,
+                          background: true,
+                          lastChat: prepared.chatId,
+                        });
+                        if (signal.aborted)
+                          throw Error("Voice setup cancelled.");
+                        autoWakePausedRef.current = false;
+                      } catch (error) {
+                        cancel();
+                        throw error;
+                      } finally {
+                        signal.removeEventListener("abort", cancel);
+                      }
+                    }
+                  : undefined
+              }
+              onStopLive={
+                wakeLiveAvailable && !privateWakeMode
+                  ? () => disableAutomaticVoice()
+                  : undefined
+              }
+              theme={theme}
+              onClose={() => setBackgroundWakeOpen(false)}
+            />
+          )}
           {/* Auth Modal */}
           <AuthModal
             visible={authVisible}

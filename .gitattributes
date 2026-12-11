@@ -1,0 +1,3 @@
+# Preserve the reviewed upstream legal texts, including original whitespace.
+mobile/modules/assistant-wake/licenses/assistant-wake-notices/SHERPA-THIRD-PARTY-NOTICES.txt -text -whitespace
+mobile/modules/assistant-wake/licenses/assistant-wake-notices/ANDROID-RUNTIME-THIRD-PARTY-NOTICES.txt -text -whitespace

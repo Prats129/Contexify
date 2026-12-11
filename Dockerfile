@@ -5,6 +5,7 @@ FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf
 WORKDIR /frontend
 
 # Copy package manifests and install dependencies
+COPY packages/assistant-core/package.json /packages/assistant-core/package.json
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN npm ci
 
@@ -12,9 +13,11 @@ RUN npm ci
 COPY frontend/index.html frontend/tsconfig.json frontend/tsconfig.node.json frontend/vite.config.ts ./
 COPY frontend/src/ ./src/
 COPY frontend/public/ ./public/
+COPY packages/assistant-core/src/ /packages/assistant-core/src/
 # Public browser settings only; backend secrets belong in the runtime environment.
 ARG VITE_GOOGLE_CLIENT_ID=""
 ARG VITE_API_BASE_URL=""
+ARG VITE_ASSISTANT_VOICE_ENABLED="false"
 RUN npm run build
 
 # -------------------------------------------------------------
@@ -59,4 +62,4 @@ WORKDIR /app/backend
 
 EXPOSE 7860
 
-CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860"]
+CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "7860", "--ws", "websockets", "--ws-max-size", "16384", "--ws-max-queue", "4"]

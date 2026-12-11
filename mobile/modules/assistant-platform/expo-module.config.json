@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AssistantPlatformModule"] },
+  "android": { "modules": ["ai.contexify.platform.AssistantPlatformModule"] }
+}

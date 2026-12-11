@@ -1,77 +1,29 @@
 # Architecture
 
-Source baseline and limits: [coverage](review-coverage.md). All issue details live in [technical findings](audit/technical-findings.md).
+Contexify has three independently built applications and a shared TypeScript assistant package. The root npm scripts start or build the applications. Docker packages the built web app with the FastAPI service.
 
-## Structure
+| Boundary         | Entry point                                                      | Responsibility                                                                                                            |
+| ---------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| API              | [`backend/app/main.py`](../backend/app/main.py)                  | Registers routers under `/api/v1`, initializes stores, schedules expiry cleanup, and optionally serves the built web app. |
+| Web              | [`frontend/src/App.tsx`](../frontend/src/App.tsx)                | Chat, library, account UI, and the browser voice controls.                                                                |
+| Mobile           | [`mobile/App.tsx`](../mobile/App.tsx)                            | Native chat, account UI, and Assistant entry points.                                                                      |
+| Shared Assistant | [`packages/assistant-core/src`](../packages/assistant-core/src/) | Shared contracts, validation, command parsing, and conversation state.                                                    |
+| Native Assistant | [`mobile/modules`](../mobile/modules/)                           | Voice, wake, platform handoffs, and Android device authorization or execution.                                            |
 
-```mermaid
-flowchart LR
- W[React web] -->|JSON / multipart / SSE| A[FastAPI routers]
- M[Expo mobile] -->|JSON / multipart / XHR SSE| A
- A --> U[User and email services]
- A --> H[Chat history service]
- A --> O[Chat orchestrator]
- A --> R[RAG and media services]
- O --> C[Session repository / cache]
- C --> H
- O --> R
- O --> L[LLM / image generation]
- O --> S[Search adapters]
- H --> D[(SQLite or Turso)]
- U --> D
- U --> E[Brevo / SMTP]
- R --> V[(Chroma or Pinecone)]
- R --> F[Storage service]
- F --> B[(Local files or R2)]
- R --> G[Google embeddings]
- L --> G2[Google GenAI]
- S --> I[RSS / search snippets]
-```
+## Text and attachments
 
-This is one modular backend, not independent microservices. Global service/repository singletons are instantiated during imports. Repositories call services and some dependencies use deferred imports; the layers are not strictly one-way. No direct static import cycle was established, but startup coupling complicates isolated tests.
+The clients submit a chat request to FastAPI and consume server-sent events for response text, sources, and media. The [orchestrator](../backend/app/services/orchestrator.py) uses the [routing policy](../backend/app/services/chat_routing.py) to select general chat, document retrieval, web search, vision, or image generation. Documents are extracted and embedded during ingestion. Document answers retrieve bounded chunks. Web answers use excerpts returned by the [search service](../backend/app/services/web_search_service.py). Gemini handles text, vision, and embeddings. Cloudflare Workers AI handles image generation and edits.
 
-Web/native duplicate types, API facades, mode rules, password validation and session state. Web URL/history routing is implemented directly without React Router; native navigation uses component state, drawer and modals. User profiles and preferences are cached in localStorage/AsyncStorage. Cached identity data does not authenticate requests (AUD-001).
+SQL stores accounts, chat and transcript records, attachment references, and lifecycle state. SQLite and Turso are supported by the [database layer](../backend/app/db/database.py). Vectors use ChromaDB or Pinecone through the [vector adapter](../backend/app/repositories/vector_store.py). The [file service](../backend/app/services/storage_service.py) stores document objects and images on local disk or R2. Expiry cleanup and external-store retries have their own [lifecycle code](../backend/app/services/session_lifecycle.py). The health endpoint reports basic API liveness.
 
-## Execution and protocols
+## Live voice and device boundaries
 
-main.py registers /api/v1/{health,user,session,document,media,chat}, docs, static media and optional built SPA. CORS is the sole middleware. Static delivery and SPA fallback need independent protection (AUD-004/AUD-031).
+The Live client obtains a short-lived ticket over HTTPS and presents it on an authenticated WebSocket path. The [relay](../backend/app/api/v1/endpoints/assistant_conversation.py) exchanges audio and conversation events with Gemini Live. The [history service](../backend/app/services/conversation_history.py) manages saved turns and chat run state for text and voice. It can record transcripts, sources, and selected action outcomes in the signed-in chat.
 
-POST /chat/stream returns manually framed text/event-stream JSON: token, citations, media, error, done. Canonical SQL message IDs are not acknowledged to clients (AUD-028). Mobile frame buffering is broken (AUD-016).
+Provider action proposals are validated before they reach native device controls. Review requirements depend on the action and device state. Private calls and messages use a separate on-device capture and draft flow. Android hands off the reviewed request to the destination app. The user performs the final call or send there.
 
-Startup initializes/migrates SQL, purges expired temporary chats and starts a six-hour cleanup task. No external scheduler, durable queue or leader election exists. Multiple processes would each own a cache and cleanup task. Email/image operations use thread offloading; many other synchronous operations run in async request paths (AUD-013).
+## API reference
 
-## Relational model
+Start the backend and open `http://127.0.0.1:8001/docs` for generated OpenAPI documentation. Text chat streams through `POST /api/v1/chat/stream`. Live voice uses `POST /api/v1/assistant/conversation/sessions` to obtain a ticket, then connects to `/api/v1/assistant/conversation/stream` over WebSocket. See the [Live protocol record](assistant/live-conversation.md#data-flow-and-boundaries) for admission and event details.
 
-| Table | Relationships | Stored data |
-| --- | --- | --- |
-| users | id PK; username/email unique | name, salted PBKDF2 hash, avatar, creation timestamp |
-| chat_sessions | user_id non-null FK → users, cascade delete | title, mode, temporary/expiry, pin, timestamps |
-| messages | session_id FK → sessions, cascade | content/role; JSON citations, attachments, reply reference |
-| documents | session_id non-null FK → sessions, cascade; nullable user_id without FK | filename/type/size/chunk count/storage URL |
-| media_assets | nullable session_id FK → sessions, cascade; nullable user_id without FK | path/URL/MIME/size, upload/generated origin, prompt |
-| email_otps | email text; no purpose/user FK | plaintext code, expiry, attempts, used flag |
-
-[database.py:init_db](../backend/app/db/database.py) creates tables/indexes and performs column-presence ALTER checks. No versioned migration/rollback history exists. SQLite enables FK/WAL per connection. Turso suppresses those PRAGMAs and commit/rollback are no-ops; cloud atomicity and FK behavior require separate validation (AUD-010).
-
-Values are normally parameterized; dynamic sorting selects fixed SQL fragments. Session lists exclude temporary rows, search titles with LIKE, sort pinned first then creation date, and count related messages/documents. Indexes cover common user/session/created/expiry filters. Full message history is fetched without pagination. No query plans, cardinalities or load measurements were available.
-
-JSON reply/attachment relationships are not database-enforced. SQL, vectors and raw storage are independently mutated without a cross-store transaction. Cascade deletion only covers relational rows, not external bytes (AUD-007/AUD-021).
-
-## Retrieval and integrations
-
-Upload → temporary/raw file → PDF or UTF-8 text extraction → recursive character chunking → batch embeddings → vector upsert → metadata/cache → session document IDs. Default chunks are 800 characters; 150 overlap applies to the character fallback, not all natural-separator splits. Text fragments under 16 characters are omitted. PDF page numbers are retained; scanned-PDF OCR is absent.
-
-Query retrieval filters the shared Chroma collection or Pinecone index by session document IDs. Hash fallback embeddings can mix unrelated spaces (AUD-015), and Chroma dimension recovery can delete the shared collection (AUD-014). Pinecone chunk inspection uses a hardcoded 768-dimensional zero vector and top_k=1000; complete listing for alternate dimensions/large documents is not established.
-
-Prompt builders format the last ten nonempty history messages, reply snippets and retrieved/search text. These texts are untrusted; no executable tool-agent/shell action was found. Prompt manipulation can still affect answers and citations. Provider training/retention guarantees cannot be established from repository code.
-
-Search gathers RSS/HTML snippets, not full articles, and converts a synthetic failure fallback into apparent evidence (AUD-023). Image generation stores bytes via media/storage; reference generation requires local resolution, causing cloud parity issues (AUD-020).
-
-R2 is selected conditionally; writes may fall back to disk while URLs still point at R2/CDN. Downloads are public or raw/static, not ownership-checked. Avatars have a separate backend proxy/cache path. Docker context rules can include nested .env and runtime data (AUD-011).
-
-## Operations and architectural suitability
-
-Logging uses Python logging. No tracked request correlation, metrics/traces, dependency readiness, alerting or backup/restore procedures were found. /health is liveness-like, not a provider test. Empty-result/canned-answer fallbacks can hide outages.
-
-The modular FastAPI architecture is appropriate for the demonstrated scope. There is no traffic/SLA/team evidence to justify microservices, replacing relational storage or a shared UI rewrite. Prioritize verified identity/ownership, lifecycle consistency, explicit provider failures, bounded work and deterministic tests. Consider background parsing/shared ephemeral state only after workload and guest-resume requirements are established.
-
+See the [Assistant guide](assistant/current-capabilities.md) for platform and test scope, the [saved-history design](assistant/persistent-conversations.md) for storage and recovery, and the [development guide](development.md) for runtime configuration. The [October audit](audit/technical-findings.md) provides historical findings and evidence.

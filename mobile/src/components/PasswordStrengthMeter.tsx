@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { Feather } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
 
 export interface PasswordChecks {
   minLength: boolean;
@@ -26,7 +26,7 @@ export function checkPasswordStrength(
     username?: string;
     email?: string;
     displayName?: string;
-  }
+  },
 ): PasswordStrengthResult {
   if (!password) {
     return {
@@ -56,7 +56,11 @@ export function checkPasswordStrength(
   const lowered = password.toLowerCase();
   if (userContext) {
     const { username, email, displayName } = userContext;
-    if (username && username.trim().length >= 3 && lowered.includes(username.trim().toLowerCase())) {
+    if (
+      username &&
+      username.trim().length >= 3 &&
+      lowered.includes(username.trim().toLowerCase())
+    ) {
       notIdentity = false;
     }
     if (email && email.includes("@")) {
@@ -107,7 +111,8 @@ export function checkPasswordStrength(
     feedback = "Password cannot contain your name, username, or email.";
   }
 
-  const isValid = minLength && hasLower && hasUpper && hasNumber && hasSpecial && notIdentity;
+  const isValid =
+    minLength && hasLower && hasUpper && hasNumber && hasSpecial && notIdentity;
 
   return {
     score,

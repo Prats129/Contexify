@@ -20,7 +20,8 @@ import {
   type NativeScrollEvent,
   type TextInputInstance,
 } from "react-native";
-import { Feather, Ionicons } from "@expo/vector-icons";
+import Feather from "@expo/vector-icons/Feather";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { colors, getAppTheme, type AppTheme } from "../theme/colors";
@@ -60,6 +61,8 @@ interface DrawerMenuProps {
   onOpenAttachments?: () => void;
   onOpenAuth: () => void;
   onOpenProfile: () => void;
+  onOpenNotices?: () => void;
+  onOpenBackgroundWake?: () => void;
   onToggleTheme: () => void;
   onOpenServerConfig: () => void;
   onLogout: () => void;
@@ -94,6 +97,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   onOpenAttachments,
   onOpenAuth,
   onOpenProfile,
+  onOpenNotices,
+  onOpenBackgroundWake,
   onToggleTheme,
   onOpenServerConfig,
   onLogout,
@@ -746,6 +751,9 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                           borderColor: theme.primaryBorder,
                         },
                       ]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isActive }}
+                      accessibilityHint="Long press for chat options"
                       onPress={() => handleSelect(s.id)}
                       onLongPress={(e) => handleSessionLongPress(s, e)}
                       delayLongPress={350}
@@ -840,6 +848,40 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             ]}
           >
             {/* User Profile Pill or Sign In Trigger */}
+            {Platform.OS === "android" && onOpenBackgroundWake && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  onClose();
+                  onOpenBackgroundWake();
+                }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: "center",
+                  paddingVertical: 8,
+                }}
+              >
+                <Text style={{ color: theme.textMuted }}>Hands-free mode</Text>
+              </TouchableOpacity>
+            )}
+            {Platform.OS === "android" && onOpenNotices && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                onPress={() => {
+                  onClose();
+                  onOpenNotices();
+                }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: "center",
+                  paddingVertical: 8,
+                }}
+              >
+                <Text style={{ color: theme.textMuted }}>
+                  Open-source notices
+                </Text>
+              </TouchableOpacity>
+            )}
             {currentUser ? (
               <View
                 style={[

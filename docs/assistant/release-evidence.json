@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "artifacts": {
+    "android": "8c75806bb9a684114e9c6214bcee1afadb36fcbf2762d01a3236c060bbecec4c",
+    "ios": null,
+    "web": null
+  },
+  "gates": {
+    "A": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/merged-implementation-plan.md"
+    },
+    "B": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/testing-strategy.md"
+    },
+    "C.android": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m7-communications.md"
+    },
+    "C.ios": {
+      "status": "deferred",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m6-platform-extensions.md"
+    },
+    "C.web": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m6-platform-extensions.md"
+    },
+    "D": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/permissions.md"
+    },
+    "E": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/security-threat-model.md"
+    },
+    "F": {
+      "status": "pending",
+      "owner": "unassigned",
+      "reference": "docs/assistant/m8-operations.md"
+    }
+  },
+  "smoke": {
+    "android_m7": "user_reported_pass",
+    "ios_m6_m7": "deferred",
+    "web_m6": "pending"
+  },
+  "wake": { "enabled": false, "decision": "pending" }
+}

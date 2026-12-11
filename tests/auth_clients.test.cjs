@@ -5,6 +5,10 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const ts = require("../frontend/node_modules/typescript");
+const { createTypeScriptLoader } = require("./helpers/typescript_modules.cjs");
+const assistantCore = createTypeScriptLoader()(
+  "packages/assistant-core/src/index.ts",
+);
 
 for (const platform of ["frontend", "mobile"]) {
   test(`${platform}: extracted conversation hook preserves drafts and binds setters to their conversation`, () => {
@@ -115,7 +119,7 @@ test("password strength presentation stays consistent across web and native", ()
         if (name === "react") return {};
         if (name === "react-native")
           return { StyleSheet: { create: (value) => value } };
-        if (name === "react-icons/lu" || name === "@expo/vector-icons")
+        if (name === "react-icons/lu" || name === "@expo/vector-icons/Feather")
           return {};
         throw new Error(`Unexpected password dependency: ${name}`);
       },
@@ -1545,6 +1549,7 @@ for (const platform of ["frontend", "mobile"]) {
 
 function client(platform, handleRequest, environment = {}) {
   const storage = new Map();
+  const secureCredentials = platform === "mobile" ? new Map() : storage;
   const requests = [];
   const uploads = [];
   const asyncStorage = {
@@ -1578,6 +1583,7 @@ function client(platform, handleRequest, environment = {}) {
   const exports = {};
   const context = {
     exports,
+    __DEV__: true,
     Headers,
     URLSearchParams,
     URL,
@@ -1604,12 +1610,22 @@ function client(platform, handleRequest, environment = {}) {
       removeItem: (key) => storage.delete(key),
     },
     require: (name) => {
-      if (name === "./auth_transport") {
+      if (name === "@contexify/assistant-core") return assistantCore;
+      if (
+        [
+          "./auth_transport",
+          "./credential_storage",
+          "./assistant_security",
+          "./assistant_volume",
+          "./assistant_brightness",
+          "./assistant_device_controls",
+        ].includes(name)
+      ) {
         const filename = path.join(
           __dirname,
           "..",
           platform,
-          "src/services/auth_transport.ts",
+          "src/services/" + name.slice(2) + ".ts",
         );
         const module = { exports: {} };
         const code = ts.transpileModule(fs.readFileSync(filename, "utf8"), {
@@ -1629,8 +1645,28 @@ function client(platform, handleRequest, environment = {}) {
           __esModule: true,
           default: asyncStorage,
         };
+      if (name === "expo-secure-store")
+        return {
+          WHEN_UNLOCKED_THIS_DEVICE_ONLY: 6,
+          isAvailableAsync: async () => true,
+          getItemAsync: async (key) => secureCredentials.get(key) ?? null,
+          setItemAsync: async (key, value) => {
+            secureCredentials.set(key, value);
+          },
+          deleteItemAsync: async (key) => {
+            secureCredentials.delete(key);
+          },
+        };
+      if (name === "../../modules/assistant-device-security")
+        return {
+          deviceSecurity: () => {
+            throw new Error("Native device fixture unavailable");
+          },
+        };
       if (name === "react-native")
-        return { Platform: { select: () => "http://fixture.invalid" } };
+        return {
+          Platform: { OS: "android", select: () => "http://fixture.invalid" },
+        };
       throw new Error(`Unexpected runtime import: ${name}`);
     },
     fetch: async (url, options = {}) => {
@@ -1658,6 +1694,7 @@ function client(platform, handleRequest, environment = {}) {
     resetApiBaseUrl: exports.resetApiBaseUrl,
     asyncStorage,
     context,
+    credentials: secureCredentials,
     storage,
     requests,
     uploads,
@@ -1682,6 +1719,51 @@ const credentials = (token) => ({
   expires_at: Date.now() / 1000 + 3600,
 });
 const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+test("mobile release: saved development server cannot override the configured HTTPS host", async () => {
+  const fixture = client(
+    "mobile",
+    () => response(credentials("release-fixture-token")),
+    {
+      EXPO_PUBLIC_APP_ENV: "production",
+      EXPO_PUBLIC_API_URL: "https://approved.fixture.invalid",
+    },
+  );
+  await fixture.asyncStorage.setItem(
+    "contexify_server_url",
+    "http://old-development.invalid",
+  );
+  assert.equal(
+    await fixture.getApiBaseUrl(),
+    "https://approved.fixture.invalid",
+  );
+  await fixture.api.login("fixture", "password");
+  assert.equal(
+    fixture.requests[0].url,
+    "https://approved.fixture.invalid/api/v1/user/login",
+  );
+  assert.equal(fixture.storage.has("contexify_auth_session"), false);
+  assert.ok(fixture.credentials.get("contexify_auth_session"));
+  await assert.rejects(
+    fixture.setApiBaseUrl("https://evil.invalid"),
+    /unapproved server/,
+  );
+});
+
+test("mobile release: absent or cleartext deployment URLs fail before network access", async () => {
+  for (const url of [undefined, "http://insecure.fixture.invalid"]) {
+    const fixture = client(
+      "mobile",
+      () => assert.fail("No insecure release request"),
+      {
+        EXPO_PUBLIC_APP_ENV: "production",
+        EXPO_PUBLIC_API_URL: url,
+      },
+    );
+    await assert.rejects(fixture.api.login("fixture", "password"), /HTTPS/);
+    assert.equal(fixture.requests.length, 0);
+  }
+});
 
 for (const platform of ["frontend", "mobile"]) {
   test(`${platform}: document uploads preserve specific processing errors and allow a later retry`, async () => {
@@ -1983,7 +2065,7 @@ test("mobile: stalled login times out even if native fetch ignores abort, withou
   retry = true;
   await fixture.api.login("fixture", "password");
   assert.equal(
-    JSON.parse(fixture.storage.get("contexify_auth_session")).access_token,
+    JSON.parse(fixture.credentials.get("contexify_auth_session")).access_token,
     "retry-token",
   );
 });
@@ -2122,7 +2204,7 @@ test("mobile: health tests use the entered URL without credentials or changing s
     ),
   );
   await fixture.api.login("fixture", "password");
-  const credentialsBefore = fixture.storage.get("contexify_auth_session");
+  const credentialsBefore = fixture.credentials.get("contexify_auth_session");
   assert.equal(
     await fixture.api.pingHealth("https://typed.invalid/api/v1/"),
     true,
@@ -2137,7 +2219,7 @@ test("mobile: health tests use the entered URL without credentials or changing s
   );
   assert.equal(await fixture.getApiBaseUrl(), "http://fixture.invalid");
   assert.equal(
-    fixture.storage.get("contexify_auth_session"),
+    fixture.credentials.get("contexify_auth_session"),
     credentialsBefore,
   );
   for (const invalid of [
@@ -2261,7 +2343,8 @@ for (const platform of ["frontend", "mobile"]) {
     release(response(credentials("guest-token")));
     await pending;
     assert.equal(
-      JSON.parse(fixture.storage.get("contexify_auth_session")).access_token,
+      JSON.parse(fixture.credentials.get("contexify_auth_session"))
+        .access_token,
       "signed-token",
     );
   });
@@ -2283,7 +2366,8 @@ for (const platform of ["frontend", "mobile"]) {
     release(response({ detail: "Session expired" }, 401));
     await assert.rejects(pending);
     assert.equal(
-      JSON.parse(fixture.storage.get("contexify_auth_session")).access_token,
+      JSON.parse(fixture.credentials.get("contexify_auth_session"))
+        .access_token,
       "signed-2",
     );
   });
@@ -2363,6 +2447,55 @@ test("mobile: credentials are included in native uploads and SSE", async () => {
 });
 
 // Execute the actual App callbacks with state/storage/provider effects isolated.
+for (const platform of ["frontend", "mobile"]) {
+  test(`${platform}: Talk reuses the selected chat and keeps the typed draft`, async () => {
+    let created = 0;
+    const fixture = appCallbacks(platform, {
+      createSession: async () => {
+        created++;
+      },
+    });
+    fixture.context.currentUser = { id: "signed-in-user" };
+    fixture.context.currentUserRef.current = fixture.context.currentUser;
+    fixture.state.inputQuery = "Keep this draft";
+    fixture.state.query = "Keep this draft";
+    fixture.state.isSending = false;
+    await fixture.callbacks.openVoiceChat();
+    assert.equal(created, 0);
+    assert.equal(fixture.context.liveChatId, "fixture-session");
+    assert.equal(
+      fixture.state[platform === "frontend" ? "inputQuery" : "query"],
+      "Keep this draft",
+    );
+    assert.equal(fixture.context.voicePreparing, false);
+  });
+
+  test(`${platform}: switching chats during voice preparation cannot open voice in the wrong chat`, async () => {
+    let complete;
+    const fixture = appCallbacks(platform, {
+      createSession: () =>
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+    });
+    fixture.context.currentUser = { id: "signed-in-user" };
+    fixture.context.currentUserRef.current = fixture.context.currentUser;
+    fixture.workspace.select(null);
+    fixture.state.isSending = false;
+    const pending = fixture.callbacks.openVoiceChat();
+    const destination = fixture.workspace.select("other-chat");
+    complete({
+      id: "created-voice-chat",
+      title: "New Conversation",
+      mode: "AUTO",
+    });
+    await pending;
+    assert.equal(fixture.workspace.active, destination);
+    assert.equal(fixture.context.liveChatId, null);
+    assert.equal(fixture.context.voicePreparing, false);
+  });
+}
+
 function appCallbacks(platform, apiService) {
   const filename = path.join(
     __dirname,
@@ -2370,7 +2503,12 @@ function appCallbacks(platform, apiService) {
     platform,
     platform === "frontend" ? "src/App.tsx" : "App.tsx",
   );
-  const source = fs.readFileSync(filename, "utf8");
+  const source = fs
+    .readFileSync(filename, "utf8")
+    .replaceAll(
+      "import.meta.env.VITE_API_BASE_URL",
+      JSON.stringify("https://fixture.invalid"),
+    );
   const parsed = ts.createSourceFile(
     filename,
     source,
@@ -2388,6 +2526,7 @@ function appCallbacks(platform, apiService) {
           "handleDetachDocument",
           "handleAttachDocumentFromModal",
           "handleSendMessage",
+          "openVoiceChat",
           "handleReplyMessage",
           "handleStopGeneration",
           "handleNewSession",
@@ -2412,6 +2551,7 @@ function appCallbacks(platform, apiService) {
           "handleDetachDocument",
           "handleAttachDocumentFromModal",
           "handleSendMessage",
+          "openVoiceChat",
           "handleReplyMessage",
           "handleStopGeneration",
           "handleDeleteSession",
@@ -2450,6 +2590,21 @@ function appCallbacks(platform, apiService) {
     useCallback: (callback) => callback,
     apiService,
     isAuthReady: true,
+    conversationConsentKey: assistantCore.conversationConsentKey,
+    readConversationConsent: assistantCore.readConversationConsent,
+    getApiBaseUrl: async () => "https://fixture.invalid",
+    createBrowserConversationAudio: () => ({
+      prepare: async () => {},
+      close: async () => {},
+    }),
+    handsFreeLiveRef: { current: null },
+    liveChatIdRef: { current: null },
+    autoWakeSetupRef: { current: null },
+    autoWakeBusyRef: { current: false },
+    disableAutomaticVoice: async () => {},
+    stopHandsFree() {},
+    setHandsFreeCommand() {},
+    setBackgroundWakeOpen() {},
     isSending: false,
     isUploading: false,
     isTemporaryChat: false,
@@ -2497,8 +2652,12 @@ function appCallbacks(platform, apiService) {
     updateSessionTitle() {},
     loadSessions: async () => {},
     loadUserSessions: async () => {},
-    localStorage: { removeItem() {}, setItem() {} },
-    AsyncStorage: { removeItem: async () => {}, setItem: async () => {} },
+    localStorage: { getItem: () => null, removeItem() {}, setItem() {} },
+    AsyncStorage: {
+      getItem: async () => null,
+      removeItem: async () => {},
+      setItem: async () => {},
+    },
     Haptics: {
       notificationAsync() {},
       NotificationFeedbackType: { Success: 1 },
@@ -2512,11 +2671,30 @@ function appCallbacks(platform, apiService) {
       throw new Error(message);
     },
   };
+  if (platform === "mobile")
+    Object.assign(
+      context,
+      createTypeScriptLoader({
+        "@react-native-async-storage/async-storage": {
+          getItem: (key) => context.AsyncStorage.getItem(key),
+          setItem: (key, value) => context.AsyncStorage.setItem(key, value),
+        },
+      })("mobile/src/services/automatic_voice.ts"),
+    );
   for (const setter of new Set(callbacks.match(/\bset[A-Z]\w+/g))) {
     const key = setter[3].toLowerCase() + setter.slice(4);
     context[setter] = (value) => {
       state[key] = typeof value === "function" ? value(state[key]) : value;
     };
+  }
+  for (const field of ["liveChatId", "voicePreparing"]) {
+    Object.defineProperty(context, field, {
+      get: () => state[field] ?? (field === "liveChatId" ? null : false),
+      set: (value) => {
+        state[field] = value;
+      },
+      configurable: true,
+    });
   }
   const storeExports = {};
   const storeCode = ts.transpileModule(
@@ -2968,7 +3146,8 @@ for (const platform of ["frontend", "mobile"]) {
     release(response({ items: [{ id: "previous-owner" }], total: 1 }));
     await assert.rejects(pending, /session changed/);
     assert.equal(
-      JSON.parse(fixture.storage.get("contexify_auth_session")).access_token,
+      JSON.parse(fixture.credentials.get("contexify_auth_session"))
+        .access_token,
       "signed-2",
     );
   });
@@ -3733,3 +3912,126 @@ test("web: late automatic title synchronization preserves a manual rename", () =
   context.exports.update("chat", "Stale title", "Generated title");
   assert.equal(sessions[0].title, "New Conversation");
 });
+
+for (const platform of ["frontend", "mobile"])
+  test(
+    platform + ": Talk restores consent only within its approved storage scope",
+    async () => {
+      const fixture = appCallbacks(platform, {});
+      fixture.context.currentUser = { id: "signed-in-user" };
+      fixture.context.currentUserRef.current = fixture.context.currentUser;
+      fixture.state.isSending = false;
+      const expected = assistantCore.conversationConsentKey(
+        "signed-in-user",
+        "https://fixture.invalid",
+        "fixture-session",
+      );
+      const read = (key) => {
+        assert.equal(
+          key,
+          platform === "mobile"
+            ? fixture.context.automaticVoiceKey(
+                "signed-in-user",
+                "https://fixture.invalid",
+              )
+            : expected,
+        );
+        return platform === "mobile"
+          ? JSON.stringify({
+              policy: 1,
+              allowed: true,
+              automaticWake: true,
+              background: true,
+              lastChat: "fixture-session",
+            })
+          : assistantCore.writeConversationConsent(true);
+      };
+      fixture.context.localStorage.getItem = read;
+      fixture.context.AsyncStorage.getItem = async (key) => read(key);
+      let prepared = 0;
+      fixture.context.createBrowserConversationAudio = () => ({
+        prepare: async () => {
+          prepared++;
+        },
+        close: async () => {},
+      });
+      const opening = fixture.callbacks.openVoiceChat();
+      if (platform === "frontend") assert.equal(prepared, 1);
+      await opening;
+      assert.equal(fixture.context.liveChatId, "fixture-session");
+      assert.deepEqual(JSON.parse(JSON.stringify(fixture.state.voiceConsent)), {
+        background: true,
+      });
+      assert.equal(fixture.state.voiceConsentKey, expected);
+    },
+  );
+
+test("mobile: account changes during remembered-consent lookup cannot open voice", async () => {
+  const fixture = appCallbacks("mobile", {});
+  fixture.context.currentUser = { id: "signed-in-user" };
+  fixture.context.currentUserRef.current = fixture.context.currentUser;
+  fixture.state.isSending = false;
+  let complete;
+  fixture.context.AsyncStorage.getItem = () =>
+    new Promise((resolve) => {
+      complete = resolve;
+    });
+  const opening = fixture.callbacks.openVoiceChat();
+  await new Promise((resolve) => setImmediate(resolve));
+  fixture.context.authVersionRef.current++;
+  complete(
+    JSON.stringify({
+      policy: 1,
+      allowed: true,
+      automaticWake: true,
+      lastChat: "fixture-session",
+    }),
+  );
+  await opening;
+  assert.equal(fixture.context.liveChatId, null);
+  assert.equal(fixture.context.voicePreparing, false);
+});
+
+for (const platform of ["frontend", "mobile"])
+  test(
+    platform +
+      ": voice checkpoints preserve the loaded window and scroll intent, but respect clear",
+    async () => {
+      let page = {
+        messages: [
+          { id: "last", content: "Updated" },
+          { id: "new", content: "New" },
+        ],
+        has_older: true,
+        has_newer: false,
+      };
+      let requests = 0;
+      const f = appCallbacks(platform, {
+        getSessionHistory: async () => {
+          requests++;
+          return page;
+        },
+      });
+      f.workspace.patch(f.workspace.active, {
+        messages: [
+          { id: "older", content: "Earlier" },
+          { id: "last", content: "Partial" },
+        ],
+        historyLatestRevision: 7,
+      });
+      await f.callbacks.loadHistoryPage("latest", undefined, false, true);
+      assert.deepEqual(
+        Array.from(f.state.messages, (row) => row.id),
+        ["older", "last", "new"],
+      );
+      assert.equal(f.workspace.active.state.historyLatestRevision, 7);
+      f.workspace.patch(f.workspace.active, { hasNewerHistory: true });
+      await f.callbacks.loadHistoryPage("latest", undefined, false, true);
+      assert.equal(requests, 1);
+      f.workspace.patch(f.workspace.active, { hasNewerHistory: false });
+      page = { messages: [], has_older: false, has_newer: false };
+      await f.callbacks.loadHistoryPage("latest", undefined, false, true);
+      assert.equal(f.state.messages.length, 0);
+      assert.equal(f.workspace.active.state.historyLatestRevision, 8);
+    },
+  );

@@ -1,0 +1,32 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+  <application>
+    <receiver android:name="ai.contexify.security.ReminderAlarmReceiver" android:exported="false" />
+    <receiver android:name="ai.contexify.security.ReminderRescheduleReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+        <action android:name="android.intent.action.TIME_SET" />
+        <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+      </intent-filter>
+    </receiver>
+    <meta-data android:name="ai.contexify.assistant.EXECUTION_ENABLED" android:value="false" />
+  </application>
+  <!-- Only the reviewed launch catalog is visible; never enumerate installed apps. -->
+  <queries>
+    <intent><action android:name="android.settings.WIFI_SETTINGS" /></intent>
+    <intent><action android:name="android.settings.BLUETOOTH_SETTINGS" /></intent>
+    <package android:name="com.spotify.music" />
+    <package android:name="com.google.android.deskclock" />
+    <package android:name="com.android.deskclock" />
+    <package android:name="com.sec.android.app.clockpackage" />
+    <package android:name="com.whatsapp" />
+    <package android:name="com.google.android.youtube" />
+    <package android:name="com.google.android.apps.maps" />
+    <package android:name="com.android.chrome" />
+    <package android:name="com.google.android.gm" />
+  </queries>
+</manifest>

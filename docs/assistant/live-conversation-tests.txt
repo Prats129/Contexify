@@ -1,0 +1,151 @@
+LIVE CONVERSATION - NEW ACCEPTANCE ONLY
+Status: Android and Web results reported on 2026-12-04 below; temporary Web setup cleaned up.
+Existing command tests are not repeated here.
+
+REPORTED ANDROID RESULTS (S25, APK 24)
+User confirmed spoken conversation, same-session follow-ups and interruptions.
+User reported the volume-cancellation check covered and successful app opening.
+Stop cleared the conversation and ended voice/microphone capture. Lock/unlock
+left Live stopped until a new Start. An ambiguous request prompted clarification.
+Hotspot disconnection ended the session without automatic restart on reconnect.
+These are user-reported observations, not measured latency/echo/battery benchmarks.
+Do not infer a pass for checklist details not explicitly reported (including a
+separate Live volume-approval result and denied-permission behavior).
+
+REPORTED WEB RESULTS (PC browser)
+User reported the shared conversation conditions tested successfully and explicitly
+confirmed that switching tabs stops microphone capture. This covers spoken replies,
+follow-up context, interruption, Stop/visibility cleanup and connection-failure
+behavior as reported by the user. The assistant explained it could not change
+system volume on Web; this is the expected platform boundary, not a failed action.
+Denied-permission behavior was not separately reported. These are manual reports,
+not an automated browser run or measured echo/latency benchmarks.
+
+ANDROID FIRST
+Setup: install the new code-24 APK after its build/inspection passes (APK 23 does
+not include the audio library). Connect to the PC hotspot; start its backend with
+--live-conversation --confirm-free-tier. Sign into the test account, enable device
+controls once, then open Assistant -> Live conversation. Use non-sensitive text.
+
+1. Consent and audio: with consent unchecked, Start must be disabled. Check it,
+   Start, allow microphone permission, and ask "Tell me a short story about a kite."
+   Expect a spoken reply plus on-screen text, without a command review requirement.
+
+2. Follow-up and interruption in the SAME session: ask "Who was in that story?"
+   Then interrupt its next answer with "Stop that answer and make it one sentence."
+   Expect relevant context, old playback stopping, and one new reply without old
+   audio continuing underneath. Note echo, routing problems or noticeable delay.
+
+3. Action transition: say "Set media volume to 40 percent." Expect the existing
+   exact Android approval. Cancel once: volume must not change, and it must not
+   claim success. Ask again, approve: check actual media volume and the native
+   result. A spoken "yes" must not replace native approval.
+
+4. Ambiguity: say "Change it" without a clear setting/value. Expect a question,
+   not an inferred device action. Unsupported private tasks must direct you to the
+   existing private tool screen rather than collecting personal contact/message data.
+
+5. Cleanup: while it is speaking, tap Stop. Audio/microphone must stop and displayed
+   conversation must clear. Start again: it must not claim to remember the last
+   session. Close/background/lock must also stop the conversation; returning must
+   not automatically reopen the microphone or replay an old action.
+
+6. Failure: during a harmless conversation, disconnect from the PC hotspot. Expect
+   the session to end with a connection error, microphone/output released, and no
+   repeated actions or automatic reconnect. Reconnect and Start explicitly.
+
+WEB AFTER ANDROID
+Use trusted HTTPS + a configured browser origin + a signed-in test account.
+For the PC setup: run the prepared backend with --web-client --web-loopback and
+--lan-host 192.168.137.1 (selects existing test state only), then open
+https://localhost/ in the PC browser. No phone/hotspot is needed. Use the test
+account only. Local certificate trust is an explicitly approved setup action;
+do not bypass a browser certificate warning to claim the audio test passed.
+Temporary trust was explicitly approved, installed and then removed on 2026-12-04.
+CLEANUP VERIFIED: CurrentUser Root thumbprint BB2FEE9466CC03B25DECD3D639EFDE5971C2E309
+is absent, the test HTTPS listener is stopped, and temporary Web build outputs and
+the extra public ca.cer copy are removed. Existing Android test data/TLS are retained.
+Repeating this setup requires rebuilding the Web files and fresh certificate-trust
+approval. Close the test tab and reset its saved microphone permission in browser
+site settings if it was remembered; that browser setting is not verified remotely.
+Run items 1, 2, 5 and 6 once in the browser; test microphone permission denied once.
+Device commands must remain unavailable rather than acting on the phone.
+Check that hiding the tab or navigating away stops microphone/output. Returning
+must require a fresh explicit Start. If permission/autoplay fails, report the exact
+message and browser version. Do not repeatedly retry against provider quota.
+
+REPORT
+For each item: passed, failed (exact visible error/behavior), or not tested.
+Never paste an API key, password, real private conversation or contact details.
+The existing deferred hands-free TXT checks and iOS acceptance remain separate.
+
+ASSISTANT ENTRY UI FOLLOW-UP (code 25)
+Historical: the two-choice Assistant home below was replaced by Device tools
+and chat Talk in the approved cleanup. Use the cleanup checks in
+unified-voice-ui-tests.txt for current navigation.
+User-reported installed-app acceptance passed; do not repeat this batch.
+Separate Web visual acceptance is not inferred from that report.
+1. Open Assistant: the supported signed-in build shows Talk naturally and Commands
+   and tools. No microphone starts and no AI request is sent simply by opening it.
+2. Talk naturally opens Live conversation. Consent and Start remain explicit;
+   Back to assistant stops Live and returns to the choice screen.
+3. Commands and tools opens the existing command/setup/tools screen. Enter a draft,
+   then Back to assistant: reopening Commands must show empty text with microphone
+   consent unchecked. Existing Android approval dialogs are unchanged.
+If Live is unavailable (including signed-out Web), typed preview stays directly
+accessible. An existing hands-free handoff opens Commands without an extra tap.
+
+LIVE WEB SEARCH FOLLOW-UP (code 26)
+2026-12-04: user reports all six Android checks supplied in chat passed: normal
+knowledge without search, current-information speech/source links, contextual
+follow-up, volume-confirmation cancellation, Stop during search and source-link
+opening with Live cleanup. This closes the user-reported Android search batch.
+The four grouped items below are retained as its checklist; do not repeat them.
+Web search acceptance was separate at that point; its completion is recorded below.
+2026-12-04 browser automation checkpoint: real Chrome/React/AudioWorklet checks
+passed with synthetic media/model frames, including source display, search failure,
+Stop/late results and tab-change microphone cleanup. No actual Gemini answer or
+real-microphone Web acceptance is inferred. The temporary browser harness/profile
+was removed. The actual HTTPS Web page was prepared and checked with pinned TLS,
+then the user explicitly deferred live browser testing/certificate approval until
+ready. Its temporary server/build were removed; no certificate was installed.
+Rebuild/restart the reviewed test site and obtain fresh explicit temporary trust
+approval only when the user resumes Web testing. Android acceptance stays passed.
+2026-12-05: user explicitly resumed/approved the temporary Web setup. The reviewed
+test CA was temporarily trusted in CurrentUser Root only. The test site was rebuilt for https://localhost/ and
+its page/API verified with normal Windows TLS trust; no hotspot is needed.
+No Web acceptance pass was inferred from setup alone.
+Use public, non-sensitive topics. Native Google grounding is not enabled.
+1. Start Talk naturally with the updated audio/search consent. Ask "What is two
+   plus two?" Normal speech should work without a Searching the web card.
+2. Ask "What is NASA's latest Artemis update?" The assistant should search, speak
+   an evidence-based answer or explain an evidence failure, and show excerpt-source
+   links. Ask "What does that mean in simpler words?" Context should continue in
+   the same session; another search is needed only for additional/current facts.
+3. On Android ask "set media volume to 40 percent", then Cancel in the native
+   popup. Search must not replace approval or cause a volume change on cancellation.
+4. Stop during a search: the microphone and visible sources must clear, with no
+   late response. Restart only deliberately. Opening a source link also ends Live
+   when leaving the app/tab, preserving the existing microphone privacy boundary.
+Offline automated cases separately cover retrieval failure, malformed/private
+links, no-search legacy clients, cache/rate limits and interrupted worker cleanup.
+Android acceptance is based on the user's report, not inferred from provider
+setup, simulated tests or the earlier voice/UI batch. It does not establish
+independent audio/network traces, measured latency or extended reliability.
+
+2026-12-05 WEB ACCEPTANCE AND CLEANUP COMPLETE
+The user reports all supplied Web checks tested successfully: ordinary knowledge,
+current-information search/sources, same-session follow-up, voice interruption,
+Stop microphone/source cleanup and tab-change cleanup with explicit restart.
+These are user-reported results; no independent latency or reliability claim.
+After a PC reboot, the localhost test server was restarted and page/API verified;
+the existing fresh-sign-in requirement was resolved by signing in again.
+At the user's request, the exact temporary CA
+BB2FEE9466CC03B25DECD3D639EFDE5971C2E309 was removed and verified absent from
+CurrentUser Root and LocalMachine Root. The reviewed localhost test server is
+stopped and generated web-client output removed; existing phone accounts, APKs,
+protected keys and original TLS files are retained. The ignored trust receipt
+records removal. Close the test tab and clear remembered microphone permission
+in browser site settings if desired; that setting is not verified remotely.
+Future trusted Web setup requires fresh explicit approval. Unrelated deferred
+hands-free/iOS checks remain separate; do not repeat this accepted Web batch.

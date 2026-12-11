@@ -1,0 +1,57 @@
+AUTOMATIC WAKE TO LIVE - Android focused device acceptance
+Status: not yet verified on the S25. Install APK 34:
+backend/.pytest_cache/assistant-local-android/Contexify-Automatic-Voice-Test-1.5.0-34.apk
+APK 33 has the earlier manual enable/15-minute behavior. Use non-sensitive examples only.
+Do not uninstall the existing test app or reset its data.
+
+1. Open a signed-in chat, then Hands-free mode. Cancel setup once: no late start
+   now or on reopening the app. Choose Enable automatic voice and accept Android
+   permissions if requested. There must be no repeated setup checkboxes. The
+   notification must reach wake listening; no cloud conversation starts yet.
+   Restart/open the app and repeat Home/return: wake should start automatically
+   with one notification, without enabling the mode again. Normal Talk should
+   remember the same voice disclosure and its own background setting.
+   On one cold opening, tap Talk immediately while automatic wake is restoring:
+   only one capture/conversation should start; End must restore local wake.
+2. Say Hello world once. Expect a short acknowledgment, Connecting, then the
+   double ready cue. Ask a harmless question. Follow up and interrupt naturally
+   without saying the wake phrase again. Text must appear in this same chat.
+3. Ask for current public information: search and source links must work. Ask
+   for an allowed device change: cancel its normal exact approval once, then
+   approve a fresh request. No action may occur without that approval.
+4. Say "End our conversation." The session must save/close, release its Live
+   microphone, and return to local wake listening. A fresh Hello world must
+   open Live in the same chat and remember its saved context. Test End in the
+   existing UI and notification too. Neither End nor a stale wake may duplicate
+   a command, chat, approval or provider connection.
+5. Repeat activation from Calculator, then while locked. While unlocked outside
+   the app, the existing optional floating return control should return to the
+   same chat. While locked, voice may converse with previously granted consent;
+   no overlay or device approval may bypass unlock. After unlocking, only a
+   still-valid pending action may reach its usual approval.
+6. While approval is pending, its notification must not unmute capture. Stop
+   hands-free in settings, then separately through its notification: capture must
+   end and reopening the app must stay Off until explicit Enable. Reset consent
+   must clear remembered voice choices. Logout must close voice immediately and
+   clear access. Dismissing from Recents stops this service; opening the app can
+   restore a still-enabled choice. No automatic OS/process restart is expected.
+7. Disconnect the network during Connecting and while speaking. Verify capture
+   ends with no model/action retry loop. Re-enable explicitly after reconnecting.
+   Repeat after revoking microphone/notifications, an incoming call, and removal
+   of an active headset. Do not assume every Bluetooth route works identically.
+8. When convenient, leave wake idle for over 15 minutes, then repeat activation
+   outside the app and while locked. The old management-session expiry must no
+   longer block conversation. Individual Live connections remain bounded to
+   10 minutes; normal End returns to wake. Expired/revoked account login and
+   device access must never open a provider (covered by automated fixtures;
+   real account expiry may take longer and is not a required 15-minute wait).
+9. Speak in chat A, then select text chat B. Wake must resume A; Return to voice
+   chat must show A's saved transcripts. Clear A: old text must not reappear.
+   Delete A: a later wake may create a fresh chat, never restore deleted content.
+   A network error must not silently create a different chat. Saved text, sources
+   and action outcomes must remain after restart, with the automatic setting
+   respected. Guest/signed-out use must not automatically capture audio.
+
+Record whether cues are clear, first activation works, and rearming is timely.
+Battery/memory/CPU require real matched device measurements; automated lifecycle
+checks do not establish a battery-life target or a Gemini-equivalent latency claim.

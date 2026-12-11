@@ -1,14 +1,14 @@
 # Contexify contributor guidance
 
-Static baseline: `0c7cd717c262b4fd5afcd1d785815cb53066c85e`, reviewed 2026-10-12. Recheck changed code before relying on this snapshot.
+Use the current project guides for setup and architecture. The audit records reflect their cited baselines. Recheck affected code before applying historical findings.
 
 ## Start here
 
-[Overview](docs/project-overview.md) · [Architecture](docs/architecture.md) · [Module map](docs/module-map.md) · [Workflows](docs/business-workflows.md) · [Coverage](docs/review-coverage.md) · [Findings](docs/audit/technical-findings.md) · [Product recommendations](docs/audit/product-recommendations.md) · [Roadmap](docs/audit/prioritized-roadmap.md) · [Verification](docs/audit/verification.md).
+[Documentation index](docs/project-overview.md) ? [Development](docs/development.md) ? [Assistant status](docs/assistant/current-capabilities.md) · [Architecture](docs/architecture.md) · [Module map](docs/module-map.md) · [Workflows](docs/business-workflows.md) · [Coverage](docs/review-coverage.md) · [Findings](docs/audit/technical-findings.md) · [Product recommendations](docs/audit/product-recommendations.md) · [Roadmap](docs/audit/prioritized-roadmap.md) · [Verification](docs/audit/verification.md).
 
 ## Conventions and boundaries
 
-The FastAPI backend, React/Vite web app and Expo/React Native app are separate packages, not npm workspaces. Root Python scripts assume Windows. Follow existing Python snake_case/services/schemas and TypeScript functional components/hooks. Wire fields use snake_case. No tracked CI or enforced formatter/linter exists at this baseline.
+The FastAPI backend, React/Vite web app, and Expo/React Native app build separately. Both clients use the local TypeScript package under `packages/assistant-core`. Root Python scripts assume Windows. Follow existing Python snake_case/services/schemas and TypeScript functional components/hooks. Wire fields use snake_case. No tracked CI or enforced formatter/linter exists at this baseline.
 
 Review backend schemas and both clients when changing API fields, modes, SSE events, IDs or attachments. SQLite/Turso, Chroma/Pinecone and local/R2 semantics differ; validate each supported mode. Keep improvements incremental and preserve useful platform-specific UI.
 
@@ -36,5 +36,4 @@ Application imports create directories and initialize singletons; startup initia
 
 Never print actual environment values, credentials, user databases, uploaded content or private logs. Prefer template key names. Do not contact configured production URLs merely to check connectivity.
 
-The onboarding audit authorized documentation only. No implementation was made; follow the user's next authorization. Keep finding IDs stable and distinguish source facts from runtime hypotheses. No prior AGENTS.md or CLAUDE.md existed; README is preserved but has factual drift (AUD-032).
-
+Keep historical finding IDs stable. Distinguish source facts, isolated test results, and runtime hypotheses.
