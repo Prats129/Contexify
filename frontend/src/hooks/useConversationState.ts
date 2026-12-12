@@ -33,6 +33,7 @@ export function useConversationState() {
             | "target"
             | null,
           historyLatestRevision: 0,
+          historyTitle: undefined as string | undefined,
           hasOlderHistory: false,
           hasNewerHistory: false,
           historyError: null as string | null,

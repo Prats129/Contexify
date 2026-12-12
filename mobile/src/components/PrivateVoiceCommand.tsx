@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import {
   AppState,
   PermissionsAndroid,
+  ScrollView,
   Text,
-  TouchableOpacity,
   View,
 } from "react-native";
 import {
@@ -21,8 +21,13 @@ import {
   openAndroidCalendarEditor,
 } from "../services/assistant_platform";
 import type { AppTheme } from "../theme/colors";
+import { assistantButton } from "./AssistantPresentation";
 
 type Recipient = { name: string; label: string; number: string };
+type PrivateListen = (
+  prompt: string,
+  choices?: readonly string[],
+) => Promise<string | null>;
 
 function spokenChoice(text: string): number {
   const options = ["one", "two", "three", "four"];
@@ -48,7 +53,12 @@ export function PrivateVoiceCommand({
   ): void;
   capturedCommand?: string;
 }) {
-  const [status, setStatus] = useState("Starting private command…");
+  const [display, setDisplay] = useState<{
+    message: string;
+    choices?: readonly string[];
+  }>({
+    message: "Starting private command…",
+  });
   const [retry, setRetry] = useState(false);
   const [opening, setOpening] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -80,7 +90,7 @@ export function PrivateVoiceCommand({
       dispatched = true;
       leave.current = () => {};
       setOpening(true);
-      setStatus("Opening the requested app…");
+      setDisplay({ message: "Opening the requested app…" });
       try {
         close(false, await open());
       } finally {
@@ -107,7 +117,7 @@ export function PrivateVoiceCommand({
     async function run() {
       setRetry(false);
       try {
-        async function listen(prompt: string) {
+        async function listen(prompt: string, choices?: readonly string[]) {
           if (
             !(await permission(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)) ||
             !valid()
@@ -121,7 +131,10 @@ export function PrivateVoiceCommand({
             throw new PrivateVoiceInput(
               "On-device English speech is unavailable on this phone.",
             );
-          setStatus(prompt);
+          setDisplay({
+            message: choices ? "Say the option number." : prompt,
+            choices,
+          });
           if (available.synthesis) {
             await voice.speak(prompt).catch(() => {});
           }
@@ -144,19 +157,17 @@ export function PrivateVoiceCommand({
           return;
         }
         // Native exceptions are deliberately not surfaced. They can contain draft data.
-        setStatus(
-          dispatched
+        setDisplay({
+          message: dispatched
             ? "Check your phone app before trying again."
             : error instanceof PrivateVoiceInput
               ? error.message
               : "Private command could not finish. Try again or go back to Live.",
-        );
+        });
         setRetry(!dispatched);
       }
     }
-    async function performCommand(
-      listen: (prompt: string) => Promise<string | null>,
-    ) {
+    async function performCommand(listen: PrivateListen) {
       let prompt =
         "Private command. Say a call, message, Calendar, Maps, or Spotify request.";
       for (let turn = 0; turn < 3; turn++) {
@@ -229,7 +240,7 @@ export function PrivateVoiceCommand({
     }
     async function resolve(
       request: LocalCommunicationDraft,
-      listen: (prompt: string) => Promise<string | null>,
+      listen: PrivateListen,
     ) {
       const { contactName, ...draft } = request;
       if (!contactName) return communicationDraft(draft);
@@ -260,6 +271,7 @@ export function PrivateVoiceCommand({
         );
         const answer = await listen(
           choices.join(". ") + ". Say the option number.",
+          choices,
         );
         if (answer === null) return null;
         recipient = matches.entries[spokenChoice(answer)];
@@ -280,30 +292,78 @@ export function PrivateVoiceCommand({
     };
   }, [attempt, capturedCommand]);
   return (
-    <View style={{ gap: 8 }}>
-      <Text accessibilityLiveRegion="polite" style={{ color: theme.textMain }}>
-        {status}
-      </Text>
-      {retry && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={() => setAttempt((value) => value + 1)}
-        >
-          <Text style={{ color: theme.textMain, paddingVertical: 12 }}>
-            Try private command again
-          </Text>
-        </TouchableOpacity>
-      )}
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityState={{ disabled: opening }}
-        disabled={opening}
-        onPress={() => leave.current()}
+    <View
+      style={{
+        gap: 8,
+        padding: 12,
+        borderRadius: 12,
+        backgroundColor: theme.bgCard,
+        borderWidth: 1,
+        borderTopWidth: 3,
+        borderColor: theme.borderSubtle,
+        borderTopColor: theme.primary,
+      }}
+    >
+      <Text
+        accessibilityRole="header"
+        style={{ color: theme.textMain, fontSize: 16, fontWeight: "700" }}
       >
-        <Text style={{ color: theme.textMain, paddingVertical: 12 }}>
-          {capturedCommand ? "Cancel command" : "Back to Live"}
+        Private command
+      </Text>
+      <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+        On this phone
+      </Text>
+      <ScrollView
+        style={{ maxHeight: 200 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {display.choices?.map((choice) => (
+          <Text
+            key={choice}
+            style={{
+              color: theme.textMain,
+              paddingVertical: 8,
+              borderBottomWidth: 1,
+              borderColor: theme.borderSubtle,
+            }}
+          >
+            {choice}
+          </Text>
+        ))}
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{ color: theme.textMain }}
+        >
+          {display.message}
         </Text>
-      </TouchableOpacity>
+        {!capturedCommand && !opening && (
+          <Text style={{ color: theme.textMuted, marginTop: 6 }}>
+            Say “Turn off private command” to return to Live.
+          </Text>
+        )}
+      </ScrollView>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 6,
+          justifyContent: "flex-end",
+        }}
+      >
+        {assistantButton({
+          theme,
+          label: capturedCommand ? "Cancel command" : "Back to Live",
+          onPress: () => leave.current(),
+          disabled: opening,
+        })}
+        {retry &&
+          assistantButton({
+            theme,
+            label: "Try private command again",
+            kind: "primary",
+            onPress: () => setAttempt((value) => value + 1),
+          })}
+      </View>
     </View>
   );
 }

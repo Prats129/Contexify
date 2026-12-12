@@ -32,6 +32,7 @@ function assistantUI(
     a.length === b.length &&
     a.every((value, i) => Object.is(value, b[i]));
   const react = {
+    memo: (component) => component,
     useCallback(callback, deps) {
       const i = index++;
       if (!frame[i] || !same(frame[i].deps, deps))
@@ -72,7 +73,7 @@ function assistantUI(
     return { remove: () => events.get(name).delete(fn) };
   };
   const appState = { currentState: "active", addEventListener: add };
-  const dialog = { showModal() {}, close() {} };
+  const dialog = { showModal() {}, close() {}, toggleAttribute() {} };
   const jsx = (type, props, key) => {
     if (typeof type === "function") {
       const id = `${type.name}:${key ?? ""}`;
@@ -145,6 +146,7 @@ function assistantUI(
     },
   }).outputText;
   const exports = {};
+  let presentation;
   runComponent(code, {
     exports,
     process,
@@ -156,6 +158,51 @@ function assistantUI(
     document,
     window,
     require(name) {
+      if (name === "./AssistantPresentation") {
+        if (presentation) return presentation;
+        presentation = {};
+        const code = ts.transpileModule(
+          fs.readFileSync(
+            "mobile/src/components/AssistantPresentation.tsx",
+            "utf8",
+          ),
+          {
+            compilerOptions: {
+              module: ts.ModuleKind.CommonJS,
+              target: ts.ScriptTarget.ES2020,
+              jsx: ts.JsxEmit.ReactJSX,
+            },
+          },
+        ).outputText;
+        runComponent(code, {
+          exports: presentation,
+          require(name) {
+            if (name === "react") return react;
+            if (name === "react/jsx-runtime") return { jsx, jsxs: jsx };
+            if (name === "@expo/vector-icons/Feather")
+              return { default: "Feather" };
+            if (name === "react-native")
+              return {
+                View: "View",
+                Text: "Text",
+                TouchableOpacity: "TouchableOpacity",
+                AppState: appState,
+                AccessibilityInfo: {
+                  addEventListener: add,
+                  isReduceMotionEnabled: async () => true,
+                },
+                Animated: {
+                  View: "Animated.View",
+                  Value: class {
+                    setValue() {}
+                  },
+                },
+              };
+            throw Error("Unexpected assistant presentation import: " + name);
+          },
+        });
+        return presentation;
+      }
       if (name === "./AppleAssistantTools")
         return { AppleAssistantTools: () => jsx("AppleAssistantTools", {}) };
       if (name === "./CommunicationManager")

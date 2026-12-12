@@ -356,7 +356,9 @@ export const ServerConfigModal: React.FC<ServerConfigModalProps> = ({
                 onPress={handleSave}
                 disabled={isSaving}
               >
-                <Text style={styles.saveText}>Save URL</Text>
+                <Text style={[styles.saveText, { color: theme.onPrimary }]}>
+                  Save URL
+                </Text>
               </TouchableOpacity>
             </View>
           </Pressable>
@@ -475,7 +477,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   saveText: {
-    color: "#ffffff",
     fontSize: 13,
     fontWeight: "700",
   },

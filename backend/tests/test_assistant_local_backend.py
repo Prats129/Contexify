@@ -136,17 +136,39 @@ class LocalBackendTests(unittest.TestCase):
 
         local.mount_web_client(app)
         with TestClient(app) as client:
-            self.assertIn("synthetic web client", client.get("/").text)
+            for route in ("/", "/c/saved-chat", "/uc/temporary-chat"):
+                page = client.get(route)
+                self.assertEqual(page.status_code, 200)
+                self.assertIn("synthetic web client", page.text)
             self.assertEqual(client.get("/assets/capture.js").status_code, 200)
             self.assertEqual(
                 client.get("/api/v1/health").json(), {"status": "synthetic"}
             )
             for path in (
                 "/api/v1/missing",
+                "/assets/missing.js",
+                "/c/nested/unmatched",
                 "/private-test-state.txt",
                 "/%2e%2e/private-test-state.txt",
             ):
                 self.assertEqual(client.get(path).status_code, 404)
+
+    def test_web_evaluation_routes_search_without_enabling_other_capabilities(self):
+        from app.schemas.chat import ChatMode, ChatRequest
+
+        for enabled, mode, message, expected in (
+            (True, ChatMode.WEB_SEARCH, "NASA Artemis overview", ChatMode.WEB_SEARCH),
+            (True, ChatMode.AUTO, "Latest Artemis news", ChatMode.WEB_SEARCH),
+            (True, ChatMode.AUTO, "Hello", ChatMode.AUTO),
+            (True, ChatMode.AUTO, "Generate an image of the moon", ChatMode.AUTO),
+            (False, ChatMode.AUTO, "Latest Artemis news", ChatMode.AUTO),
+        ):
+            with self.subTest(enabled=enabled, mode=mode, message=message):
+                routing = local.saved_text_routing(enabled)
+                self.assertEqual(
+                    routing.choose_route(ChatRequest(message=message), mode, [], []),
+                    (expected, None),
+                )
 
     @unittest.skipUnless(os.name == "nt", "Windows user protection is required")
     def test_protected_key_is_validated_reused_and_never_replaced(self):

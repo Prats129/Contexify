@@ -134,7 +134,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
         createPortal(
           <div
             ref={popoverRef}
-            className="fixed w-64 bg-(--bg-card) border border-(--border-hover) rounded-xl shadow-2xl z-1000 p-2 flex flex-col gap-1 backdrop-blur-xl animate-[popoverIn_0.18s_ease-out]"
+            className="fixed w-64 bg-(--bg-card) border border-(--border-hover) rounded-xl shadow-2xl z-1000 p-2 flex flex-col gap-1  animate-[popoverIn_0.18s_ease-out]"
             style={{
               left: `${menuPosition.left}px`,
               bottom: `${menuPosition.bottom}px`,
@@ -189,7 +189,7 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
               <span>Log out</span>
             </button>
           </div>,
-          document.body,
+          buttonRef.current?.closest("dialog") ?? document.body,
         )}
 
       {/* Bottom Profile Trigger Pill */}
@@ -203,6 +203,8 @@ export const UserProfileCard: React.FC<UserProfileCardProps> = ({
         } ${isMenuOpen ? "border-primary-theme" : ""}`}
         onClick={handleToggleMenu}
         title="Account & Settings"
+        aria-label="Account & Settings"
+        aria-expanded={isMenuOpen}
       >
         {currentUser.avatar_url && !avatarLoadError ? (
           <img

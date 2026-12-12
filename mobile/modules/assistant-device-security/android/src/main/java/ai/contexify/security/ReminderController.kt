@@ -113,7 +113,7 @@ internal class ReminderController(
     onMain { active(ticket); binding(origin, user, installation) }
     return result.toString()
   }
-  private fun confirm(message: String, expiry: Double, ticket: Long, validate: () -> Unit = {}): Boolean {
+  private fun confirm(message: String, expiry: Double, ticket: Long, destructive: Boolean = false, validate: () -> Unit = {}): Boolean {
     val completed = CountDownLatch(1)
     val approved = AtomicBoolean(false)
     val valid = AtomicBoolean(true)
@@ -133,6 +133,7 @@ internal class ReminderController(
         setOnTouchListener { _, event -> (event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) != 0 }
       }
       main.postDelayed(timeout, (expiry * 1000 - System.currentTimeMillis()).toLong().coerceIn(1, 60000))
+      shown.applyStudioApprovalStyle(destructive)
     }
     if (!completed.await(61, TimeUnit.SECONDS)) { valid.set(false); main.post { dialog?.dismiss() }; return false }
     return approved.get() && ticket == generation.get()
@@ -214,7 +215,8 @@ internal class ReminderController(
         .put("challenge_id", value.getString("challenge_id")).put("signature", sign(installation, bytes))
       val challenge = request("/authorization-challenge", JSONObject().put("expected_revision", 1))
       val authorization = envelope(challenge, "authorize", 1)
-      if (!confirm(message, challenge.getDouble("expires_at"), ticket) {
+      val destructive = kind == "cancel" || kind == "delete_saved" || storageMode == "device_only"
+      if (!confirm(message, challenge.getDouble("expires_at"), ticket, destructive) {
           binding(origin, user, installation)
           selected?.let { entry -> check(vault.read(requireNotNull(selectedOwner), entry.id) == entry) }
           resolved?.let { schedule -> check(schedule.occurrences.first() > System.currentTimeMillis() + 1000) }

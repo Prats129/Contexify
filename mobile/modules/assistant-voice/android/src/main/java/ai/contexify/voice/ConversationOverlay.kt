@@ -5,7 +5,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -80,7 +83,7 @@ internal class ConversationOverlay(private val context: Context, private val onO
   }
 
   private fun appearance(view: FrameLayout) {
-    (view.getChildAt(0) as TextView).text = if (muted) "Ⅱ" else "≋"
+    (view.getChildAt(0) as VoiceMark).update(muted)
     view.getChildAt(1).visibility = if (approvalPending) View.VISIBLE else View.GONE
     view.contentDescription = when {
       approvalPending -> "Action confirmation required. Return to Contexify to review"
@@ -114,14 +117,8 @@ internal class ConversationOverlay(private val context: Context, private val onO
     val view = FrameLayout(context).apply {
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
       isFocusable = true
-      addView(TextView(context).apply {
-        textSize = 32f
-        typeface = Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
+      addView(VoiceMark(context).apply {
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-          intArrayOf(Color.rgb(110, 194, 255), Color.rgb(60, 87, 213))).apply { cornerRadius = size.toFloat() }
       }, FrameLayout.LayoutParams(size, size))
       addView(TextView(context).apply {
         text = "!"
@@ -132,7 +129,7 @@ internal class ConversationOverlay(private val context: Context, private val onO
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         background = GradientDrawable().apply {
           shape = GradientDrawable.OVAL
-          setColor(Color.rgb(159, 37, 56))
+          setColor(Color.rgb(146, 57, 69))
           setStroke(dp(2), Color.WHITE)
         }
       }, FrameLayout.LayoutParams(dp(22), dp(22), Gravity.TOP or Gravity.END))
@@ -189,6 +186,53 @@ internal class ConversationOverlay(private val context: Context, private val onO
     } catch (_: Exception) {
       // Permission can be revoked at any time. Notification controls still work.
       hide()
+    }
+  }
+
+  private class VoiceMark(context: Context) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var muted = false
+
+    fun update(value: Boolean) {
+      if (muted == value) return
+      muted = value
+      invalidate()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+      super.onConfigurationChanged(newConfig)
+      invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+      super.onDraw(canvas)
+      val dp = resources.displayMetrics.density
+      val x = width / 2f
+      val y = height / 2f
+      val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+        Configuration.UI_MODE_NIGHT_YES
+      paint.color = if (dark) 0xff526b82.toInt() else 0xffcbd5dd.toInt()
+      canvas.drawCircle(x, y, 27 * dp, paint)
+      paint.color = if (dark) 0xff182839.toInt() else Color.WHITE
+      canvas.drawCircle(x, y, 26 * dp, paint)
+      paint.color = if (dark) 0xffafcaff.toInt() else 0xff164daa.toInt()
+      if (muted) {
+        bar(canvas, x - 4 * dp, y, 14f, dp)
+        bar(canvas, x + 4 * dp, y, 14f, dp)
+      } else {
+        heights.forEachIndexed { index, height ->
+          bar(canvas, x + (index - 2) * 5 * dp, y, height, dp)
+        }
+      }
+    }
+
+    private fun bar(canvas: Canvas, x: Float, y: Float, height: Float, dp: Float) {
+      val halfHeight = height * dp / 2
+      canvas.drawRoundRect(x - dp, y - halfHeight, x + dp, y + halfHeight, dp, dp, paint)
+    }
+
+    private companion object {
+      val heights = floatArrayOf(8f, 14f, 20f, 13f, 8f)
     }
   }
 }

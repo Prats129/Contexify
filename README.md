@@ -125,7 +125,7 @@ The [development guide](docs/development.md) covers macOS and Linux setup and en
 
 ## Project status
 
-Live voice and shared chat history have been tested in local Android and browser environments. The updated Android Talk and Hands-free controls passed focused automated checks and require a new test APK for phone verification. The Live music playback retest and public release are also pending. See the [Assistant guide](docs/assistant/current-capabilities.md#test-status) for the test record.
+The maintainer completed local manual acceptance of the Studio redesign on Web and Android, including the Assistant interfaces. Scenario-specific device checks and public release remain separate. See the [Assistant guide](docs/assistant/current-capabilities.md#test-status) for the test record.
 
 [Contributor guidance](AGENTS.md) and the [docs index](docs/project-overview.md) cover repository conventions and project records.
 

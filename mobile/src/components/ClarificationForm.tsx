@@ -36,7 +36,7 @@ export function ClarificationForm({
           change();
         }}
         style={{
-          minHeight: 44,
+          minHeight: 48,
           justifyContent: "center",
           padding: 8,
           borderWidth: 1,
@@ -121,7 +121,7 @@ export function ClarificationForm({
         placeholder="Whole-number amount"
         placeholderTextColor={theme.textMuted}
         style={{
-          minHeight: 44,
+          minHeight: 48,
           color: theme.textMain,
           padding: 8,
           borderWidth: 1,
@@ -141,7 +141,7 @@ export function ClarificationForm({
             accessibilityState={{ checked: consent, disabled: busy }}
             disabled={busy}
             onPress={() => setConsent(!consent)}
-            style={{ minHeight: 44, justifyContent: "center" }}
+            style={{ minHeight: 48, justifyContent: "center" }}
           >
             <Text style={{ color: theme.textMain }}>
               {consent ? "☑" : "☐"} Allow one local media-volume reading for
@@ -159,7 +159,7 @@ export function ClarificationForm({
         disabled={busy}
         accessibilityState={{ disabled: busy }}
         onPress={submit}
-        style={{ minHeight: 44, justifyContent: "center" }}
+        style={{ minHeight: 48, justifyContent: "center" }}
       >
         <Text style={{ color: theme.textMain }}>Review clarified command</Text>
       </TouchableOpacity>

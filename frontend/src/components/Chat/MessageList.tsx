@@ -8,20 +8,17 @@ import React, {
 } from "react";
 import {
   LuSparkles,
-  LuListTodo,
-  LuCpu,
-  LuTarget,
   LuArrowDown,
   LuGhost,
   LuLoaderCircle,
 } from "react-icons/lu";
 import { MessageItem } from "./MessageItem";
 import { ChatPromptTimeline } from "./ChatPromptTimeline";
+import type { ChatSource } from "./chatSources";
 import type {
   Message,
   StreamingMessageState,
   User,
-  Citation,
   MediaAttachment,
 } from "../../types";
 
@@ -38,14 +35,16 @@ interface MessageListProps {
   messages: Message[];
   streamingMessage: StreamingMessageState | null;
   onSelectPrompt: (prompt: string) => void;
+  showVoicePrompt?: boolean;
+  showWelcome?: boolean;
+  showEmptyConversation?: boolean;
   currentUser?: User | null;
   activeSourcesMessageId?: string;
   onToggleSources?: (
     msgId: string,
-    citations: Citation[],
+    sources: ChatSource[],
     queryTitle?: string,
   ) => void;
-  activeSources?: boolean;
   isTemporaryChat?: boolean;
   onToggleTemporaryChat?: () => void;
   onUseAsReference?: (media: MediaAttachment) => void;
@@ -68,10 +67,12 @@ export const MessageList: React.FC<MessageListProps> = ({
   messages,
   streamingMessage,
   onSelectPrompt,
+  showVoicePrompt = false,
+  showWelcome = true,
+  showEmptyConversation = false,
   currentUser,
   activeSourcesMessageId,
   onToggleSources,
-  activeSources,
   isTemporaryChat = false,
   onToggleTemporaryChat,
   onUseAsReference,
@@ -80,7 +81,6 @@ export const MessageList: React.FC<MessageListProps> = ({
   onJumpToMessage,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const scrollEndRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef(true);
   const contentRef = useRef<HTMLDivElement>(null);
   const positionedRef = useRef(false);
@@ -222,8 +222,10 @@ export const MessageList: React.FC<MessageListProps> = ({
           return;
         }
       }
-      scrollEndRef.current?.scrollIntoView({
-        behavior: smooth ? "smooth" : "auto",
+      const container = containerRef.current;
+      container?.scrollTo({
+        top: container.scrollHeight,
+        behavior: smooth ? "smooth" : "instant",
       });
       isAtBottomRef.current = true;
       setShowScrollButton(false);
@@ -247,10 +249,16 @@ export const MessageList: React.FC<MessageListProps> = ({
       const el =
         document.getElementById(`msg-${cleanId}`) ||
         document.getElementById(cleanId);
-      if (el) {
-        el.scrollIntoView({
+      const viewport = containerRef.current;
+      if (el && viewport?.contains(el)) {
+        const messageBounds = el.getBoundingClientRect();
+        viewport.scrollTo({
+          top:
+            viewport.scrollTop +
+            messageBounds.top -
+            viewport.getBoundingClientRect().top -
+            (viewport.clientHeight - messageBounds.height) / 2,
           behavior: "smooth",
-          block: "center",
         });
         if (highlightTimerRef.current) {
           clearTimeout(highlightTimerRef.current);
@@ -338,7 +346,7 @@ export const MessageList: React.FC<MessageListProps> = ({
       isAtBottomRef.current ||
       userSent
     ) {
-      scrollEndRef.current?.scrollIntoView({ behavior: "auto" });
+      container.scrollTop = container.scrollHeight;
       isAtBottomRef.current = !hasNewerHistory;
       latestRequestedRef.current = false;
     }
@@ -356,18 +364,20 @@ export const MessageList: React.FC<MessageListProps> = ({
   useEffect(() => {
     if (!contentRef.current || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => {
-      if (isAtBottomRef.current && !loadingRef.current)
-        scrollEndRef.current?.scrollIntoView({ behavior: "auto" });
+      const container = containerRef.current;
+      if (container && isAtBottomRef.current && !loadingRef.current)
+        container.scrollTop = container.scrollHeight;
     });
     observer.observe(contentRef.current);
     if (containerRef.current) observer.observe(containerRef.current);
     return () => observer.disconnect();
   }, []);
 
-  const showWelcome = messages.length === 0 && !streamingMessage;
+  const isEmpty =
+    messages.length === 0 && !streamingMessage && !historyLoadingDirection;
 
   return (
-    <div className="relative flex-1 overflow-hidden flex flex-col w-full">
+    <div className="studio-message-list relative flex-1 min-h-0 overflow-hidden flex flex-col w-full">
       {historyLoadingDirection && (
         <div
           role="status"
@@ -408,16 +418,14 @@ export const MessageList: React.FC<MessageListProps> = ({
           }
         }}
         tabIndex={0}
-        className="flex-1 overflow-y-auto px-2 sm:px-6 py-4 md:py-6 w-full flex flex-col items-center"
+        className="chat-scroll flex-1 overflow-y-auto py-3 w-full"
       >
         <div
           ref={contentRef}
-          className={`w-full flex flex-col gap-5 ${
-            activeSources ? "max-w-4xl lg:mr-auto lg:ml-4" : "max-w-3xl"
-          }`}
+          className="studio-message-stack studio-width flex flex-col gap-3"
         >
           {/* ChatGPT-style Dedicated Temporary Chat Screen */}
-          {isTemporaryChat && showWelcome ? (
+          {isTemporaryChat && showWelcome && isEmpty ? (
             <div className="my-auto flex flex-col items-center text-center p-8 sm:p-10 border border-amber-500/30 bg-amber-500/5 rounded-3xl max-w-xl mx-auto shadow-xl animate-in fade-in zoom-in-95">
               <div className="w-16 h-16 rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-600 text-3xl mb-4 shadow-xs">
                 <LuGhost size={32} className="animate-pulse" />
@@ -468,58 +476,25 @@ export const MessageList: React.FC<MessageListProps> = ({
                 </button>
               </div>
             </div>
-          ) : showWelcome ? (
-            <div className="my-auto flex flex-col items-center text-center p-8 border border-(--border-subtle) bg-(--bg-card) rounded-3xl max-w-2xl mx-auto shadow-xl">
-              <div className="w-12 h-12 rounded-2xl bg-primary-light-theme border border-primary-theme flex items-center justify-center text-primary-theme text-2xl mb-4">
-                <LuSparkles size={24} />
+          ) : showWelcome && isEmpty ? (
+            <div className="studio-welcome py-3">
+              <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+                <img
+                  src="/logo.png"
+                  alt=""
+                  className="w-11 h-8 object-contain shrink-0"
+                />
+                <h1 className="text-[clamp(1.75rem,3.1vw,2.75rem)] leading-tight tracking-tight font-bold">
+                  What would you like to explore?
+                </h1>
               </div>
-              <h2 className="text-xl md:text-2xl font-bold text-(--text-main) mb-2">
-                Welcome to Enterprise Knowledge AI
-              </h2>
-              <p className="text-xs md:text-sm text-(--text-muted) leading-relaxed mb-6 max-w-lg">
-                Upload documents to ask grounded questions with verifiable
-                source citations, or switch to Live Web Search mode.
+              <p className="mt-2 text-(--text-muted)">
+                Ask a question, work with a file
+                {showVoicePrompt ? ", or start a voice conversation." : "."}
               </p>
-
-              <div className="flex flex-wrap items-center justify-center gap-2">
-                <button
-                  type="button"
-                  className="flex items-center gap-2 px-3 py-2 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) rounded-xl text-xs cursor-pointer"
-                  onClick={() =>
-                    onSelectPrompt(
-                      "Summarize the core topics covered in the uploaded document.",
-                    )
-                  }
-                >
-                  <LuListTodo size={14} className="text-primary-theme" />{" "}
-                  Summarize document
-                </button>
-                <button
-                  type="button"
-                  className="flex items-center gap-2 px-3 py-2 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) rounded-xl text-xs cursor-pointer"
-                  onClick={() =>
-                    onSelectPrompt(
-                      "What are the key technical concepts mentioned here?",
-                    )
-                  }
-                >
-                  <LuCpu size={14} className="text-primary-theme" /> Key
-                  concepts
-                </button>
-                <button
-                  type="button"
-                  className="flex items-center gap-2 px-3 py-2 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) rounded-xl text-xs cursor-pointer"
-                  onClick={() =>
-                    onSelectPrompt(
-                      "List any critical guidelines or rules stated in the text.",
-                    )
-                  }
-                >
-                  <LuTarget size={14} className="text-primary-theme" /> Rules &
-                  guidelines
-                </button>
-              </div>
             </div>
+          ) : showEmptyConversation && isEmpty ? (
+            <p className="py-3 text-sm text-(--text-muted)">No messages yet.</p>
           ) : null}
 
           {messages.map((msg, idx) => {
@@ -554,13 +529,20 @@ export const MessageList: React.FC<MessageListProps> = ({
                 queryTitle={precedingUserQuery}
                 isSourcesActive={isThisSourceActive}
                 onToggleSources={
-                  onToggleSources && msg.citations && msg.citations.length > 0
-                    ? () =>
-                        onToggleSources(
-                          msg.id,
-                          msg.citations!,
-                          precedingUserQuery,
-                        )
+                  onToggleSources
+                    ? (sources) => {
+                        const searches = msg.metadata?.searches?.filter(
+                          (search) =>
+                            search.status === "complete" &&
+                            search.sources?.length,
+                        );
+                        const query = searches?.length
+                          ? searches.length === 1
+                            ? searches[0].query
+                            : undefined
+                          : precedingUserQuery;
+                        onToggleSources(msg.id, sources, query);
+                      }
                     : undefined
                 }
                 onUseAsReference={onUseAsReference}
@@ -590,22 +572,18 @@ export const MessageList: React.FC<MessageListProps> = ({
               queryTitle={messages[messages.length - 1]?.content || ""}
               isSourcesActive={activeSourcesMessageId === "streaming"}
               onToggleSources={
-                onToggleSources &&
-                streamingMessage.citations &&
-                streamingMessage.citations.length > 0
-                  ? (cits) =>
+                onToggleSources
+                  ? (sources) =>
                       onToggleSources(
                         "streaming",
-                        cits,
-                        messages[messages.length - 1]?.content || "",
+                        sources,
+                        messages[messages.length - 1]?.content,
                       )
                   : undefined
               }
               onUseAsReference={onUseAsReference}
             />
           )}
-
-          <div ref={scrollEndRef} />
         </div>
       </div>
 
@@ -627,7 +605,7 @@ export const MessageList: React.FC<MessageListProps> = ({
         <button
           type="button"
           onClick={() => scrollToBottom(true)}
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-8 h-8 rounded-full bg-primary-theme text-white shadow-lg flex items-center justify-center cursor-pointer hover:opacity-90 active:opacity-100"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-8 h-8 rounded-full bg-primary-theme text-(--color-on-primary) shadow-lg flex items-center justify-center cursor-pointer hover:opacity-90 active:opacity-100"
           title="Scroll to latest message"
           aria-label="Scroll to latest message"
         >

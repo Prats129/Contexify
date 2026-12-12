@@ -16,6 +16,8 @@ export function ClarificationForm({
   const [amount, setAmount] = useState("");
   const [unit, setUnit] = useState("");
   const [error, setError] = useState("");
+  const fieldClass =
+    "mt-1 block min-h-11 w-full rounded-lg border border-(--outline-control) bg-(--bg-input) px-2 text-sm";
   function reset() {
     setError("");
   }
@@ -45,6 +47,7 @@ export function ClarificationForm({
         Target
         <select
           aria-label="Clarification target"
+          className={fieldClass}
           value={target}
           onChange={(event) => {
             reset();
@@ -62,6 +65,7 @@ export function ClarificationForm({
       {pending.previousTarget && (
         <button
           type="button"
+          className="studio-assistant-button"
           onClick={() => {
             reset();
             setTarget(pending.previousTarget!);
@@ -74,6 +78,7 @@ export function ClarificationForm({
         Change
         <select
           aria-label="Clarification operation"
+          className={fieldClass}
           value={operation}
           onChange={(event) => {
             reset();
@@ -91,6 +96,7 @@ export function ClarificationForm({
         Amount
         <input
           aria-label="Clarification amount"
+          className={fieldClass}
           inputMode="numeric"
           maxLength={3}
           value={amount}
@@ -105,6 +111,7 @@ export function ClarificationForm({
           Units
           <select
             aria-label="Clarification units"
+            className={fieldClass}
             value={unit}
             onChange={(event) => {
               reset();
@@ -123,7 +130,11 @@ export function ClarificationForm({
           choose an exact percentage here.
         </p>
       )}
-      <button type="button" onClick={submit}>
+      <button
+        type="button"
+        className="studio-assistant-button studio-assistant-primary"
+        onClick={submit}
+      >
         Review clarified command
       </button>
       {error && <p role="status">{error}</p>}

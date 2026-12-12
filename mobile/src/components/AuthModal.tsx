@@ -492,7 +492,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     <Ionicons
                       name="shield-checkmark"
                       size={14}
-                      color="#ffffff"
+                      color={theme.onPrimary}
                     />
                   </View>
                   <Text style={[styles.title, { color: theme.textMain }]}>
@@ -746,9 +746,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     activeOpacity={0.8}
                   >
                     {loading ? (
-                      <ActivityIndicator color="#ffffff" size="small" />
+                      <ActivityIndicator color={theme.onPrimary} size="small" />
                     ) : (
-                      <Text style={styles.submitBtnText}>Sign In</Text>
+                      <Text style={[styles.submitBtnText, { color: theme.onPrimary }]}>Sign In</Text>
                     )}
                   </TouchableOpacity>
                 </View>
@@ -795,9 +795,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       activeOpacity={0.8}
                     >
                       {loading ? (
-                        <ActivityIndicator color="#ffffff" size="small" />
+                        <ActivityIndicator color={theme.onPrimary} size="small" />
                       ) : (
-                        <Text style={styles.submitBtnText}>
+                        <Text style={[styles.submitBtnText, { color: theme.onPrimary }]}>
                           Send One-Time Code
                         </Text>
                       )}
@@ -853,9 +853,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         activeOpacity={0.8}
                       >
                         {loading ? (
-                          <ActivityIndicator color="#ffffff" size="small" />
+                          <ActivityIndicator color={theme.onPrimary} size="small" />
                         ) : (
-                          <Text style={styles.submitBtnText}>
+                          <Text style={[styles.submitBtnText, { color: theme.onPrimary }]}>
                             Verify & Sign In
                           </Text>
                         )}
@@ -1062,14 +1062,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     activeOpacity={0.8}
                   >
                     {loading ? (
-                      <ActivityIndicator color="#ffffff" size="small" />
+                      <ActivityIndicator color={theme.onPrimary} size="small" />
                     ) : (
                       <Text
                         style={[
                           styles.submitBtnText,
                           {
                             color: isRegisterValid
-                              ? "#ffffff"
+                              ? theme.onPrimary
                               : theme.textMuted,
                           },
                         ]}

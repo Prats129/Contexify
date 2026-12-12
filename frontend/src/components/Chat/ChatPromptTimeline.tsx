@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useId } from "react";
 import { LuChevronUp, LuChevronDown } from "react-icons/lu";
 
 export interface PromptItem {
@@ -27,189 +27,151 @@ export const ChatPromptTimeline: React.FC<ChatPromptTimelineProps> = ({
   hasNext,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panelId = useId();
   const timelineRef = useRef<HTMLDivElement>(null);
-  const popoverListRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const activeItemRef = useRef<HTMLButtonElement>(null);
 
-  // Dismiss on click outside
+  const closePanel = (restoreFocus: boolean) => {
+    setIsOpen(false);
+    if (restoreFocus) toggleRef.current?.focus({ preventScroll: true });
+  };
+
   useEffect(() => {
     if (!isOpen) return;
-    const handleOutsideClick = (e: MouseEvent | TouchEvent) => {
-      if (
-        timelineRef.current &&
-        !timelineRef.current.contains(e.target as Node)
-      ) {
+    const dismissOutside = (event: PointerEvent) => {
+      if (!timelineRef.current?.contains(event.target as Node))
         setIsOpen(false);
-      }
     };
-    document.addEventListener("mousedown", handleOutsideClick);
-    document.addEventListener("touchstart", handleOutsideClick);
-    return () => {
-      document.removeEventListener("mousedown", handleOutsideClick);
-      document.removeEventListener("touchstart", handleOutsideClick);
-    };
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => document.removeEventListener("pointerdown", dismissOutside);
   }, [isOpen]);
 
-  // Clear hover timer
-  const cancelHide = useCallback(() => {
-    if (hideTimeoutRef.current) {
-      clearTimeout(hideTimeoutRef.current);
-      hideTimeoutRef.current = null;
-    }
-  }, []);
-
-  const handleMouseEnter = useCallback(() => {
-    cancelHide();
-    setIsOpen(true);
-  }, [cancelHide]);
-
-  const handleMouseLeave = useCallback(() => {
-    cancelHide();
-    hideTimeoutRef.current = setTimeout(() => {
-      setIsOpen(false);
-    }, 280);
-  }, [cancelHide]);
-
-  // Keep active item scrolled into view inside the popover list
   useEffect(() => {
-    if (isOpen && activeItemRef.current && popoverListRef.current) {
-      activeItemRef.current.scrollIntoView({
-        block: "nearest",
-        behavior: "smooth",
-      });
-    }
+    const list = listRef.current;
+    const item = activeItemRef.current;
+    if (!isOpen || !list || !item) return;
+    const bounds = list.getBoundingClientRect();
+    const row = item.getBoundingClientRect();
+    if (row.top < bounds.top) list.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom)
+      list.scrollTop += row.bottom - bounds.bottom;
   }, [isOpen, activePromptId]);
 
-  // If there's less than 2 prompts, don't show the timeline
-  if (!prompts || prompts.length < 2) {
-    return null;
-  }
+  if (prompts.length < 2) return null;
+
+  const tickCount = Math.min(prompts.length, 10);
+  const activeIndex = prompts.findIndex(
+    (prompt) => prompt.id === activePromptId,
+  );
+  const activeTick =
+    activeIndex < 0
+      ? -1
+      : Math.round((activeIndex * (tickCount - 1)) / (prompts.length - 1));
+  const navigationButton =
+    "grid size-8 pointer-coarse:size-11 place-items-center rounded-lg hover:bg-(--border-subtle) disabled:opacity-35";
 
   return (
-    <div
-      ref={timelineRef}
-      className="fixed right-2 md:right-3.5 top-1/2 -translate-y-1/2 z-30 select-none flex items-center transition-all duration-200"
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
-    >
-      {/* Floating Flyout Popover Menu (ChatGPT Style) */}
-      {isOpen && (
-        <div className="absolute right-7 top-1/2 -translate-y-1/2 w-72 sm:w-84 max-w-[calc(100vw-3rem)] p-2 rounded-2xl bg-(--bg-card) text-(--text-main) backdrop-blur-md border border-(--border-hover) shadow-lg dark:shadow-[0_12px_40px_rgba(0,0,0,0.55)] transition-all duration-200 animate-in fade-in zoom-in-95 flex flex-col gap-1 z-40">
-          {/* Header Navigation Controls (Scroll Up / Down) */}
-          <div className="flex items-center justify-between px-2 py-1 border-b border-(--border-subtle) text-[11px] font-medium text-(--text-muted)">
-            <span>Prompts ({prompts.length})</span>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNavigatePrev();
-                }}
-                disabled={!hasPrev}
-                className={`p-1 rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary) ${
-                  hasPrev
-                    ? "hover:bg-(--border-subtle) hover:text-(--text-main) text-(--text-muted)"
-                    : "opacity-30 cursor-not-allowed"
-                }`}
-                title="Previous prompt"
-                aria-label="Previous prompt"
-              >
-                <LuChevronUp size={14} />
-              </button>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNavigateNext();
-                }}
-                disabled={!hasNext}
-                className={`p-1 rounded-lg transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary) ${
-                  hasNext
-                    ? "hover:bg-(--border-subtle) hover:text-(--text-main) text-(--text-muted)"
-                    : "opacity-30 cursor-not-allowed"
-                }`}
-                title="Next prompt"
-                aria-label="Next prompt"
-              >
-                <LuChevronDown size={14} />
-              </button>
-            </div>
-          </div>
-
-          {/* Prompts List */}
-          <div
-            ref={popoverListRef}
-            className="flex flex-col gap-1 max-h-72 overflow-y-auto pr-1 custom-scrollbar py-1"
-          >
-            {prompts.map((prompt) => {
-              const isActive = prompt.id === activePromptId;
-              return (
-                <button
-                  key={prompt.id}
-                  ref={isActive ? activeItemRef : undefined}
-                  type="button"
-                  onClick={() => {
-                    onNavigateToPrompt(prompt.id);
-                    setIsOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 rounded-xl text-xs sm:text-[13px] leading-snug transition-all flex items-center gap-2 group cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary) ${
-                    isActive
-                      ? "bg-primary-light-theme text-(--text-main) font-medium shadow-xs"
-                      : "text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle)"
-                  }`}
-                  title={prompt.content}
-                  aria-current={isActive ? "location" : undefined}
-                >
-                  <span
-                    className={`shrink-0 w-1.5 h-1.5 rounded-full transition-all ${
-                      isActive
-                        ? "bg-primary-theme scale-125"
-                        : "bg-(--text-muted)"
-                    }`}
-                  />
-                  <span className="truncate flex-1">
-                    {prompt.content.trim() || `Prompt #${prompt.index + 1}`}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* Vertical Tick Lines Rail (ChatGPT Look & Feel) */}
+    <div className="pointer-events-none absolute inset-y-2 right-2 z-30 flex items-center md:right-3.5">
       <div
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="flex flex-col items-end gap-1.5 py-3 px-1.5 rounded-full cursor-pointer bg-(--bg-card) hover:bg-(--bg-input) backdrop-blur-xs border border-(--border-subtle) hover:border-(--border-hover) transition-all duration-200 shadow-sm group"
-        role="navigation"
-        aria-label="Chat prompt timeline"
+        ref={timelineRef}
+        className="contents"
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && isOpen) {
+            event.stopPropagation();
+            closePanel(true);
+          }
+        }}
       >
-        {prompts.map((prompt) => {
-          const isActive = prompt.id === activePromptId;
-          return (
-            <button
-              key={prompt.id}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onNavigateToPrompt(prompt.id);
-              }}
-              className="group/tick flex w-6 h-2 items-center justify-end cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--color-primary)"
-              title={`Jump to: ${prompt.content.substring(0, 50)}...`}
-              aria-label={`Jump to prompt ${prompt.index + 1}`}
-              aria-current={isActive ? "location" : undefined}
-            >
-              <div
-                className={`transition-all duration-200 rounded-full ${
-                  isActive
-                    ? "w-6 h-1 bg-(--text-main)"
-                    : "w-3 h-0.5 bg-(--text-muted) group-hover/tick:w-4 group-hover/tick:bg-(--text-main)"
-                }`}
+        <button
+          ref={toggleRef}
+          type="button"
+          aria-label={isOpen ? "Close prompts" : "Open prompts"}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? panelId : undefined}
+          title="Prompts"
+          className="pointer-events-auto flex min-h-11 w-9 flex-col items-end justify-center gap-1.5 rounded-full border border-(--border-subtle) bg-(--bg-card) px-1.5 py-3 shadow-sm hover:bg-(--bg-input) pointer-coarse:w-11"
+          onClick={() => setIsOpen((open) => !open)}
+        >
+          {prompts.slice(0, tickCount).map((prompt, index) => {
+            const isActive = index === activeTick;
+            return (
+              <span
+                key={prompt.id}
+                aria-hidden="true"
+                className={`rounded-full ${isActive ? "h-1 w-6 bg-(--text-main)" : "h-0.5 w-3 bg-(--text-muted)"}`}
               />
-            </button>
-          );
-        })}
+            );
+          })}
+        </button>
+
+        {isOpen && (
+          <nav
+            id={panelId}
+            aria-label="Chat prompts"
+            className="pointer-events-auto absolute right-full mr-1 flex max-h-full w-72 max-w-[min(21rem,calc(100vw-3.5rem))] flex-col gap-1 rounded-2xl border border-(--border-hover) bg-(--bg-card) p-2 shadow-lg sm:w-84"
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-(--border-subtle) px-2 py-0.5 text-[11px] font-medium text-(--text-muted)">
+              <span>Prompts ({prompts.length})</span>
+              <div className="flex">
+                <button
+                  type="button"
+                  disabled={!hasPrev}
+                  className={navigationButton}
+                  aria-label="Previous prompt"
+                  onClick={onNavigatePrev}
+                >
+                  <LuChevronUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  disabled={!hasNext}
+                  className={navigationButton}
+                  aria-label="Next prompt"
+                  onClick={onNavigateNext}
+                >
+                  <LuChevronDown size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={listRef}
+              className="flex min-h-0 max-h-72 flex-col gap-1 overflow-y-auto overscroll-contain py-1 pr-0.5"
+            >
+              {prompts.map((prompt) => {
+                const isActive = prompt.id === activePromptId;
+                const label =
+                  prompt.content.trim() || `Prompt #${prompt.index + 1}`;
+                return (
+                  <button
+                    key={prompt.id}
+                    ref={isActive ? activeItemRef : undefined}
+                    type="button"
+                    onClick={() => {
+                      onNavigateToPrompt(prompt.id);
+                      closePanel(true);
+                    }}
+                    className={`flex min-h-8 shrink-0 pointer-coarse:min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs leading-snug sm:text-[13px] focus-visible:-outline-offset-2 ${
+                      isActive
+                        ? "bg-primary-light-theme text-(--text-main) font-medium shadow-xs"
+                        : "text-(--text-muted) hover:bg-(--bg-app) hover:text-(--text-main)"
+                    }`}
+                    title={label}
+                    aria-current={isActive ? "location" : undefined}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`size-1.5 shrink-0 rounded-full ${isActive ? "scale-125 bg-primary-theme" : "bg-(--text-muted)"}`}
+                    />
+                    <span className="min-w-0 truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
     </div>
   );

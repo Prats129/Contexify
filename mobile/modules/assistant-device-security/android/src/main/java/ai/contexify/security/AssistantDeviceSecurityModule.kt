@@ -503,6 +503,7 @@ class AssistantDeviceSecurityModule : Module() {
         val remaining = ((envelope.fields.getDouble("expires_at") - System.currentTimeMillis() / 1000.0) * 1000)
           .toLong().coerceIn(1, 65000)
         mainHandler.postDelayed(expiry, remaining)
+        dialog.applyStudioApprovalStyle()
       } catch (error: Exception) {
         confirming = false
         confirmationDialog = null

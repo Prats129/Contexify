@@ -169,8 +169,6 @@ export const App: React.FC = () => {
     updateSessionTitle,
     updateSessionMode,
     removeSession,
-    ensureSessionInList,
-    setSessionsDirect,
   } = useChatSessions({
     userId: currentUser?.id ?? null,
     activeSessionId,
@@ -216,18 +214,38 @@ export const App: React.FC = () => {
     "login",
   );
   const [isAttachmentsModalOpen, setIsAttachmentsModalOpen] = useState(false);
-  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      return false;
-    }
-    const saved = localStorage.getItem("contexify_sidebar_open");
-    return saved !== null ? JSON.parse(saved) : true;
-  });
-
+  const [desktopSidebar, setDesktopSidebar] = useState(() =>
+    localStorage.getItem("contexify_sidebar_open"),
+  );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [desktop, setDesktop] = useState(
+    () => window.matchMedia("(min-width: 900px)").matches,
+  );
+  const [wide, setWide] = useState(
+    () => window.matchMedia("(min-width: 1120px)").matches,
+  );
+  useEffect(() => {
+    const desktopQuery = window.matchMedia("(min-width: 900px)");
+    const wideQuery = window.matchMedia("(min-width: 1120px)");
+    const onDesktop = () => {
+      setDesktop(desktopQuery.matches);
+      if (desktopQuery.matches) setDrawerOpen(false);
+    };
+    const onWide = () => setWide(wideQuery.matches);
+    desktopQuery.addEventListener("change", onDesktop);
+    wideQuery.addEventListener("change", onWide);
+    return () => {
+      desktopQuery.removeEventListener("change", onDesktop);
+      wideQuery.removeEventListener("change", onWide);
+    };
+  }, []);
+  const isSidebarOpen = desktop
+    ? desktopSidebar === null
+      ? wide
+      : desktopSidebar === "true"
+    : drawerOpen;
   const handleOpenUserModal = (tab: "login" | "register" = "login") => {
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      setIsSidebarOpen(false);
-    }
+    setDrawerOpen(false);
     setUserModalTab(tab);
     setIsUserModalOpen(true);
   };
@@ -279,11 +297,13 @@ export const App: React.FC = () => {
   );
 
   const handleToggleSidebar = () => {
-    setIsSidebarOpen((prev) => {
-      const next = !prev;
-      localStorage.setItem("contexify_sidebar_open", JSON.stringify(next));
-      return next;
-    });
+    if (!desktop) {
+      setDrawerOpen((open) => !open);
+      return;
+    }
+    const preference = String(!isSidebarOpen);
+    setDesktopSidebar(preference);
+    localStorage.setItem("contexify_sidebar_open", preference);
   };
 
   const handleToggleTemporaryChat = () => {
@@ -308,10 +328,9 @@ export const App: React.FC = () => {
       const entry = conversationStore.active;
       const request = ++entry.historyRequest;
       const before = entry.state;
-      if (typeof window !== "undefined" && window.innerWidth < 768)
-        setIsSidebarOpen(false);
+      setDrawerOpen(false);
       if (pushUrl) updateUrlForSession(sessionId, isUnauthenticated);
-      if (currentUser?.id && !isUnauthenticated)
+      if (currentUserRef.current?.id && !isUnauthenticated)
         localStorage.setItem("contexify_active_session", sessionId);
       if (entry.state.isSending || entry.preserveHistory) return;
       conversationStore.patch(entry, {
@@ -329,6 +348,7 @@ export const App: React.FC = () => {
           return;
         conversationStore.patch(entry, {
           isTemporaryChat: Boolean(history.session?.is_temporary),
+          historyTitle: history.session?.title ?? before.historyTitle,
           ...(entry.state.currentMode === before.currentMode &&
           history.session?.mode
             ? { currentMode: history.session.mode }
@@ -368,8 +388,9 @@ export const App: React.FC = () => {
           request === entry.historyRequest
         )
           conversationStore.patch(entry, {
-            historyError:
-              "Could not refresh this chat. Your current messages have been kept.",
+            historyError: entry.state.messages.length
+              ? "Could not refresh this chat. Your current messages have been kept."
+              : "Could not load this chat. Open it again to retry.",
           });
         if (
           authVersion === authVersionRef.current &&
@@ -378,8 +399,7 @@ export const App: React.FC = () => {
         ) {
           await showAlert({
             title: "History unavailable",
-            message:
-              "Could not refresh this chat. Your current messages have been kept. Please try again.",
+            message: entry.state.historyError ?? "Could not load this chat.",
           });
         }
         console.error("Failed to load session history:", error);
@@ -391,7 +411,7 @@ export const App: React.FC = () => {
           });
       }
     },
-    [currentUser, conversationStore, setActiveSessionId, showAlert],
+    [conversationStore, setActiveSessionId, showAlert],
   );
 
   const loadHistoryPage = async (
@@ -446,6 +466,7 @@ export const App: React.FC = () => {
         checkpoint &&
         history.messages.some((message) => loadedIds.has(message.id));
       conversationStore.patch(entry, {
+        historyTitle: history.session?.title ?? entry.state.historyTitle,
         ...mergeHistoryWindow(
           entry.state,
           history,
@@ -545,72 +566,15 @@ export const App: React.FC = () => {
     }
   };
 
-  // --- 3. Load Sessions when Logged In ---
-  const loadSessions = useCallback(
-    async (userId: string) => {
-      const authVersion = authVersionRef.current;
-      const origin = conversationStore.active;
-      const originId = origin.sessionId;
-      try {
-        const paginated = await apiService.listSessions(userId, {
-          limit: 12,
-          offset: 0,
-        });
-        const sessionList = paginated.sessions || [];
-        if (authVersion !== authVersionRef.current) return;
-        setSessionsDirect(sessionList);
-        if (
-          conversationStore.active !== origin ||
-          origin.sessionId !== originId
-        )
-          return;
-
-        const { sessionId: urlSessionId, isUnauthenticated } =
-          getUrlRouteInfo();
-
-        // If URL explicitly specifies a session ID (/c/:id or ?c=:id), select it
-        if (urlSessionId && !isUnauthenticated) {
-          const matchingUrlSession = sessionList.find(
-            (s) => s.id === urlSessionId,
-          );
-          if (matchingUrlSession) {
-            await selectSession(matchingUrlSession.id, false, false);
-            return;
-          }
-          // If not directly in list, attempt to fetch history directly (e.g. valid session)
-          try {
-            const hist = await apiService.getSessionHistory(urlSessionId);
-            if (
-              authVersion !== authVersionRef.current ||
-              conversationStore.active !== origin ||
-              origin.sessionId !== originId
-            )
-              return;
-            if (hist.session) {
-              ensureSessionInList(hist.session);
-              await selectSession(hist.session.id, false, false);
-              return;
-            }
-          } catch {
-            // If session doesn't exist, ignore and fallback to root new chat
-          }
-        }
-
-        // If on root '/', start on clean new chat (no ID in URL)
-        setActiveSessionId(null);
-        updateUrlForSession(null);
-      } catch (e) {
-        console.error("Failed to load user sessions:", e);
-      }
-    },
-    [selectSession, ensureSessionInList, setSessionsDirect],
-  );
-
+  // Restore the URL directly. Sidebar pagination is owned by useChatSessions.
+  const accountId = currentUser?.id;
   useEffect(() => {
-    if (currentUser?.id) {
-      loadSessions(currentUser.id);
+    if (!accountId) return;
+    const { sessionId, isUnauthenticated } = getUrlRouteInfo();
+    if (sessionId && !isUnauthenticated) {
+      void selectSession(sessionId, false);
     }
-  }, [currentUser, loadSessions]);
+  }, [accountId, selectSession]);
 
   // --- 4. Listen to Browser Back / Forward History Navigation ---
   useEffect(() => {
@@ -635,8 +599,7 @@ export const App: React.FC = () => {
 
   // --- 5. Start New Chat / Conversation ---
   const handleNewSession = () => {
-    if (typeof window !== "undefined" && window.innerWidth < 768)
-      setIsSidebarOpen(false);
+    setDrawerOpen(false);
     setActiveSessionId(null);
     setIsAttachmentsModalOpen(false);
     updateUrlForSession(null);
@@ -704,6 +667,12 @@ export const App: React.FC = () => {
 
     try {
       await apiService.updateSessionTitle(sessionId, trimmed);
+      const entry = conversationStore.active;
+      if (
+        entry.sessionId === sessionId &&
+        currentUserRef.current?.id === currentUser.id
+      )
+        conversationStore.patch(entry, { historyTitle: trimmed });
     } catch (e: unknown) {
       updateSessionTitle(sessionId, prevTitle);
       const err = e instanceof Error ? e.message : String(e);
@@ -1470,7 +1439,6 @@ export const App: React.FC = () => {
     localStorage.setItem("contexify_user", JSON.stringify(user));
     setIsUserModalOpen(false);
     setActiveSessionId(null);
-    await loadSessions(user.id);
   };
 
   const handleLoginWithOtp = async (usernameOrEmail: string, otp: string) => {
@@ -1481,7 +1449,6 @@ export const App: React.FC = () => {
     localStorage.setItem("contexify_user", JSON.stringify(user));
     setIsUserModalOpen(false);
     setActiveSessionId(null);
-    await loadSessions(user.id);
   };
 
   const handleGoogleAuth = async (data: GoogleAuthRequest) => {
@@ -1492,7 +1459,6 @@ export const App: React.FC = () => {
     localStorage.setItem("contexify_user", JSON.stringify(user));
     setIsUserModalOpen(false);
     setActiveSessionId(null);
-    await loadSessions(user.id);
   };
 
   const handleSendOtp = async (usernameOrEmail: string) => {
@@ -1533,7 +1499,6 @@ export const App: React.FC = () => {
     localStorage.setItem("contexify_user", JSON.stringify(user));
     setIsUserModalOpen(false);
     setActiveSessionId(null);
-    await loadSessions(user.id);
   };
 
   const handleUpdateProfile = async (
@@ -1594,21 +1559,22 @@ export const App: React.FC = () => {
     handleLogout();
   };
 
-  return (
-    <div className="flex h-dvh w-screen overflow-hidden bg-(--bg-app) text-(--text-main) font-sans relative">
-      {/* Mobile Drawer Backdrop Overlay */}
-      {isSidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs md:hidden animate-[fadeIn_0.15s_ease-out]"
-          onClick={() => setIsSidebarOpen(false)}
-          aria-hidden="true"
-        />
-      )}
+  const activeSessionTitle =
+    sessions.find((session) => session.id === activeSessionId)?.title ??
+    conversation.state.historyTitle;
 
+  return (
+    <div
+      data-navigation={
+        desktop ? (isSidebarOpen ? "expanded" : "compact") : "mobile"
+      }
+      className="studio-shell flex h-dvh w-full overflow-hidden bg-(--bg-app) text-(--text-main) font-sans relative"
+    >
       <Sidebar
         isOpen={isSidebarOpen}
         onToggleSidebar={handleToggleSidebar}
-        onCloseMobile={() => setIsSidebarOpen(false)}
+        drawer={!desktop}
+        onCloseMobile={() => setDrawerOpen(false)}
         currentUser={currentUser}
         onOpenUserModal={() => handleOpenUserModal("login")}
         onLogout={handleLogout}
@@ -1627,14 +1593,15 @@ export const App: React.FC = () => {
         activeSessionId={activeSessionId}
         onSelectSession={selectSession}
         onNewSession={handleNewSession}
-        onOpenAssistant={() => {
-          if (window.innerWidth < 768) setIsSidebarOpen(false);
-          if (!liveChatId) setIsAssistantOpen(true);
-        }}
         onDeleteSession={handleDeleteSession}
         onRenameSession={handleRenameSession}
         onOpenAttachmentsModal={
-          currentUser ? handleOpenAttachmentsModal : undefined
+          currentUser
+            ? () => {
+                setDrawerOpen(false);
+                handleOpenAttachmentsModal();
+              }
+            : undefined
         }
       />
 
@@ -1671,6 +1638,11 @@ export const App: React.FC = () => {
         currentUser={currentUser}
         onOpenUserModal={handleOpenUserModal}
         currentMode={currentMode}
+        conversationTitle={activeSessionTitle}
+        hasSavedConversation={Boolean(currentUser && activeSessionId)}
+        onOpenCommandPreview={
+          liveChatId ? undefined : () => setIsAssistantOpen(true)
+        }
         onModeChange={handleModeChange}
         messages={displayedMessages}
         streamingMessage={streamingMessage}
@@ -1753,8 +1725,24 @@ export const App: React.FC = () => {
           }}
           onClose={() => {
             setLiveChatId(null);
-            if (conversationStore.active.sessionId === liveChatId)
-              void loadHistoryPage("latest", undefined, true);
+            const restoreTalkFocus = () => {
+              requestAnimationFrame(() => {
+                if (document.activeElement === document.body) {
+                  document
+                    .querySelector<HTMLElement>(
+                      '[aria-label="Start live voice conversation"]',
+                    )
+                    ?.focus({ preventScroll: true });
+                }
+              });
+            };
+            if (conversationStore.active.sessionId === liveChatId) {
+              void loadHistoryPage("latest", undefined, true).finally(
+                restoreTalkFocus,
+              );
+            } else {
+              restoreTalkFocus();
+            }
           }}
         />
       )}
@@ -1784,9 +1772,7 @@ export const App: React.FC = () => {
         onClose={() => setIsAttachmentsModalOpen(false)}
         currentUser={currentUser}
         activeSessionId={activeSessionId}
-        activeSessionTitle={
-          sessions.find((s) => s.id === activeSessionId)?.title || undefined
-        }
+        activeSessionTitle={activeSessionTitle || undefined}
         onAttachMedia={handleAttachMediaFromModal}
         onAttachDocument={handleAttachDocumentFromModal}
         onAssetDeleted={handleAssetDeletedFromModal}

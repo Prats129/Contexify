@@ -430,8 +430,8 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
               onPress={() => handleAttachItem(item)}
               activeOpacity={0.8}
             >
-              <Feather name="plus" size={13} color="#fff" />
-              <Text style={styles.attachButtonText}>Attach</Text>
+              <Feather name="plus" size={13} color={theme.onPrimary} />
+              <Text style={[styles.attachButtonText, { color: theme.onPrimary }]}>Attach</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -923,8 +923,8 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
                     }}
                     activeOpacity={0.85}
                   >
-                    <Feather name="plus" size={17} color="#fff" />
-                    <Text style={styles.lightboxAttachBtnText}>
+                    <Feather name="plus" size={17} color={theme.onPrimary} />
+                    <Text style={[styles.lightboxAttachBtnText, { color: theme.onPrimary }]}>
                       Attach to Current Chat
                     </Text>
                   </TouchableOpacity>
@@ -1360,7 +1360,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   lightboxAttachBtnText: {
-    color: "#fff",
     fontSize: 14,
     fontWeight: "700",
   },

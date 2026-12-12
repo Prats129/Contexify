@@ -122,6 +122,7 @@ internal class ReviewedHandoffExecutor(
         setOnTouchListener { _, event -> (event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) != 0 }
       }
       main.postDelayed(timeout, (expiry * 1000 - System.currentTimeMillis()).toLong().coerceIn(1, 60000))
+      shown.applyStudioApprovalStyle()
     }
     if (!done.await(61, TimeUnit.SECONDS)) { valid.set(false); main.post { dialog?.dismiss() }; return false }
     return approved.get() && ticket == generation.get()

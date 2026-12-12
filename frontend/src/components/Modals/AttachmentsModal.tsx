@@ -1,3 +1,4 @@
+import { ModalSurface } from "./ModalSurface";
 import React, { useState, useEffect, useCallback } from "react";
 import {
   LuX,
@@ -159,23 +160,6 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
     }
   }, [isOpen, scope, activeTab, debouncedSearch]);
 
-  // Escape key handler
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (previewAsset) {
-          setPreviewAsset(null);
-        } else if (isOpen) {
-          onClose();
-        }
-      }
-    };
-    if (isOpen) {
-      window.addEventListener("keydown", handleKeyDown);
-    }
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, previewAsset, onClose]);
-
   const handleCopyPrompt = async (
     prompt: string,
     id: string,
@@ -297,31 +281,32 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
   if (!isOpen || !currentUser) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-black/75 backdrop-blur-md animate-[fadeIn_0.15s_ease-out]"
-      onClick={onClose}
+    <ModalSurface
+      label="Media and files"
+      onClose={() => (previewAsset ? setPreviewAsset(null) : onClose())}
+      className="m-auto w-[calc(100%-1rem)] max-w-5xl max-h-[94dvh] overflow-visible rounded-xl bg-(--bg-card) text-(--text-main)"
     >
       <div
-        className="w-full max-w-5xl h-[88dvh] max-h-220 bg-(--bg-app) text-(--text-main) border border-(--border-subtle) rounded-2xl shadow-2xl flex flex-col overflow-hidden relative"
+        className="w-full max-w-5xl h-[88dvh] max-h-220 bg-(--bg-app) text-(--text-main) border border-(--border-subtle) rounded-xl shadow-md flex flex-col overflow-hidden relative"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="px-4 sm:px-6 py-4 border-b border-(--border-subtle) flex items-center justify-between gap-3 shrink-0 bg-(--bg-app)/90">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-primary-light-theme text-primary-theme border border-primary-theme flex items-center justify-center shrink-0">
+            <div className="hidden sm:flex w-10 h-10 rounded-xl bg-primary-light-theme text-primary-theme border border-primary-theme items-center justify-center shrink-0">
               <LuPaperclip size={20} />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold truncate">
-                  Attachments & Media
+                <h2 className="text-base sm:text-lg font-bold">
+                  Media &amp; files
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-(--border-subtle) text-(--text-muted)">
                   {total}
                 </span>
               </div>
-              <p className="text-xs text-(--text-muted) truncate">
-                Manage user uploads and AI generated media across your workspace
+              <p className="hidden sm:block text-xs text-(--text-muted)">
+                Manage uploaded and generated files
               </p>
             </div>
           </div>
@@ -331,7 +316,7 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
               type="button"
               onClick={() => loadAssets(false)}
               disabled={isLoading}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle) border border-(--border-subtle) cursor-pointer transition-colors"
+              className="w-10 h-10 rounded-lg flex items-center justify-center text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle) border border-(--border-subtle) cursor-pointer transition-colors"
               title="Refresh"
             >
               <LuRefreshCw
@@ -344,6 +329,7 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
               onClick={onClose}
               className="w-8 h-8 rounded-lg flex items-center justify-center text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle) border border-(--border-subtle) cursor-pointer transition-colors"
               title="Close (Esc)"
+              data-dialog-focus
             >
               <LuX size={18} />
             </button>
@@ -389,13 +375,14 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
             )}
 
             {/* Category Filter Tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto py-0.5 text-xs">
+            <div className="flex flex-wrap items-center gap-1 py-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setActiveTab("all")}
+                aria-pressed={activeTab === "all"}
                 className={`px-2.5 py-1 rounded-lg font-medium cursor-pointer transition-colors border ${
                   activeTab === "all"
-                    ? "bg-primary-theme text-white border-primary-theme shadow-xs"
+                    ? "bg-primary-theme text-(--color-on-primary) border-primary-theme shadow-xs"
                     : "bg-(--border-subtle) hover:bg-(--border-hover) border-(--border-subtle) text-(--text-muted) hover:text-(--text-main)"
                 }`}
               >
@@ -404,9 +391,10 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab("upload")}
+                aria-pressed={activeTab === "upload"}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-medium cursor-pointer transition-colors border ${
                   activeTab === "upload"
-                    ? "bg-primary-theme text-white border-primary-theme shadow-xs"
+                    ? "bg-primary-theme text-(--color-on-primary) border-primary-theme shadow-xs"
                     : "bg-(--border-subtle) hover:bg-(--border-hover) border-(--border-subtle) text-(--text-muted) hover:text-(--text-main)"
                 }`}
               >
@@ -416,9 +404,10 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab("generated")}
+                aria-pressed={activeTab === "generated"}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-medium cursor-pointer transition-colors border ${
                   activeTab === "generated"
-                    ? "bg-primary-theme text-white border-primary-theme shadow-xs"
+                    ? "bg-primary-theme text-(--color-on-primary) border-primary-theme shadow-xs"
                     : "bg-(--border-subtle) hover:bg-(--border-hover) border-(--border-subtle) text-(--text-muted) hover:text-(--text-main)"
                 }`}
               >
@@ -428,9 +417,10 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab("document")}
+                aria-pressed={activeTab === "document"}
                 className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-medium cursor-pointer transition-colors border ${
                   activeTab === "document"
-                    ? "bg-primary-theme text-white border-primary-theme shadow-xs"
+                    ? "bg-primary-theme text-(--color-on-primary) border-primary-theme shadow-xs"
                     : "bg-(--border-subtle) hover:bg-(--border-hover) border-(--border-subtle) text-(--text-muted) hover:text-(--text-main)"
                 }`}
               >
@@ -450,7 +440,8 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search filename or prompt..."
+              aria-label="Search filename or prompt"
+              placeholder="Search filename or prompt…"
               className="w-full pl-8 pr-7 py-1.5 text-xs bg-(--border-subtle) border border-(--border-subtle) rounded-lg text-(--text-main) focus:outline-none focus:border-primary-theme transition-colors"
             />
             {searchQuery && (
@@ -600,7 +591,7 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
                         <button
                           type="button"
                           onClick={(e) => handleAttachToCurrentChat(asset, e)}
-                          className="w-full py-1.5 px-2 bg-primary-theme hover:opacity-90 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 shadow-md transition-opacity cursor-pointer"
+                          className="w-full py-1.5 px-2 bg-primary-theme hover:opacity-90 text-(--color-on-primary) rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 shadow-md transition-opacity cursor-pointer"
                           title="Attach this file into current prompt"
                         >
                           <LuPlus size={14} />
@@ -684,7 +675,7 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
         {/* Lightbox / Fullscreen Preview Modal */}
         {previewAsset && (
           <div
-            className="fixed inset-0 z-60 bg-black/85 backdrop-blur-md flex flex-col animate-[fadeIn_0.15s_ease-out]"
+            className="fixed inset-0 z-60 bg-black/85  flex flex-col animate-[fadeIn_0.15s_ease-out]"
             onClick={() => setPreviewAsset(null)}
           >
             {/* Lightbox Topbar */}
@@ -705,7 +696,7 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => handleAttachToCurrentChat(previewAsset)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary-theme hover:opacity-90 text-white flex items-center gap-1.5 cursor-pointer transition-opacity shadow-xs"
+                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-primary-theme hover:opacity-90 text-(--color-on-primary) flex items-center gap-1.5 cursor-pointer transition-opacity shadow-xs"
                 >
                   <LuPlus size={14} />
                   <span>Attach to Chat</span>
@@ -767,7 +758,7 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
                       download={previewAsset.name}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="px-4 py-2 bg-primary-theme text-white text-xs font-semibold rounded-lg flex items-center gap-2"
+                      className="px-4 py-2 bg-primary-theme text-(--color-on-primary) text-xs font-semibold rounded-lg flex items-center gap-2"
                     >
                       <LuDownload size={14} />
                       <span>Download Document</span>
@@ -819,6 +810,6 @@ export const AttachmentsModal: React.FC<AttachmentsModalProps> = ({
           </div>
         )}
       </div>
-    </div>
+    </ModalSurface>
   );
 };

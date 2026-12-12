@@ -24,6 +24,7 @@ import {
   Text,
   StyleSheet,
   FlatList,
+  ScrollView,
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
@@ -2384,7 +2385,7 @@ export default function App() {
               {displayedMessages.length === 0 && !streamingMessage ? (
                 isTempActive ? (
                   <View
-                    style={styles.welcomeContainer}
+                    style={[styles.welcomeContainer, styles.welcomeViewport]}
                     onTouchStart={() => Keyboard.dismiss()}
                     {...welcomePanResponder.panHandlers}
                   >
@@ -2511,8 +2512,10 @@ export default function App() {
                     </View>
                   </View>
                 ) : (
-                  <View
-                    style={styles.welcomeContainer}
+                  <ScrollView
+                    style={styles.welcomeViewport}
+                    contentContainerStyle={styles.welcomeContainer}
+                    keyboardShouldPersistTaps="handled"
                     onTouchStart={() => Keyboard.dismiss()}
                     {...welcomePanResponder.panHandlers}
                   >
@@ -2525,7 +2528,7 @@ export default function App() {
                       <Text
                         style={[styles.welcomeTitle, { color: theme.textMain }]}
                       >
-                        Contexify AI
+                        What would you like to explore?
                       </Text>
                     </View>
                     <Text
@@ -2534,8 +2537,7 @@ export default function App() {
                         { color: theme.textMuted },
                       ]}
                     >
-                      Ask grounded questions with real-time web search or attach
-                      files for instant document RAG.
+                      Ask a question or work with a file.
                     </Text>
 
                     {/* Starter Prompt Chips */}
@@ -2626,7 +2628,7 @@ export default function App() {
                         </Text>
                       </TouchableOpacity>
                     </View>
-                  </View>
+                  </ScrollView>
                 )
               ) : (
                 <FlatList
@@ -3221,6 +3223,8 @@ const styles = StyleSheet.create({
   },
   chatViewport: {
     flex: 1,
+    minHeight: 0,
+    overflow: "hidden",
   },
   edgeDrawerSwipeStrip: {
     position: "absolute",
@@ -3232,49 +3236,60 @@ const styles = StyleSheet.create({
     elevation: 999,
     backgroundColor: "transparent",
   },
-  welcomeContainer: {
+  welcomeViewport: {
     flex: 1,
-    alignItems: "center",
+    minHeight: 0,
+  },
+  welcomeContainer: {
+    flexGrow: 1,
+    alignItems: "flex-start",
     justifyContent: "center",
-    paddingHorizontal: 24,
-    gap: 10,
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 640,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 6,
   },
   welcomeBrandGroup: {
-    alignItems: "center",
-    marginBottom: 0,
+    alignItems: "flex-start",
+    gap: 5,
   },
   welcomeLogo: {
-    width: 72,
-    height: 72,
+    width: 44,
+    height: 30,
   },
   welcomeTitle: {
-    fontSize: 24,
-    fontWeight: "800",
-    letterSpacing: 0.3,
+    fontSize: 25,
+    fontWeight: "700",
+    letterSpacing: -0.6,
   },
   welcomeSubtitle: {
     fontSize: 14.5,
     lineHeight: 22,
-    textAlign: "center",
-    maxWidth: 300,
+    maxWidth: 420,
   },
   starterChipsRow: {
-    gap: 8,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
     width: "100%",
-    maxWidth: 300,
-    marginTop: 12,
+    marginTop: 8,
   },
   starterChip: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    minHeight: 48,
+    maxWidth: "100%",
+    borderRadius: 8,
     borderWidth: 1,
   },
   starterChipText: {
-    fontSize: 14,
+    flexShrink: 1,
+    fontSize: 13,
     fontWeight: "600",
   },
   messageListContent: {

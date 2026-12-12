@@ -1,3 +1,4 @@
+import { accentForeground } from "@contexify/assistant-core";
 import React, { createContext, useContext, useState, useEffect } from "react";
 
 export type ThemeMode = "dark" | "light";
@@ -27,8 +28,8 @@ export const ACCENT_PALETTES: Record<AccentColor, AccentOption> = {
   blue: {
     id: "blue",
     label: "Ocean Blue",
-    primary: "#2563eb",
-    hover: "#1d4ed8",
+    primary: "#164daa",
+    hover: "#123f8d",
     gradientFrom: "#2563eb",
     gradientTo: "#4f46e5",
     lightBg: "rgba(37, 99, 235, 0.15)",
@@ -169,7 +170,10 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     root.setAttribute("data-accent", accent);
 
     // Set Dynamic Primary Accent CSS Variables
-    root.style.setProperty("--color-primary", currentAccent.primary);
+    const fill =
+      mode === "dark" && accent === "blue" ? "#afcaff" : currentAccent.primary;
+    root.style.setProperty("--color-primary", fill);
+    root.style.setProperty("--color-on-primary", accentForeground(fill));
     root.style.setProperty("--color-primary-hover", currentAccent.hover);
     root.style.setProperty(
       "--color-primary-gradient-from",
@@ -182,29 +186,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({
     root.style.setProperty("--color-primary-light", currentAccent.lightBg);
     root.style.setProperty("--color-primary-border", currentAccent.border);
     root.style.setProperty("--color-primary-glow", currentAccent.glow);
-
-    // Set Base Theme Surface CSS Variables based on Light/Dark
-    if (mode === "dark") {
-      root.style.setProperty("--bg-app", "#030712"); // Gray 950
-      root.style.setProperty("--bg-sidebar", "#111827"); // Gray 900
-      root.style.setProperty("--bg-card", "#1f2937"); // Gray 800
-      root.style.setProperty("--bg-input", "rgba(17, 24, 39, 0.9)");
-      root.style.setProperty("--bg-bubble-ai", "#111827");
-      root.style.setProperty("--text-main", "#f9fafb");
-      root.style.setProperty("--text-muted", "#9ca3af");
-      root.style.setProperty("--border-subtle", "rgba(255, 255, 255, 0.1)");
-      root.style.setProperty("--border-hover", "rgba(255, 255, 255, 0.2)");
-    } else {
-      root.style.setProperty("--bg-app", "#f8fafc"); // Slate 50
-      root.style.setProperty("--bg-sidebar", "#ffffff"); // White
-      root.style.setProperty("--bg-card", "#ffffff");
-      root.style.setProperty("--bg-input", "#ffffff");
-      root.style.setProperty("--bg-bubble-ai", "#ffffff");
-      root.style.setProperty("--text-main", "#020617"); // Slate 950
-      root.style.setProperty("--text-muted", "#334155"); // Slate 700
-      root.style.setProperty("--border-subtle", "rgba(0, 0, 0, 0.10)");
-      root.style.setProperty("--border-hover", "rgba(0, 0, 0, 0.22)");
-    }
   }, [mode, accent, currentAccent]);
 
   return (
