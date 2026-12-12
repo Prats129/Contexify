@@ -347,6 +347,7 @@ def load_private_storage_keyring() -> str:
 
 def mount_web_client(app):
     """Serve only the dedicated test build, alongside the existing test API."""
+    from fastapi.responses import FileResponse
     from fastapi.staticfiles import StaticFiles
 
     directory = STATE_ROOT / "web-client"
@@ -354,6 +355,12 @@ def mount_web_client(app):
         raise RuntimeError(
             "Prepare the isolated Web test build before --web-client startup."
         )
+
+    @app.get("/c/{session_id}", include_in_schema=False)
+    @app.get("/uc/{session_id}", include_in_schema=False)
+    def web_conversation_entry():
+        return FileResponse(directory / "index.html")
+
     app.mount("/", StaticFiles(directory=directory, html=True), name="test-web-client")
 
 
@@ -513,13 +520,28 @@ def create_app(
         assistant_conversation.router, prefix="/api/v1/assistant/conversation"
     )
     if live_conversation:
-        mount_saved_text_chat(app)
+        mount_saved_text_chat(app, allow_web_search=web_client)
     if web_client:
         mount_web_client(app)
     return app
 
 
-def mount_saved_text_chat(app) -> None:
+def saved_text_routing(allow_web_search: bool):
+    from app.schemas.chat import ChatMode
+    from app.services.chat_routing import ChatRoutingPolicy
+
+    class EvaluationRouting(ChatRoutingPolicy):
+        def choose_route(self, request, mode, document_ids, history):
+            if allow_web_search:
+                route, _ = super().choose_route(request, mode, document_ids, history)
+                if route == ChatMode.WEB_SEARCH:
+                    return route, None
+            return ChatMode.AUTO, None
+
+    return EvaluationRouting()
+
+
+def mount_saved_text_chat(app, *, allow_web_search: bool) -> None:
     """Public-text practice only, reusing canonical auth, SSE and persistence.
 
     The live evaluation flag is the existing explicit provider authorization.
@@ -532,15 +554,16 @@ def mount_saved_text_chat(app) -> None:
     from app.core.rate_limits import Budget, consume_budgets, require_ai_budget
     from app.core.security import Principal
     from app.schemas.chat import ChatMode, ChatRequest
-    from app.services.chat_routing import ChatRoutingPolicy
     from app.services.orchestrator import ChatOrchestrator
 
-    class TextOnlyRouting(ChatRoutingPolicy):
-        def choose_route(self, request, mode, document_ids, history):
-            return ChatMode.AUTO, None
+    allowed_modes = (None, ChatMode.AUTO)
+    mode_hint = "Auto mode"
+    if allow_web_search:
+        allowed_modes = (None, ChatMode.AUTO, ChatMode.WEB_SEARCH)
+        mode_hint = "Auto or Web Search mode"
 
     # This process uses a disposable database and never hosts the production app.
-    chat.chat_orchestrator = ChatOrchestrator(TextOnlyRouting())
+    chat.chat_orchestrator = ChatOrchestrator(saved_text_routing(allow_web_search))
 
     @app.post("/api/v1/chat/stream")
     async def saved_text_chat(
@@ -550,11 +573,11 @@ def mount_saved_text_chat(app) -> None:
             raise HTTPException(403, "Sign into the isolated test account first.")
         if (
             request.attachments
-            or request.mode not in (None, ChatMode.AUTO)
+            or request.mode not in allowed_modes
             or len(request.message or "") > 2000
         ):
             raise HTTPException(
-                422, "Use short public text in Auto mode for this evaluation."
+                422, f"Use short public text in {mode_hint} for this evaluation."
             )
         await run_blocking(
             consume_budgets,

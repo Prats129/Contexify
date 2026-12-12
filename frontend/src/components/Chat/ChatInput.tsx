@@ -1,3 +1,4 @@
+import { chatModeLabel } from "@contexify/assistant-core";
 import React, { useRef, useEffect, useState } from "react";
 import {
   LuPlus,
@@ -16,7 +17,6 @@ import {
   LuArrowUp,
   LuLoader,
   LuX,
-  LuDatabase,
   LuSlidersHorizontal,
   LuCornerUpLeft,
 } from "react-icons/lu";
@@ -144,7 +144,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
         // If a modal dialog is open, do not intercept
         const isModalOpen = !!document.querySelector(
-          '[role="dialog"], .fixed.inset-0.z-50',
+          'dialog[open], [role="dialog"], .fixed.inset-0.z-50',
         );
         if (isModalOpen) {
           return;
@@ -238,49 +238,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     }
   };
 
-  const getModeDetails = (mode: ChatMode) => {
-    switch (mode) {
-      case "AUTO":
-        return {
-          title: "Auto",
-          desc: "Smart AI (ChatGPT Style)",
-          icon: <LuSparkles size={15} className="text-amber-500" />,
-        };
-      case "WEB_SEARCH":
-        return {
-          title: "Web Search",
-          desc: "Live Internet Access",
-          icon: <LuGlobe size={15} />,
-        };
-      case "DOCUMENT_RAG":
-        return {
-          title: "Document RAG",
-          desc: "Grounded Context QA",
-          icon: <LuFileText size={15} />,
-        };
-      case "MULTIMODAL":
-        return {
-          title: "Vision & OCR",
-          desc: "Analyze Images & Docs",
-          icon: <LuImage size={15} />,
-        };
-      case "IMAGE_GENERATION":
-        return {
-          title: "Image Gen",
-          desc: "Generate and edit images",
-          icon: <LuPalette size={15} className="text-pink-500" />,
-        };
-      default:
-        return {
-          title: "Auto",
-          desc: "Smart AI (ChatGPT Style)",
-          icon: <LuSparkles size={15} className="text-amber-500" />,
-        };
-    }
-  };
-
-  const currentModeDetails = getModeDetails(currentMode);
-
   const getFileIcon = (fileType: string) => {
     if (fileType === ".pdf")
       return <LuFileText size={13} className="text-red-500" />;
@@ -296,12 +253,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     return <LuFile size={13} className="text-(--text-muted)" />;
   };
 
-  const isExpanded =
-    isMultiline ||
-    documents.length > 0 ||
-    attachedMedia.length > 0 ||
-    isUploading;
-
   const showSend =
     !onTalk ||
     isSending ||
@@ -310,7 +261,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
     documents.length > 0;
 
   return (
-    <div className="p-2 sm:p-4 max-w-4xl w-full mx-auto shrink-0 flex flex-col gap-1.5 sm:gap-2">
+    <div className="w-full shrink-0 flex flex-col gap-1.5 sm:gap-2">
       {/* Docked Reply Context Preview */}
       {replyingTo && (
         <div className="flex items-center justify-between px-3.5 py-2 bg-(--bg-card) border border-(--border-subtle) border-l-4 border-l-primary-theme rounded-xl text-xs shadow-xs transition-all animate-in fade-in slide-in-from-bottom-1 duration-150">
@@ -355,13 +306,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
       )}
 
       <form onSubmit={onSubmit} className="w-full">
-        <div
-          className={`bg-(--bg-input) border border-(--border-subtle) hover:border-(--border-hover) shadow-lg transition-[border-radius] duration-150 ease-out grid ${
-            isExpanded
-              ? "rounded-3xl p-2.5 sm:p-3 pt-0 gap-y-2 grid-cols-[auto_1fr_auto]"
-              : "rounded-full px-3 sm:px-3.5 py-1.5 gap-x-1.5 sm:gap-x-2 grid-cols-[auto_1fr_auto] items-center"
-          }`}
-        >
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-1 gap-y-1 rounded-xl border border-(--outline-control) bg-(--bg-input) p-2.5">
           {/* Uploading progress indicator or attached documents/media banner */}
           {(isUploading ||
             documents.length > 0 ||
@@ -427,9 +372,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           )}
 
           {/* Left: Plus Attach Button */}
-          <div
-            className={`relative flex items-center shrink-0 ${isExpanded ? "col-start-1 row-start-3" : "col-start-1 row-start-1"}`}
-          >
+          <div className="relative col-start-1 row-start-3 flex items-center">
             <input
               type="file"
               ref={fileInputRef}
@@ -440,7 +383,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
             />
             <button
               type="button"
-              className="w-8 h-8 rounded-full bg-(--border-subtle) hover:bg-(--border-hover) text-(--text-muted) hover:text-(--text-main) flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50 transition-colors"
+              className="studio-composer-control flex items-center justify-center shrink-0 text-(--text-main) [--composer-border:var(--border-subtle)] hover:[--composer-fill:var(--bg-app)] disabled:opacity-50"
               onClick={() => fileInputRef.current?.click()}
               title="Attach image or document"
               disabled={isUploading}
@@ -475,57 +418,38 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               currentMode === "IMAGE_GENERATION"
                 ? "Describe the image you want to generate..."
                 : currentMode === "MULTIMODAL"
-                  ? "Ask a question about your attached image or document..."
+                  ? "Ask about your image…"
                   : currentMode === "DOCUMENT_RAG"
-                    ? "Ask questions based on your uploaded document..."
+                    ? "Ask about your documents…"
                     : currentMode === "WEB_SEARCH"
                       ? "Search the live web..."
-                      : "Ask anything..."
+                      : "Ask Contexify…"
             }
             rows={1}
             required={attachedMedia.length === 0 && documents.length === 0}
-            className={`bg-transparent border-0 outline-none resize-none text-[16px] sm:text-[15px] text-(--text-main) px-2 leading-normal ${
-              isExpanded
-                ? "col-span-full row-start-2 w-full max-h-52 overflow-y-auto py-1"
-                : "col-start-2 row-start-1 w-full h-6.5 max-h-6.5 overflow-hidden py-0"
-            }`}
+            className="col-span-full row-start-2 min-w-0 w-full max-h-52 overflow-y-auto rounded bg-transparent border-0 resize-none text-base text-(--text-main) px-2 leading-normal"
           />
 
           {/* Right Actions: Engine Mode Selector + Send/Stop Button */}
-          <div
-            className={`flex items-center gap-1.5 sm:gap-2 shrink-0 ${
-              isExpanded
-                ? "col-start-3 row-start-3 justify-self-end"
-                : "col-start-3 row-start-1"
-            }`}
-          >
-            {onTalk && (
-              <button
-                type="button"
-                onClick={onTalk}
-                disabled={isSending || isBusy || isUploading}
-                aria-label="Start live voice conversation"
-                title="Start live voice conversation"
-                className="min-h-11 min-w-11 rounded-full bg-primary-light-theme text-(--text-main) hover:bg-(--border-subtle) disabled:opacity-50 flex items-center justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
-              >
-                <LuAudioLines size={22} aria-hidden="true" />
-              </button>
-            )}
+          <div className="col-start-2 row-start-3 flex min-w-0 items-center gap-0.5">
             {/* Mode Dropdown Selector */}
-            <div className="relative" ref={dropdownRef}>
+            <div className="relative mr-auto min-w-0" ref={dropdownRef}>
               <button
                 type="button"
-                className={`flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium rounded-full border cursor-pointer transition-colors ${
+                className={`studio-composer-control flex max-w-full items-center gap-1 px-2.5 text-sm font-medium rounded-lg cursor-pointer ${
                   isDropdownOpen
-                    ? "bg-primary-theme text-white border-primary-theme shadow-xs"
-                    : "bg-(--border-subtle) hover:bg-(--border-hover) border-(--border-subtle) text-(--text-main)"
+                    ? "[--composer-fill:var(--color-primary)] text-(--color-on-primary)"
+                    : "[--composer-fill:var(--user-bubble)] [--composer-border:var(--border-subtle)] text-(--text-main)"
                 }`}
                 onClick={() => setIsDropdownOpen((prev) => !prev)}
-                title="Select AI Chat Engine"
+                title="Select conversation mode"
+                aria-expanded={isDropdownOpen}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setIsDropdownOpen(false);
+                }}
               >
-                {currentModeDetails.icon}
-                <span className="hidden sm:inline">
-                  {currentModeDetails.title}
+                <span className="wrap-anywhere text-left">
+                  {chatModeLabel(currentMode)}
                 </span>
                 {isDropdownOpen ? (
                   <LuChevronUp size={12} />
@@ -536,7 +460,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
 
               {/* Mode Selection Popover Menu */}
               {isDropdownOpen && (
-                <div className="absolute right-0 bottom-full mb-2 w-56 sm:w-60 bg-(--bg-card) border border-(--border-subtle) rounded-xl shadow-xl p-1.5 flex flex-col gap-1 z-50 animate-fade-in backdrop-blur-md">
+                <div className="absolute -left-10 bottom-full mb-2 w-56 max-w-[calc(100vw-2.5rem)] bg-(--bg-card) border border-(--border-subtle) rounded-xl shadow-md p-1.5 flex flex-col gap-1 z-50">
                   <div className="px-2 py-1 text-[11px] font-medium text-(--text-muted) border-b border-(--border-subtle) mb-1 flex items-center justify-between">
                     <span>AI Engine</span>
                     <LuSlidersHorizontal size={11} />
@@ -606,7 +530,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                     <div className="flex items-center gap-2">
                       <LuFileText size={16} className="text-primary-theme" />
                       <div className="flex flex-col">
-                        <span className="font-semibold">Document RAG</span>
+                        <span className="font-semibold">Documents</span>
                         <span className="text-[10px] text-(--text-muted)">
                           Grounded Context QA
                         </span>
@@ -655,7 +579,9 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                       <LuPalette size={16} className="text-pink-500" />
                       <div className="flex flex-col">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-semibold">Image Gen</span>
+                          <span className="font-semibold">
+                            Image generation
+                          </span>
                         </div>
                         <span className="text-[10px] text-(--text-muted)">
                           Generate and edit images
@@ -670,23 +596,40 @@ export const ChatInput: React.FC<ChatInputProps> = ({
               )}
             </div>
 
+            {onTalk && (
+              <button
+                type="button"
+                onClick={onTalk}
+                disabled={isSending || isBusy || isUploading}
+                aria-label="Start live voice conversation"
+                title="Start live voice conversation"
+                className={`studio-composer-control order-1 shrink-0 rounded-lg hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-1.5 px-2.5 font-semibold text-sm ${
+                  showSend
+                    ? "text-(--text-main) [--composer-border:var(--border-subtle)]"
+                    : "text-(--color-on-primary) [--composer-fill:var(--color-primary)]"
+                }`}
+              >
+                <LuAudioLines size={19} aria-hidden="true" />
+                {!showSend && <span>Talk</span>}
+              </button>
+            )}
             {/* Right Action: Stop or Send */}
             {showSend &&
               (isSending ? (
                 <button
                   type="button"
                   onClick={onStopGeneration}
-                  className="w-8 h-8 rounded-full bg-primary-theme hover:opacity-90 text-white flex items-center justify-center cursor-pointer shrink-0 transition-transform active:scale-95 shadow-md"
+                  className="studio-composer-control order-2 rounded-lg [--composer-fill:var(--color-primary)] hover:opacity-90 text-(--color-on-primary) flex items-center justify-center cursor-pointer shrink-0"
                   aria-label="Stop generating"
                   title="Stop generating"
                 >
-                  <div className="w-2.5 h-2.5 bg-white rounded-xs" />
+                  <div className="w-2.5 h-2.5 bg-(--color-on-primary) rounded-xs" />
                 </button>
               ) : (
                 <button
                   type="submit"
                   aria-label="Send message"
-                  className="w-8 h-8 rounded-full bg-primary-theme hover:opacity-90 disabled:opacity-30 text-white flex items-center justify-center disabled:cursor-not-allowed shrink-0 disabled:shadow-none transition-all"
+                  className="studio-composer-control order-2 rounded-lg [--composer-fill:var(--color-primary)] hover:opacity-90 disabled:opacity-30 text-(--color-on-primary) flex items-center justify-center disabled:cursor-not-allowed shrink-0"
                   disabled={
                     isBusy ||
                     isUploading ||
@@ -694,7 +637,7 @@ export const ChatInput: React.FC<ChatInputProps> = ({
                       attachedMedia.length === 0 &&
                       documents.length === 0)
                   }
-                  title={isBusy ? "Loading conversation…" : "Send Question"}
+                  title={isBusy ? "Loading conversation" : "Send message"}
                 >
                   <LuArrowUp size={18} />
                 </button>
@@ -702,15 +645,6 @@ export const ChatInput: React.FC<ChatInputProps> = ({
           </div>
         </div>
       </form>
-
-      {!onTalk && (
-        <div className="text-center text-[11px] text-(--text-muted) flex items-center justify-center gap-1.5">
-          <LuDatabase size={11} />
-          <span>
-            Persistent Relational Storage • Real-time Stream with Citations
-          </span>
-        </div>
-      )}
     </div>
   );
 };

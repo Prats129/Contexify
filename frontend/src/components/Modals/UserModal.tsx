@@ -1,3 +1,4 @@
+import { ModalSurface } from "./ModalSurface";
 import {
   checkPasswordStrength,
   PasswordStrengthMeter,
@@ -758,886 +759,701 @@ export const UserModal: React.FC<UserModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-2000 bg-black/80 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 animate-[fadeIn_0.15s_ease-out] overflow-y-auto"
-      onClick={onClose}
+    <ModalSurface
+      labelledBy="user-dialog-title"
+      onClose={onClose}
+      className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[90dvh] overflow-y-auto rounded-xl border border-(--border-subtle) bg-(--bg-card) text-(--text-main) shadow-lg"
     >
-      <div
-        className="bg-(--bg-card) border border-(--border-hover) rounded-2xl w-full max-w-lg shadow-2xl flex flex-col overflow-hidden animate-[popoverIn_0.2s_cubic-bezier(0.16,1,0.3,1)] max-h-[92vh] overflow-y-auto my-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-3.5 sm:p-4 border-b border-(--border-subtle) sticky top-0 bg-(--bg-card)/90 backdrop-blur-md z-10">
-          <div className="flex items-center gap-2.5 font-bold text-base min-w-0">
-            <img
-              src="/logo.png"
-              alt="Contexify"
-              className="w-12 sm:w-14 h-9 sm:h-10 object-contain shrink-0"
-            />
-            <h3 className="text-(--text-main) text-xs sm:text-sm font-semibold truncate">
-              {currentUser
-                ? "Account & Preferences"
-                : "Contexify AI Authentication"}
-            </h3>
-          </div>
-          <button
-            type="button"
-            className="w-7 h-7 rounded-lg bg-(--border-subtle) hover:bg-(--border-hover) text-(--text-muted) hover:text-(--text-main) flex items-center justify-center cursor-pointer shrink-0 ml-2"
-            onClick={onClose}
-            title="Close"
+      {/* Header */}
+      <div className="flex items-center justify-between p-3.5 sm:p-4 border-b border-(--border-subtle) sticky top-0 bg-(--bg-card) z-10">
+        <div className="flex items-center gap-2.5 font-bold text-base min-w-0">
+          <img
+            src="/logo.png"
+            alt="Contexify"
+            className="w-12 sm:w-14 h-9 sm:h-10 object-contain shrink-0"
+          />
+          <h2
+            id="user-dialog-title"
+            tabIndex={-1}
+            data-dialog-focus
+            className="text-(--text-main) text-base font-semibold"
           >
-            <LuX size={16} />
-          </button>
+            {currentUser ? "Account & Preferences" : "Sign in to Contexify"}
+          </h2>
         </div>
+        <button
+          type="button"
+          className="w-7 h-7 rounded-lg bg-(--border-subtle) hover:bg-(--border-hover) text-(--text-muted) hover:text-(--text-main) flex items-center justify-center cursor-pointer shrink-0 ml-2"
+          onClick={onClose}
+          title="Close"
+        >
+          <LuX size={16} />
+        </button>
+      </div>
 
-        {/* Body */}
-        <div className="p-3.5 sm:p-5 flex flex-col gap-4 sm:gap-5">
-          {/* CASE A: USER IS CURRENTLY LOGGED IN */}
-          {currentUser ? (
-            <div className="flex flex-col gap-4">
-              {/* Status Alerts for Logged-in User */}
-              {errorMessage && (
-                <div className="flex items-center gap-2 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-500">
-                  <LuCircleAlert size={15} className="shrink-0" />
-                  <span>{errorMessage}</span>
+      {/* Body */}
+      <div className="p-3.5 sm:p-5 flex flex-col gap-4 sm:gap-5">
+        {/* CASE A: USER IS CURRENTLY LOGGED IN */}
+        {currentUser ? (
+          <div className="flex flex-col gap-4">
+            {/* Status Alerts for Logged-in User */}
+            {errorMessage && (
+              <div className="flex items-center gap-2 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-500">
+                <LuCircleAlert size={15} className="shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+            {profileSuccessMsg && (
+              <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500">
+                <LuCheck size={15} className="shrink-0" />
+                <span>{profileSuccessMsg}</span>
+              </div>
+            )}
+            {passwordSuccessMsg && (
+              <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500">
+                <LuCheck size={15} className="shrink-0" />
+                <span>{passwordSuccessMsg}</span>
+              </div>
+            )}
+            {/* User Profile Card */}
+            <div className="flex items-center justify-between p-3 bg-(--border-subtle) border border-(--border-subtle) rounded-xl">
+              <div className="flex items-center gap-3 min-w-0">
+                {currentUser.avatar_url && !avatarLoadError ? (
+                  <img
+                    src={currentUser.avatar_url}
+                    alt={currentUser.display_name}
+                    onError={() => setAvatarLoadError(true)}
+                    className="w-12 h-12 rounded-full object-cover shrink-0 border border-(--border-subtle)"
+                  />
+                ) : (
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-white text-lg shrink-0"
+                    style={{
+                      backgroundColor:
+                        currentUser.avatar_color || currentAccent.primary,
+                    }}
+                  >
+                    {currentUser.display_name.charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="flex flex-col min-w-0">
+                  <h4 className="text-sm font-bold text-(--text-main) truncate">
+                    {currentUser.display_name}
+                  </h4>
+                  <span className="text-xs text-(--text-muted)">
+                    @{currentUser.username}
+                  </span>
+                  <span className="text-xs text-(--text-muted) flex items-center gap-1 mt-0.5">
+                    <LuMail size={12} /> {currentUser.email}
+                  </span>
                 </div>
-              )}
-              {profileSuccessMsg && (
-                <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500">
-                  <LuCheck size={15} className="shrink-0" />
-                  <span>{profileSuccessMsg}</span>
-                </div>
-              )}
-              {passwordSuccessMsg && (
-                <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500">
-                  <LuCheck size={15} className="shrink-0" />
-                  <span>{passwordSuccessMsg}</span>
-                </div>
-              )}
-              {/* User Profile Card */}
-              <div className="flex items-center justify-between p-3 bg-(--border-subtle) border border-(--border-subtle) rounded-xl">
-                <div className="flex items-center gap-3 min-w-0">
-                  {currentUser.avatar_url && !avatarLoadError ? (
-                    <img
-                      src={currentUser.avatar_url}
-                      alt={currentUser.display_name}
-                      onError={() => setAvatarLoadError(true)}
-                      className="w-12 h-12 rounded-full object-cover shrink-0 border border-(--border-subtle)"
-                    />
-                  ) : (
-                    <div
-                      className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-white text-lg shrink-0"
-                      style={{
-                        backgroundColor:
-                          currentUser.avatar_color || currentAccent.primary,
-                      }}
-                    >
-                      {currentUser.display_name.charAt(0).toUpperCase()}
-                    </div>
-                  )}
-                  <div className="flex flex-col min-w-0">
-                    <h4 className="text-sm font-bold text-(--text-main) truncate">
-                      {currentUser.display_name}
-                    </h4>
-                    <span className="text-xs text-(--text-muted)">
-                      @{currentUser.username}
-                    </span>
-                    <span className="text-xs text-(--text-muted) flex items-center gap-1 mt-0.5">
-                      <LuMail size={12} /> {currentUser.email}
+              </div>
+              <button
+                type="button"
+                className="px-2.5 py-1 text-xs font-medium text-primary-theme bg-primary-light-theme hover:opacity-80 rounded-lg border border-primary-theme/30 cursor-pointer shrink-0"
+                onClick={
+                  isEditingProfile
+                    ? handleCancelEditing
+                    : () => {
+                        setIsEditingProfile(true);
+                        setIsChangingPassword(false);
+                        setErrorMessage(null);
+                      }
+                }
+              >
+                {isEditingProfile ? "Cancel" : "Edit"}
+              </button>
+            </div>
+
+            {/* Edit Profile Form Sub-panel */}
+            {isEditingProfile && (
+              <form
+                onSubmit={handleProfileUpdateSubmit}
+                className="flex flex-col gap-3.5 p-3.5 bg-(--border-subtle)/50 border border-primary-theme/30 rounded-xl"
+              >
+                <span className="text-xs font-semibold text-(--text-main)">
+                  Edit Profile Details
+                </span>
+
+                {/* Profile Picture Upload & Live Preview */}
+                <div className="flex flex-col gap-2 p-2.5 bg-(--bg-card) border border-(--border-subtle) rounded-xl">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-semibold text-(--text-muted)">
+                      Profile Photo
+                    </label>
+                    <span className="text-[10px] text-(--text-muted)">
+                      Max 2MB
                     </span>
                   </div>
+
+                  <div className="flex items-center gap-3">
+                    {/* Live Circular Preview */}
+                    <div className="relative shrink-0">
+                      {!isAvatarRemoved &&
+                      (avatarPreviewUrl ||
+                        (currentUser.avatar_url && !avatarLoadError)) ? (
+                        <img
+                          src={avatarPreviewUrl || currentUser.avatar_url || ""}
+                          alt="Avatar Preview"
+                          onError={() => setAvatarLoadError(true)}
+                          className="w-12 h-12 rounded-full object-cover border border-(--border-subtle) shadow-sm"
+                        />
+                      ) : (
+                        <div
+                          className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-white text-base shadow-sm shrink-0"
+                          style={{
+                            backgroundColor:
+                              currentUser.avatar_color || currentAccent.primary,
+                          }}
+                        >
+                          {editDisplayName.charAt(0).toUpperCase() || "U"}
+                        </div>
+                      )}
+                      {pendingAvatarFile && (
+                        <span className="absolute -bottom-1 -right-1 text-[9px] bg-primary-theme text-(--color-on-primary) px-1.5 py-0.2 rounded-full font-bold shadow">
+                          New
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Photo Actions */}
+                    <div className="flex flex-col gap-1">
+                      <input
+                        type="file"
+                        ref={avatarFileInputRef}
+                        accept=".png,.jpg,.jpeg,.webp,.gif,image/*"
+                        onChange={handleAvatarFileChange}
+                        hidden
+                      />
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => avatarFileInputRef.current?.click()}
+                          className="flex items-center gap-1 px-2.5 py-1 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) text-xs rounded-lg cursor-pointer transition-colors"
+                        >
+                          <LuCamera size={13} />
+                          <span>
+                            {avatarPreviewUrl ||
+                            (currentUser.avatar_url && !isAvatarRemoved)
+                              ? "Change Photo"
+                              : "Upload Photo"}
+                          </span>
+                        </button>
+
+                        {(avatarPreviewUrl ||
+                          (currentUser.avatar_url && !isAvatarRemoved)) && (
+                          <button
+                            type="button"
+                            onClick={handleRemovePhotoClick}
+                            className="flex items-center gap-1 px-2 py-1 text-xs text-red-500 hover:bg-red-500/10 rounded-lg cursor-pointer transition-colors"
+                            title="Remove photo"
+                          >
+                            <LuTrash2 size={13} />
+                            <span>Remove</span>
+                          </button>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-(--text-muted)">
+                        {pendingAvatarFile
+                          ? `Selected: ${pendingAvatarFile.name}`
+                          : "PNG, JPG, WEBP or GIF"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-[11px] text-(--text-muted)">
+                    Display Name
+                  </label>
+                  <input
+                    type="text"
+                    value={editDisplayName}
+                    onChange={(e) => setEditDisplayName(e.target.value)}
+                    required
+                    className="bg-(--bg-card) border border-(--border-subtle) focus:border-primary-theme rounded-lg py-1.5 px-3 text-xs outline-none"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="mt-1 py-1.5 px-3 bg-primary-theme text-(--color-on-primary) text-xs font-semibold rounded-lg hover:opacity-90 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                >
+                  {isSubmitting && <LuLoader className="icon-spin" size={13} />}
+                  <span>
+                    {isSubmitting
+                      ? "Saving Profile..."
+                      : "Save Profile Changes"}
+                  </span>
+                </button>
+              </form>
+            )}
+
+            {/* Change Password Sub-panel */}
+            <div className="flex flex-col gap-2 p-3.5 bg-(--border-subtle)/30 border border-(--border-subtle) rounded-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-(--text-main)">
+                  <LuLock size={14} className="text-primary-theme" />
+                  <span>Security & Password</span>
                 </div>
                 <button
                   type="button"
-                  className="px-2.5 py-1 text-xs font-medium text-primary-theme bg-primary-light-theme hover:opacity-80 rounded-lg border border-primary-theme/30 cursor-pointer shrink-0"
-                  onClick={
-                    isEditingProfile
-                      ? handleCancelEditing
-                      : () => {
-                          setIsEditingProfile(true);
-                          setIsChangingPassword(false);
-                          setErrorMessage(null);
-                        }
-                  }
+                  className="text-xs text-primary-theme hover:underline cursor-pointer"
+                  onClick={() => {
+                    setIsChangingPassword((prev) => !prev);
+                    setIsEditingProfile(false);
+                    setErrorMessage(null);
+                    setPasswordErrorMsg(null);
+                    setPasswordSuccessMsg(null);
+                  }}
                 >
-                  {isEditingProfile ? "Cancel" : "Edit"}
+                  {isChangingPassword ? "Cancel" : "Change Password"}
                 </button>
               </div>
 
-              {/* Edit Profile Form Sub-panel */}
-              {isEditingProfile && (
+              {isChangingPassword && (
                 <form
-                  onSubmit={handleProfileUpdateSubmit}
-                  className="flex flex-col gap-3.5 p-3.5 bg-(--border-subtle)/50 border border-primary-theme/30 rounded-xl"
+                  onSubmit={handlePasswordChangeSubmit}
+                  className="flex flex-col gap-2.5 pt-2"
                 >
-                  <span className="text-xs font-semibold text-(--text-main)">
-                    Edit Profile Details
-                  </span>
-
-                  {/* Profile Picture Upload & Live Preview */}
-                  <div className="flex flex-col gap-2 p-2.5 bg-(--bg-card) border border-(--border-subtle) rounded-xl">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-semibold text-(--text-muted)">
-                        Profile Photo
-                      </label>
-                      <span className="text-[10px] text-(--text-muted)">
-                        Max 2MB
-                      </span>
+                  {passwordErrorMsg && (
+                    <div className="flex items-center gap-2 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-500 animate-[fadeIn_0.2s_ease-out]">
+                      <LuCircleAlert size={15} className="shrink-0" />
+                      <span className="font-medium">{passwordErrorMsg}</span>
                     </div>
-
-                    <div className="flex items-center gap-3">
-                      {/* Live Circular Preview */}
-                      <div className="relative shrink-0">
-                        {!isAvatarRemoved &&
-                        (avatarPreviewUrl ||
-                          (currentUser.avatar_url && !avatarLoadError)) ? (
-                          <img
-                            src={
-                              avatarPreviewUrl || currentUser.avatar_url || ""
-                            }
-                            alt="Avatar Preview"
-                            onError={() => setAvatarLoadError(true)}
-                            className="w-12 h-12 rounded-full object-cover border border-(--border-subtle) shadow-sm"
-                          />
-                        ) : (
-                          <div
-                            className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-white text-base shadow-sm shrink-0"
-                            style={{
-                              backgroundColor:
-                                currentUser.avatar_color ||
-                                currentAccent.primary,
-                            }}
-                          >
-                            {editDisplayName.charAt(0).toUpperCase() || "U"}
-                          </div>
-                        )}
-                        {pendingAvatarFile && (
-                          <span className="absolute -bottom-1 -right-1 text-[9px] bg-primary-theme text-white px-1.5 py-0.2 rounded-full font-bold shadow">
-                            New
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Photo Actions */}
-                      <div className="flex flex-col gap-1">
-                        <input
-                          type="file"
-                          ref={avatarFileInputRef}
-                          accept=".png,.jpg,.jpeg,.webp,.gif,image/*"
-                          onChange={handleAvatarFileChange}
-                          hidden
-                        />
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => avatarFileInputRef.current?.click()}
-                            className="flex items-center gap-1 px-2.5 py-1 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) text-xs rounded-lg cursor-pointer transition-colors"
-                          >
-                            <LuCamera size={13} />
-                            <span>
-                              {avatarPreviewUrl ||
-                              (currentUser.avatar_url && !isAvatarRemoved)
-                                ? "Change Photo"
-                                : "Upload Photo"}
-                            </span>
-                          </button>
-
-                          {(avatarPreviewUrl ||
-                            (currentUser.avatar_url && !isAvatarRemoved)) && (
-                            <button
-                              type="button"
-                              onClick={handleRemovePhotoClick}
-                              className="flex items-center gap-1 px-2 py-1 text-xs text-red-500 hover:bg-red-500/10 rounded-lg cursor-pointer transition-colors"
-                              title="Remove photo"
-                            >
-                              <LuTrash2 size={13} />
-                              <span>Remove</span>
-                            </button>
-                          )}
-                        </div>
-                        <span className="text-[10px] text-(--text-muted)">
-                          {pendingAvatarFile
-                            ? `Selected: ${pendingAvatarFile.name}`
-                            : "PNG, JPG, WEBP or GIF"}
-                        </span>
-                      </div>
+                  )}
+                  {passwordSuccessMsg && (
+                    <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500 animate-[fadeIn_0.2s_ease-out]">
+                      <LuCheck size={15} className="shrink-0" />
+                      <span className="font-medium">{passwordSuccessMsg}</span>
                     </div>
+                  )}
+
+                  <div className="relative flex items-center">
+                    <input
+                      type={showOldPassword ? "text" : "password"}
+                      value={oldPassword}
+                      onChange={(e) => {
+                        setOldPassword(e.target.value);
+                        if (passwordErrorMsg) setPasswordErrorMsg(null);
+                      }}
+                      placeholder="Current password"
+                      required
+                      className="w-full bg-(--bg-card) border border-(--border-subtle) focus:border-primary-theme rounded-lg py-1.5 px-3 pr-8 text-xs outline-none"
+                    />
+                    <button
+                      type="button"
+                      className="absolute right-2.5 text-(--text-muted)"
+                      onClick={() => setShowOldPassword((prev) => !prev)}
+                    >
+                      {showOldPassword ? (
+                        <LuEyeOff size={13} />
+                      ) : (
+                        <LuEye size={13} />
+                      )}
+                    </button>
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <label className="text-[11px] text-(--text-muted)">
-                      Display Name
-                    </label>
-                    <input
-                      type="text"
-                      value={editDisplayName}
-                      onChange={(e) => setEditDisplayName(e.target.value)}
-                      required
-                      className="bg-(--bg-card) border border-(--border-subtle) focus:border-primary-theme rounded-lg py-1.5 px-3 text-xs outline-none"
-                    />
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="mt-1 py-1.5 px-3 bg-primary-theme text-white text-xs font-semibold rounded-lg hover:opacity-90 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
-                  >
-                    {isSubmitting && (
-                      <LuLoader className="icon-spin" size={13} />
-                    )}
-                    <span>
-                      {isSubmitting
-                        ? "Saving Profile..."
-                        : "Save Profile Changes"}
-                    </span>
-                  </button>
-                </form>
-              )}
-
-              {/* Change Password Sub-panel */}
-              <div className="flex flex-col gap-2 p-3.5 bg-(--border-subtle)/30 border border-(--border-subtle) rounded-xl">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-(--text-main)">
-                    <LuLock size={14} className="text-primary-theme" />
-                    <span>Security & Password</span>
-                  </div>
-                  <button
-                    type="button"
-                    className="text-xs text-primary-theme hover:underline cursor-pointer"
-                    onClick={() => {
-                      setIsChangingPassword((prev) => !prev);
-                      setIsEditingProfile(false);
-                      setErrorMessage(null);
-                      setPasswordErrorMsg(null);
-                      setPasswordSuccessMsg(null);
-                    }}
-                  >
-                    {isChangingPassword ? "Cancel" : "Change Password"}
-                  </button>
-                </div>
-
-                {isChangingPassword && (
-                  <form
-                    onSubmit={handlePasswordChangeSubmit}
-                    className="flex flex-col gap-2.5 pt-2"
-                  >
-                    {passwordErrorMsg && (
-                      <div className="flex items-center gap-2 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-500 animate-[fadeIn_0.2s_ease-out]">
-                        <LuCircleAlert size={15} className="shrink-0" />
-                        <span className="font-medium">{passwordErrorMsg}</span>
-                      </div>
-                    )}
-                    {passwordSuccessMsg && (
-                      <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500 animate-[fadeIn_0.2s_ease-out]">
-                        <LuCheck size={15} className="shrink-0" />
-                        <span className="font-medium">
-                          {passwordSuccessMsg}
-                        </span>
-                      </div>
-                    )}
-
                     <div className="relative flex items-center">
                       <input
-                        type={showOldPassword ? "text" : "password"}
-                        value={oldPassword}
+                        type={showNewPassword ? "text" : "password"}
+                        value={newPassword}
                         onChange={(e) => {
-                          setOldPassword(e.target.value);
+                          setNewPassword(e.target.value);
                           if (passwordErrorMsg) setPasswordErrorMsg(null);
                         }}
-                        placeholder="Current password"
+                        placeholder="New secure password (min 8 chars)"
                         required
+                        minLength={8}
                         className="w-full bg-(--bg-card) border border-(--border-subtle) focus:border-primary-theme rounded-lg py-1.5 px-3 pr-8 text-xs outline-none"
                       />
                       <button
                         type="button"
                         className="absolute right-2.5 text-(--text-muted)"
-                        onClick={() => setShowOldPassword((prev) => !prev)}
+                        onClick={() => setShowNewPassword((prev) => !prev)}
                       >
-                        {showOldPassword ? (
+                        {showNewPassword ? (
                           <LuEyeOff size={13} />
                         ) : (
                           <LuEye size={13} />
                         )}
                       </button>
                     </div>
-
-                    <div className="flex flex-col gap-1">
-                      <div className="relative flex items-center">
-                        <input
-                          type={showNewPassword ? "text" : "password"}
-                          value={newPassword}
-                          onChange={(e) => {
-                            setNewPassword(e.target.value);
-                            if (passwordErrorMsg) setPasswordErrorMsg(null);
-                          }}
-                          placeholder="New secure password (min 8 chars)"
-                          required
-                          minLength={8}
-                          className="w-full bg-(--bg-card) border border-(--border-subtle) focus:border-primary-theme rounded-lg py-1.5 px-3 pr-8 text-xs outline-none"
-                        />
-                        <button
-                          type="button"
-                          className="absolute right-2.5 text-(--text-muted)"
-                          onClick={() => setShowNewPassword((prev) => !prev)}
-                        >
-                          {showNewPassword ? (
-                            <LuEyeOff size={13} />
-                          ) : (
-                            <LuEye size={13} />
-                          )}
-                        </button>
-                      </div>
-                      {newPassword.length > 0 && (
-                        <PasswordStrengthMeter result={changeStrength} />
-                      )}
-                    </div>
-
-                    {oldPassword &&
-                      newPassword &&
-                      oldPassword === newPassword && (
-                        <p className="text-[11px] text-amber-500 font-medium">
-                          New password cannot be the same as your current
-                          password.
-                        </p>
-                      )}
-
-                    <button
-                      type="submit"
-                      disabled={isSubmitting || !isPasswordChangeValid}
-                      className={`py-2 px-3 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
-                        isPasswordChangeValid && !isSubmitting
-                          ? "bg-primary-theme text-white hover:opacity-90 cursor-pointer shadow-xs active:scale-[0.99]"
-                          : "bg-(--border-subtle) text-(--text-muted) cursor-not-allowed opacity-60"
-                      }`}
-                      title={
-                        !isPasswordChangeValid
-                          ? "Fulfill all password requirements above to update password"
-                          : "Click to update password"
-                      }
-                    >
-                      {isSubmitting
-                        ? "Updating Password..."
-                        : "Update Password"}
-                    </button>
-                  </form>
-                )}
-              </div>
-
-              {/* Theme & Appearance Section */}
-              <div className="flex flex-col gap-3 p-4 bg-(--border-subtle)/40 border border-(--border-subtle) rounded-xl">
-                <div className="flex items-center gap-2 text-xs font-semibold text-(--text-main)">
-                  <LuPalette size={15} className="text-primary-theme" />
-                  <span>Appearance & Theme Preferences</span>
-                </div>
-
-                {/* Theme Mode Toggle (Light vs Dark) */}
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-medium text-(--text-muted)">
-                    Theme Mode
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
-                        mode === "dark"
-                          ? "bg-primary-light-theme border-primary-theme text-primary-theme font-semibold"
-                          : "bg-(--border-subtle) border-(--border-subtle) text-(--text-main) hover:bg-(--border-hover)"
-                      }`}
-                      onClick={() => setMode("dark")}
-                    >
-                      <LuMoon size={14} /> Dark Mode
-                    </button>
-                    <button
-                      type="button"
-                      className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
-                        mode === "light"
-                          ? "bg-primary-light-theme border-primary-theme text-primary-theme font-semibold"
-                          : "bg-(--border-subtle) border-(--border-subtle) text-(--text-main) hover:bg-(--border-hover)"
-                      }`}
-                      onClick={() => setMode("light")}
-                    >
-                      <LuSun size={14} /> Light Mode
-                    </button>
-                  </div>
-                </div>
-
-                {/* Accent Color Palette Selector */}
-                <div className="flex flex-col gap-1.5 mt-1">
-                  <label className="text-[11px] font-medium text-(--text-muted)">
-                    Accent Color ({currentAccent.label})
-                  </label>
-                  <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
-                    {(Object.keys(ACCENT_PALETTES) as AccentColor[]).map(
-                      (key) => {
-                        const pal = ACCENT_PALETTES[key];
-                        const isSelected = accent === key;
-                        return (
-                          <button
-                            key={key}
-                            type="button"
-                            className={`group relative flex flex-col items-center justify-center p-2 rounded-xl border cursor-pointer ${
-                              isSelected
-                                ? "border-primary-theme bg-primary-light-theme scale-105"
-                                : "border-(--border-subtle) bg-(--border-subtle) hover:border-(--border-hover)"
-                            }`}
-                            onClick={() => setAccent(key)}
-                            title={pal.label}
-                          >
-                            <div
-                              className="w-5 h-5 rounded-full flex items-center justify-center text-white shadow-sm"
-                              style={{ backgroundColor: pal.primary }}
-                            >
-                              {isSelected && <LuCheck size={11} />}
-                            </div>
-                            <span className="text-[10px] text-(--text-muted) mt-1 truncate max-w-10">
-                              {pal.label.split(" ")[0]}
-                            </span>
-                          </button>
-                        );
-                      },
+                    {newPassword.length > 0 && (
+                      <PasswordStrengthMeter result={changeStrength} />
                     )}
                   </div>
-                </div>
-              </div>
 
-              {/* Actions */}
-              <div className="flex flex-col gap-2 pt-1">
-                <button
-                  type="button"
-                  className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-500 rounded-xl text-xs font-semibold cursor-pointer"
-                  onClick={async () => {
-                    const confirmed = await confirm({
-                      type: "logout",
-                      confirmText: "Log out",
-                      cancelText: "Cancel",
-                      user: {
-                        displayName: currentUser.display_name,
-                        email: currentUser.email,
-                        avatarColor: currentUser.avatar_color || "#3B82F6",
-                        initial: (
-                          currentUser.display_name ||
-                          currentUser.username ||
-                          "U"
-                        )
-                          .slice(0, 2)
-                          .toUpperCase(),
-                      },
-                    });
-                    if (confirmed) {
-                      onLogout();
-                      onClose();
+                  {oldPassword &&
+                    newPassword &&
+                    oldPassword === newPassword && (
+                      <p className="text-[11px] text-amber-500 font-medium">
+                        New password cannot be the same as your current
+                        password.
+                      </p>
+                    )}
+
+                  <button
+                    type="submit"
+                    disabled={isSubmitting || !isPasswordChangeValid}
+                    className={`py-2 px-3 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
+                      isPasswordChangeValid && !isSubmitting
+                        ? "bg-primary-theme text-(--color-on-primary) hover:opacity-90 cursor-pointer shadow-xs active:scale-[0.99]"
+                        : "bg-(--border-subtle) text-(--text-muted) cursor-not-allowed opacity-60"
+                    }`}
+                    title={
+                      !isPasswordChangeValid
+                        ? "Fulfill all password requirements above to update password"
+                        : "Click to update password"
                     }
-                  }}
-                >
-                  <LuLogOut size={15} /> Log Out of Account
-                </button>
-                <button
-                  type="button"
-                  className="w-full py-2 text-xs text-(--text-muted) hover:text-(--text-main) cursor-pointer"
-                  onClick={onClose}
-                >
-                  Back to Workspace
-                </button>
-              </div>
+                  >
+                    {isSubmitting ? "Updating Password..." : "Update Password"}
+                  </button>
+                </form>
+              )}
             </div>
-          ) : (
-            /* CASE B: GUEST / NOT LOGGED IN */
-            <>
-              {/* Tab Switcher */}
-              <div className="grid grid-cols-2 p-1 bg-(--border-subtle) border border-(--border-subtle) rounded-xl gap-1">
-                <button
-                  type="button"
-                  className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-                    activeTab === "login"
-                      ? "bg-primary-theme text-white"
-                      : "text-(--text-muted) hover:text-(--text-main)"
-                  }`}
-                  onClick={() => {
-                    setActiveTab("login");
-                    setErrorMessage(null);
-                  }}
-                >
-                  <LuLogIn size={14} /> Sign In
-                </button>
-                <button
-                  type="button"
-                  className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
-                    activeTab === "register"
-                      ? "bg-primary-theme text-white"
-                      : "text-(--text-muted) hover:text-(--text-main)"
-                  }`}
-                  onClick={() => {
-                    setActiveTab("register");
-                    setErrorMessage(null);
-                  }}
-                >
-                  <LuUserPlus size={14} /> Create Account
-                </button>
+
+            {/* Theme & Appearance Section */}
+            <div className="flex flex-col gap-3 p-4 bg-(--border-subtle)/40 border border-(--border-subtle) rounded-xl">
+              <div className="flex items-center gap-2 text-xs font-semibold text-(--text-main)">
+                <LuPalette size={15} className="text-primary-theme" />
+                <span>Appearance & Theme Preferences</span>
               </div>
 
-              {/* Status Alerts for Logged-out Users */}
-              {authSuccessMsg && (
-                <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500">
-                  <LuCheck size={15} className="shrink-0" />
-                  <span>{authSuccessMsg}</span>
-                </div>
-              )}
-              {errorMessage && (
-                <div className="flex items-center gap-2 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-500">
-                  <LuCircleAlert size={15} className="shrink-0" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              {/* TAB 1: LOGIN */}
-              {activeTab === "login" && (
-                <div className="flex flex-col gap-3">
-                  {/* Google One-Click Sign In (Top Primary Action) */}
+              {/* Theme Mode Toggle (Light vs Dark) */}
+              <div className="flex flex-col gap-1.5">
+                <label className="text-[11px] font-medium text-(--text-muted)">
+                  Theme Mode
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={handleGoogleSignInClick}
-                    disabled={isSubmitting}
-                    className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
+                      mode === "dark"
+                        ? "bg-primary-light-theme border-primary-theme text-primary-theme font-semibold"
+                        : "bg-(--border-subtle) border-(--border-subtle) text-(--text-main) hover:bg-(--border-hover)"
+                    }`}
+                    onClick={() => setMode("dark")}
                   >
-                    <GoogleIcon />
-                    <span>Continue with Google</span>
+                    <LuMoon size={14} /> Dark Mode
                   </button>
+                  <button
+                    type="button"
+                    className={`flex items-center justify-center gap-2 py-2 px-3 rounded-lg border text-xs font-medium cursor-pointer ${
+                      mode === "light"
+                        ? "bg-primary-light-theme border-primary-theme text-primary-theme font-semibold"
+                        : "bg-(--border-subtle) border-(--border-subtle) text-(--text-main) hover:bg-(--border-hover)"
+                    }`}
+                    onClick={() => setMode("light")}
+                  >
+                    <LuSun size={14} /> Light Mode
+                  </button>
+                </div>
+              </div>
 
-                  <div className="flex items-center gap-2 my-0.5">
-                    <div className="h-px bg-(--border-subtle) flex-1" />
-                    <span className="text-[10px] uppercase font-semibold text-(--text-muted) tracking-wider">
-                      or continue with
-                    </span>
-                    <div className="h-px bg-(--border-subtle) flex-1" />
-                  </div>
-
-                  {loginMethod !== "forgot_password" && (
-                    /* Method Switcher Pills */
-                    <div className="grid grid-cols-2 p-1 bg-(--border-subtle) rounded-xl gap-1">
-                      <button
-                        type="button"
-                        className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-all ${
-                          loginMethod === "password"
-                            ? "bg-(--bg-card) text-(--text-main) shadow-xs"
-                            : "text-(--text-muted) hover:text-(--text-main)"
-                        }`}
-                        onClick={() => {
-                          setLoginMethod("password");
-                          setErrorMessage(null);
-                        }}
-                      >
-                        <LuLock
-                          size={13}
-                          className={
-                            loginMethod === "password"
-                              ? "text-primary-theme"
-                              : ""
-                          }
-                        />
-                        <span>Password</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-all ${
-                          loginMethod === "otp"
-                            ? "bg-(--bg-card) text-(--text-main) shadow-xs"
-                            : "text-(--text-muted) hover:text-(--text-main)"
-                        }`}
-                        onClick={() => {
-                          setLoginMethod("otp");
-                          setOtpStep("request");
-                          setErrorMessage(null);
-                        }}
-                      >
-                        <LuMail
-                          size={13}
-                          className={
-                            loginMethod === "otp" ? "text-primary-theme" : ""
-                          }
-                        />
-                        <span>Email OTP</span>
-                      </button>
-                    </div>
+              {/* Accent Color Palette Selector */}
+              <div className="flex flex-col gap-1.5 mt-1">
+                <label className="text-[11px] font-medium text-(--text-muted)">
+                  Accent Color ({currentAccent.label})
+                </label>
+                <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
+                  {(Object.keys(ACCENT_PALETTES) as AccentColor[]).map(
+                    (key) => {
+                      const pal = ACCENT_PALETTES[key];
+                      const isSelected = accent === key;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          className={`group relative flex flex-col items-center justify-center p-2 rounded-xl border cursor-pointer ${
+                            isSelected
+                              ? "border-primary-theme bg-primary-light-theme scale-105"
+                              : "border-(--border-subtle) bg-(--border-subtle) hover:border-(--border-hover)"
+                          }`}
+                          onClick={() => setAccent(key)}
+                          title={pal.label}
+                        >
+                          <div
+                            className="w-5 h-5 rounded-full flex items-center justify-center text-white shadow-sm"
+                            style={{ backgroundColor: pal.primary }}
+                          >
+                            {isSelected && <LuCheck size={11} />}
+                          </div>
+                          <span className="text-[10px] text-(--text-muted) mt-1 truncate max-w-10">
+                            {pal.label.split(" ")[0]}
+                          </span>
+                        </button>
+                      );
+                    },
                   )}
+                </div>
+              </div>
+            </div>
 
-                  {loginMethod === "password" ? (
-                    /* METHOD A: PASSWORD LOGIN */
-                    <form
-                      onSubmit={handleLoginSubmit}
-                      className="flex flex-col gap-3"
+            {/* Actions */}
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-red-500/15 hover:bg-red-500/25 border border-red-500/30 text-red-500 rounded-xl text-xs font-semibold cursor-pointer"
+                onClick={async () => {
+                  const confirmed = await confirm({
+                    type: "logout",
+                    confirmText: "Log out",
+                    cancelText: "Cancel",
+                    user: {
+                      displayName: currentUser.display_name,
+                      email: currentUser.email,
+                      avatarColor: currentUser.avatar_color || "#3B82F6",
+                      initial: (
+                        currentUser.display_name ||
+                        currentUser.username ||
+                        "U"
+                      )
+                        .slice(0, 2)
+                        .toUpperCase(),
+                    },
+                  });
+                  if (confirmed) {
+                    onLogout();
+                    onClose();
+                  }
+                }}
+              >
+                <LuLogOut size={15} /> Log Out of Account
+              </button>
+              <button
+                type="button"
+                className="w-full py-2 text-xs text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                onClick={onClose}
+              >
+                Back to Workspace
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* CASE B: GUEST / NOT LOGGED IN */
+          <>
+            {/* Tab Switcher */}
+            <div className="grid grid-cols-2 p-1 bg-(--border-subtle) border border-(--border-subtle) rounded-xl gap-1">
+              <button
+                type="button"
+                className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                  activeTab === "login"
+                    ? "bg-primary-theme text-(--color-on-primary)"
+                    : "text-(--text-muted) hover:text-(--text-main)"
+                }`}
+                onClick={() => {
+                  setActiveTab("login");
+                  setErrorMessage(null);
+                }}
+              >
+                <LuLogIn size={14} /> Sign In
+              </button>
+              <button
+                type="button"
+                className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer ${
+                  activeTab === "register"
+                    ? "bg-primary-theme text-(--color-on-primary)"
+                    : "text-(--text-muted) hover:text-(--text-main)"
+                }`}
+                onClick={() => {
+                  setActiveTab("register");
+                  setErrorMessage(null);
+                }}
+              >
+                <LuUserPlus size={14} /> Create Account
+              </button>
+            </div>
+
+            {/* Status Alerts for Logged-out Users */}
+            {authSuccessMsg && (
+              <div className="flex items-center gap-2 p-2.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl text-xs text-emerald-500">
+                <LuCheck size={15} className="shrink-0" />
+                <span>{authSuccessMsg}</span>
+              </div>
+            )}
+            {errorMessage && (
+              <div className="flex items-center gap-2 p-2.5 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-500">
+                <LuCircleAlert size={15} className="shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            {/* TAB 1: LOGIN */}
+            {activeTab === "login" && (
+              <div className="flex flex-col gap-3">
+                {/* Google One-Click Sign In (Top Primary Action) */}
+                <button
+                  type="button"
+                  onClick={handleGoogleSignInClick}
+                  disabled={isSubmitting}
+                  className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
+                >
+                  <GoogleIcon />
+                  <span>Continue with Google</span>
+                </button>
+
+                <div className="flex items-center gap-2 my-0.5">
+                  <div className="h-px bg-(--border-subtle) flex-1" />
+                  <span className="text-[10px] uppercase font-semibold text-(--text-muted) tracking-wider">
+                    or continue with
+                  </span>
+                  <div className="h-px bg-(--border-subtle) flex-1" />
+                </div>
+
+                {loginMethod !== "forgot_password" && (
+                  /* Method Switcher Pills */
+                  <div className="grid grid-cols-2 p-1 bg-(--border-subtle) rounded-xl gap-1">
+                    <button
+                      type="button"
+                      className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-all ${
+                        loginMethod === "password"
+                          ? "bg-(--bg-card) text-(--text-main) shadow-xs"
+                          : "text-(--text-muted) hover:text-(--text-main)"
+                      }`}
+                      onClick={() => {
+                        setLoginMethod("password");
+                        setErrorMessage(null);
+                      }}
                     >
-                      <div className="flex flex-col gap-1">
-                        <label className="text-xs text-(--text-main) font-medium">
-                          Username or Email *
-                        </label>
-                        <div className="relative flex items-center">
-                          <LuUser
-                            size={15}
-                            className="absolute left-3 text-(--text-muted) pointer-events-none"
-                          />
-                          <input
-                            type="text"
-                            value={loginIdentifier}
-                            onChange={(e) => setLoginIdentifier(e.target.value)}
-                            placeholder="Enter username or email"
-                            required
-                            autoComplete="username"
-                            className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none transition-colors"
-                          />
-                        </div>
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between">
-                          <label className="text-xs text-(--text-main) font-medium">
-                            Password *
-                          </label>
-                          <button
-                            type="button"
-                            className="text-[11px] text-primary-theme hover:underline cursor-pointer"
-                            onClick={() => {
-                              setLoginMethod("forgot_password");
-                              setResetStep("request");
-                              setResetIdentifier(loginIdentifier);
-                              setErrorMessage(null);
-                              setAuthSuccessMsg(null);
-                            }}
-                          >
-                            Forgot Password?
-                          </button>
-                        </div>
-                        <div className="relative flex items-center">
-                          <LuLock
-                            size={15}
-                            className="absolute left-3 text-(--text-muted) pointer-events-none"
-                          />
-                          <input
-                            type={showLoginPassword ? "text" : "password"}
-                            value={loginPassword}
-                            onChange={(e) => setLoginPassword(e.target.value)}
-                            placeholder="Enter password"
-                            required
-                            autoComplete="current-password"
-                            className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none transition-colors"
-                          />
-                          <button
-                            type="button"
-                            className="absolute right-3 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
-                            onClick={() =>
-                              setShowLoginPassword((prev) => !prev)
-                            }
-                            title={
-                              showLoginPassword
-                                ? "Hide password"
-                                : "Show password"
-                            }
-                          >
-                            {showLoginPassword ? (
-                              <LuEyeOff size={14} />
-                            ) : (
-                              <LuEye size={14} />
-                            )}
-                          </button>
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-white rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
-                        disabled={isSubmitting}
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <LuLoader size={15} className="icon-spin" /> Signing
-                            In...
-                          </>
-                        ) : (
-                          <>
-                            <LuLogIn size={15} /> Sign In
-                          </>
-                        )}
-                      </button>
-                    </form>
-                  ) : loginMethod === "otp" ? (
-                    /* METHOD B: EMAIL OTP */
-                    otpStep === "request" ? (
-                      /* STEP 1: REQUEST OTP */
-                      <form
-                        onSubmit={handleSendOtpSubmit}
-                        className="flex flex-col gap-3"
-                      >
-                        <div className="flex flex-col gap-1">
-                          <label className="text-xs text-(--text-main) font-medium">
-                            Registered Username or Email *
-                          </label>
-                          <div className="relative flex items-center">
-                            <LuMail
-                              size={15}
-                              className="absolute left-3 text-(--text-muted) pointer-events-none"
-                            />
-                            <input
-                              type="text"
-                              value={loginIdentifier}
-                              onChange={(e) =>
-                                setLoginIdentifier(e.target.value)
-                              }
-                              placeholder="Enter your email or username"
-                              required
-                              autoComplete="username email"
-                              autoFocus
-                              className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none transition-colors"
-                            />
-                          </div>
-                        </div>
-
-                        <button
-                          type="submit"
-                          className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-white rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
-                          disabled={isSubmitting || !loginIdentifier.trim()}
-                        >
-                          {isSubmitting ? (
-                            <>
-                              <LuLoader size={15} className="icon-spin" />{" "}
-                              Sending Code...
-                            </>
-                          ) : (
-                            <>
-                              <LuMail size={15} /> Send Login Code
-                            </>
-                          )}
-                        </button>
-                      </form>
-                    ) : (
-                      /* STEP 2: VERIFY OTP */
-                      <form
-                        onSubmit={handleVerifyOtpSubmit}
-                        className="flex flex-col gap-3"
-                      >
-                        <div className="bg-(--border-subtle)/60 border border-(--border-subtle) rounded-xl p-3 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-8 h-8 rounded-lg bg-primary-theme/15 text-primary-theme flex items-center justify-center shrink-0">
-                              <LuMailCheck size={16} />
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-[11px] text-(--text-muted)">
-                                Code sent to
-                              </div>
-                              <div className="text-xs font-semibold text-(--text-main) truncate">
-                                {otpMaskedEmail}
-                              </div>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setOtpStep("request");
-                              setErrorMessage(null);
-                            }}
-                            className="text-[11px] font-medium text-primary-theme hover:underline shrink-0 cursor-pointer flex items-center gap-1"
-                          >
-                            <LuArrowLeft size={12} /> Change
-                          </button>
-                        </div>
-
-                        <div className="flex flex-col gap-1.5">
-                          <label className="text-xs text-(--text-main) font-medium text-center">
-                            Enter 6-Digit Verification Code *
-                          </label>
-                          <div className="relative">
-                            <input
-                              ref={otpInputRef}
-                              type="text"
-                              inputMode="numeric"
-                              pattern="[0-9]*"
-                              maxLength={6}
-                              value={otpCode}
-                              onChange={(e) => {
-                                const val = e.target.value
-                                  .replace(/\D/g, "")
-                                  .slice(0, 6);
-                                setOtpCode(val);
-                              }}
-                              placeholder="000000"
-                              required
-                              autoComplete="one-time-code"
-                              autoFocus
-                              className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2.5 px-4 text-center font-mono text-xl tracking-[0.5em] outline-none font-bold text-(--text-main) transition-all"
-                            />
-                          </div>
-                        </div>
-
-                        <button
-                          type="submit"
-                          className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-white rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
-                          disabled={isSubmitting || otpCode.length !== 6}
-                        >
-                          {isSubmitting ? (
-                            <>
-                              <LuLoader size={15} className="icon-spin" />{" "}
-                              Verifying...
-                            </>
-                          ) : (
-                            <>
-                              <LuShieldCheck size={15} /> Verify & Sign In
-                            </>
-                          )}
-                        </button>
-
-                        <div className="flex items-center justify-between text-[11px] text-(--text-muted) pt-1 border-t border-(--border-subtle)/50">
-                          {resendCountdown > 0 ? (
-                            <span>Resend in {resendCountdown}s</span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleSendOtpSubmit()}
-                              disabled={isSubmitting}
-                              className="text-primary-theme hover:underline flex items-center gap-1 cursor-pointer font-medium"
-                            >
-                              <LuRefreshCw size={11} /> Resend code
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            className="text-(--text-muted) hover:text-(--text-main) underline cursor-pointer"
-                            onClick={() => {
-                              setLoginMethod("password");
-                              setErrorMessage(null);
-                            }}
-                          >
-                            Password sign in
-                          </button>
-                        </div>
-                      </form>
-                    )
-                  ) : /* TERTIARY METHOD: FORGOT & RESET PASSWORD */
-                  resetStep === "request" ? (
-                    /* RESET STEP 1: REQUEST CODE */
-                    <form
-                      onSubmit={handleSendResetOtpSubmit}
-                      className="flex flex-col gap-3"
+                      <LuLock
+                        size={13}
+                        className={
+                          loginMethod === "password" ? "text-primary-theme" : ""
+                        }
+                      />
+                      <span>Password</span>
+                    </button>
+                    <button
+                      type="button"
+                      className={`flex items-center justify-center gap-1.5 py-1.5 text-xs font-semibold rounded-lg cursor-pointer transition-all ${
+                        loginMethod === "otp"
+                          ? "bg-(--bg-card) text-(--text-main) shadow-xs"
+                          : "text-(--text-muted) hover:text-(--text-main)"
+                      }`}
+                      onClick={() => {
+                        setLoginMethod("otp");
+                        setOtpStep("request");
+                        setErrorMessage(null);
+                      }}
                     >
+                      <LuMail
+                        size={13}
+                        className={
+                          loginMethod === "otp" ? "text-primary-theme" : ""
+                        }
+                      />
+                      <span>Email OTP</span>
+                    </button>
+                  </div>
+                )}
+
+                {loginMethod === "password" ? (
+                  /* METHOD A: PASSWORD LOGIN */
+                  <form
+                    onSubmit={handleLoginSubmit}
+                    className="flex flex-col gap-3"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs text-(--text-main) font-medium">
+                        Username or Email *
+                      </label>
+                      <div className="relative flex items-center">
+                        <LuUser
+                          size={15}
+                          className="absolute left-3 text-(--text-muted) pointer-events-none"
+                        />
+                        <input
+                          type="text"
+                          value={loginIdentifier}
+                          onChange={(e) => setLoginIdentifier(e.target.value)}
+                          placeholder="Enter username or email"
+                          required
+                          autoComplete="username"
+                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none transition-colors"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-(--text-main) flex items-center gap-1.5">
-                          <LuKeyRound
-                            size={14}
-                            className="text-primary-theme"
-                          />{" "}
-                          Reset Password
-                        </span>
+                        <label className="text-xs text-(--text-main) font-medium">
+                          Password *
+                        </label>
                         <button
                           type="button"
-                          className="text-[11px] text-primary-theme hover:underline cursor-pointer flex items-center gap-1"
+                          className="text-[11px] text-primary-theme hover:underline cursor-pointer"
                           onClick={() => {
-                            setLoginMethod("password");
+                            setLoginMethod("forgot_password");
+                            setResetStep("request");
+                            setResetIdentifier(loginIdentifier);
                             setErrorMessage(null);
                             setAuthSuccessMsg(null);
                           }}
                         >
-                          <LuLock size={12} /> Back to Sign In
+                          Forgot Password?
                         </button>
                       </div>
+                      <div className="relative flex items-center">
+                        <LuLock
+                          size={15}
+                          className="absolute left-3 text-(--text-muted) pointer-events-none"
+                        />
+                        <input
+                          type={showLoginPassword ? "text" : "password"}
+                          value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)}
+                          placeholder="Enter password"
+                          required
+                          autoComplete="current-password"
+                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none transition-colors"
+                        />
+                        <button
+                          type="button"
+                          className="absolute right-3 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                          onClick={() => setShowLoginPassword((prev) => !prev)}
+                          title={
+                            showLoginPassword
+                              ? "Hide password"
+                              : "Show password"
+                          }
+                        >
+                          {showLoginPassword ? (
+                            <LuEyeOff size={14} />
+                          ) : (
+                            <LuEye size={14} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
 
+                    <button
+                      type="submit"
+                      className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-(--color-on-primary) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
+                      disabled={isSubmitting}
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <LuLoader size={15} className="icon-spin" /> Signing
+                          In...
+                        </>
+                      ) : (
+                        <>
+                          <LuLogIn size={15} /> Sign In
+                        </>
+                      )}
+                    </button>
+                  </form>
+                ) : loginMethod === "otp" ? (
+                  /* METHOD B: EMAIL OTP */
+                  otpStep === "request" ? (
+                    /* STEP 1: REQUEST OTP */
+                    <form
+                      onSubmit={handleSendOtpSubmit}
+                      className="flex flex-col gap-3"
+                    >
                       <div className="flex flex-col gap-1">
                         <label className="text-xs text-(--text-main) font-medium">
                           Registered Username or Email *
@@ -1649,25 +1465,21 @@ export const UserModal: React.FC<UserModalProps> = ({
                           />
                           <input
                             type="text"
-                            value={resetIdentifier}
-                            onChange={(e) => setResetIdentifier(e.target.value)}
-                            placeholder="Enter username or email"
+                            value={loginIdentifier}
+                            onChange={(e) => setLoginIdentifier(e.target.value)}
+                            placeholder="Enter your email or username"
                             required
                             autoComplete="username email"
                             autoFocus
                             className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none transition-colors"
                           />
                         </div>
-                        <p className="text-[11px] text-(--text-muted) mt-0.5">
-                          We'll send a 6-digit password reset code to your
-                          registered email.
-                        </p>
                       </div>
 
                       <button
                         type="submit"
-                        className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-white rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
-                        disabled={isSubmitting || !resetIdentifier.trim()}
+                        className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-(--color-on-primary) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
+                        disabled={isSubmitting || !loginIdentifier.trim()}
                       >
                         {isSubmitting ? (
                           <>
@@ -1676,15 +1488,15 @@ export const UserModal: React.FC<UserModalProps> = ({
                           </>
                         ) : (
                           <>
-                            <LuKeyRound size={15} /> Send Reset Code
+                            <LuMail size={15} /> Send Login Code
                           </>
                         )}
                       </button>
                     </form>
                   ) : (
-                    /* RESET STEP 2: VERIFY CODE & SET NEW PASSWORD */
+                    /* STEP 2: VERIFY OTP */
                     <form
-                      onSubmit={handleResetPasswordSubmit}
+                      onSubmit={handleVerifyOtpSubmit}
                       className="flex flex-col gap-3"
                     >
                       <div className="bg-(--border-subtle)/60 border border-(--border-subtle) rounded-xl p-3 flex items-center justify-between gap-2">
@@ -1694,17 +1506,17 @@ export const UserModal: React.FC<UserModalProps> = ({
                           </div>
                           <div className="min-w-0">
                             <div className="text-[11px] text-(--text-muted)">
-                              Reset code sent to
+                              Code sent to
                             </div>
                             <div className="text-xs font-semibold text-(--text-main) truncate">
-                              {resetMaskedEmail}
+                              {otpMaskedEmail}
                             </div>
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() => {
-                            setResetStep("request");
+                            setOtpStep("request");
                             setErrorMessage(null);
                           }}
                           className="text-[11px] font-medium text-primary-theme hover:underline shrink-0 cursor-pointer flex items-center gap-1"
@@ -1713,147 +1525,46 @@ export const UserModal: React.FC<UserModalProps> = ({
                         </button>
                       </div>
 
-                      <div className="flex flex-col gap-1">
+                      <div className="flex flex-col gap-1.5">
                         <label className="text-xs text-(--text-main) font-medium text-center">
-                          Enter 6-Digit Reset Code *
+                          Enter 6-Digit Verification Code *
                         </label>
-                        <input
-                          ref={resetOtpInputRef}
-                          type="text"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          maxLength={6}
-                          value={resetOtp}
-                          onChange={(e) => {
-                            const val = e.target.value
-                              .replace(/\D/g, "")
-                              .slice(0, 6);
-                            setResetOtp(val);
-                          }}
-                          placeholder="000000"
-                          required
-                          autoComplete="one-time-code"
-                          autoFocus
-                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 px-4 text-center font-mono text-lg tracking-[0.4em] outline-none font-bold text-(--text-main) transition-all"
-                        />
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <label className="text-xs text-(--text-main) font-medium">
-                          New Password * (min 8 characters)
-                        </label>
-                        <div className="relative flex items-center">
-                          <LuLock
-                            size={15}
-                            className="absolute left-3 text-(--text-muted) pointer-events-none"
-                          />
+                        <div className="relative">
                           <input
-                            type={showResetNewPassword ? "text" : "password"}
-                            value={resetNewPassword}
-                            onChange={(e) =>
-                              setResetNewPassword(e.target.value)
-                            }
-                            placeholder="Enter new secure password"
+                            ref={otpInputRef}
+                            type="text"
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            maxLength={6}
+                            value={otpCode}
+                            onChange={(e) => {
+                              const val = e.target.value
+                                .replace(/\D/g, "")
+                                .slice(0, 6);
+                              setOtpCode(val);
+                            }}
+                            placeholder="000000"
                             required
-                            minLength={8}
-                            autoComplete="new-password"
-                            className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none transition-colors"
+                            autoComplete="one-time-code"
+                            autoFocus
+                            className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2.5 px-4 text-center font-mono text-xl tracking-[0.5em] outline-none font-bold text-(--text-main) transition-all"
                           />
-                          <button
-                            type="button"
-                            className="absolute right-3 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
-                            onClick={() =>
-                              setShowResetNewPassword((prev) => !prev)
-                            }
-                            title={
-                              showResetNewPassword
-                                ? "Hide password"
-                                : "Show password"
-                            }
-                          >
-                            {showResetNewPassword ? (
-                              <LuEyeOff size={14} />
-                            ) : (
-                              <LuEye size={14} />
-                            )}
-                          </button>
-                        </div>
-                        {resetNewPassword.length > 0 && (
-                          <PasswordStrengthMeter result={resetStrength} />
-                        )}
-                      </div>
-
-                      <div className="flex flex-col gap-1">
-                        <label className="text-xs text-(--text-main) font-medium">
-                          Confirm New Password *
-                        </label>
-                        <div className="relative flex items-center">
-                          <LuLock
-                            size={15}
-                            className="absolute left-3 text-(--text-muted) pointer-events-none"
-                          />
-                          <input
-                            type={
-                              showResetConfirmPassword ? "text" : "password"
-                            }
-                            value={resetConfirmPassword}
-                            onChange={(e) =>
-                              setResetConfirmPassword(e.target.value)
-                            }
-                            placeholder="Confirm new password"
-                            required
-                            minLength={6}
-                            autoComplete="new-password"
-                            className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none transition-colors"
-                          />
-                          <button
-                            type="button"
-                            className="absolute right-3 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
-                            onClick={() =>
-                              setShowResetConfirmPassword((prev) => !prev)
-                            }
-                            title={
-                              showResetConfirmPassword
-                                ? "Hide password"
-                                : "Show password"
-                            }
-                          >
-                            {showResetConfirmPassword ? (
-                              <LuEyeOff size={14} />
-                            ) : (
-                              <LuEye size={14} />
-                            )}
-                          </button>
                         </div>
                       </div>
 
                       <button
                         type="submit"
-                        className={`mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold transition-all shadow-sm ${
-                          !isSubmitting &&
-                          resetOtp.length === 6 &&
-                          resetNewPassword.length >= 8 &&
-                          resetStrength.isValid &&
-                          resetNewPassword === resetConfirmPassword
-                            ? "bg-primary-theme hover:opacity-90 text-white cursor-pointer"
-                            : "bg-(--border-subtle) text-(--text-muted) cursor-not-allowed opacity-60"
-                        }`}
-                        disabled={
-                          isSubmitting ||
-                          resetOtp.length !== 6 ||
-                          resetNewPassword.length < 8 ||
-                          !resetStrength.isValid ||
-                          resetNewPassword !== resetConfirmPassword
-                        }
+                        className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-(--color-on-primary) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
+                        disabled={isSubmitting || otpCode.length !== 6}
                       >
                         {isSubmitting ? (
                           <>
                             <LuLoader size={15} className="icon-spin" />{" "}
-                            Resetting Password...
+                            Verifying...
                           </>
                         ) : (
                           <>
-                            <LuKeyRound size={15} /> Reset Password
+                            <LuShieldCheck size={15} /> Verify & Sign In
                           </>
                         )}
                       </button>
@@ -1864,7 +1575,7 @@ export const UserModal: React.FC<UserModalProps> = ({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => handleSendResetOtpSubmit()}
+                            onClick={() => handleSendOtpSubmit()}
                             disabled={isSubmitting}
                             className="text-primary-theme hover:underline flex items-center gap-1 cursor-pointer font-medium"
                           >
@@ -1880,85 +1591,39 @@ export const UserModal: React.FC<UserModalProps> = ({
                             setErrorMessage(null);
                           }}
                         >
-                          Cancel
+                          Password sign in
                         </button>
                       </div>
                     </form>
-                  )}
-                </div>
-              )}
-
-              {/* TAB 2: REGISTER */}
-              {activeTab === "register" && (
-                <div className="flex flex-col gap-3">
-                  {/* Google One-Click Sign Up */}
-                  <button
-                    type="button"
-                    onClick={handleGoogleSignInClick}
-                    disabled={isSubmitting}
-                    className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
-                  >
-                    <GoogleIcon />
-                    <span>Sign up with Google</span>
-                  </button>
-
-                  <div className="flex items-center gap-2 my-0.5">
-                    <div className="h-px bg-(--border-subtle) flex-1" />
-                    <span className="text-[10px] uppercase font-semibold text-(--text-muted) tracking-wider">
-                      or register with email
-                    </span>
-                    <div className="h-px bg-(--border-subtle) flex-1" />
-                  </div>
-
+                  )
+                ) : /* TERTIARY METHOD: FORGOT & RESET PASSWORD */
+                resetStep === "request" ? (
+                  /* RESET STEP 1: REQUEST CODE */
                   <form
-                    onSubmit={handleRegisterSubmit}
-                    className="flex flex-col gap-2.5"
+                    onSubmit={handleSendResetOtpSubmit}
+                    className="flex flex-col gap-3"
                   >
-                    <div className="flex flex-col gap-1">
-                      <label className="text-xs text-(--text-main) font-medium">
-                        Full Name *
-                      </label>
-                      <div className="relative flex items-center">
-                        <LuIdCard
-                          size={15}
-                          className="absolute left-3 text-(--text-muted) pointer-events-none"
-                        />
-                        <input
-                          type="text"
-                          value={regDisplayName}
-                          onChange={(e) => setRegDisplayName(e.target.value)}
-                          placeholder="Enter full name"
-                          required
-                          autoComplete="name"
-                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none"
-                        />
-                      </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-(--text-main) flex items-center gap-1.5">
+                        <LuKeyRound size={14} className="text-primary-theme" />{" "}
+                        Reset Password
+                      </span>
+                      <button
+                        type="button"
+                        className="text-[11px] text-primary-theme hover:underline cursor-pointer flex items-center gap-1"
+                        onClick={() => {
+                          setLoginMethod("password");
+                          setErrorMessage(null);
+                          setAuthSuccessMsg(null);
+                        }}
+                      >
+                        <LuLock size={12} /> Back to Sign In
+                      </button>
                     </div>
 
                     <div className="flex flex-col gap-1">
                       <label className="text-xs text-(--text-main) font-medium">
-                        Username *
-                      </label>
-                      <div className="relative flex items-center">
-                        <LuAtSign
-                          size={15}
-                          className="absolute left-3 text-(--text-muted) pointer-events-none"
-                        />
-                        <input
-                          type="text"
-                          value={regUsername}
-                          onChange={(e) => setRegUsername(e.target.value)}
-                          placeholder="Choose unique username (e.g. alex_smith)"
-                          required
-                          autoComplete="username"
-                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1">
-                      <label className="text-xs text-(--text-main) font-medium">
-                        Email Address *
+                        Registered Username or Email *
                       </label>
                       <div className="relative flex items-center">
                         <LuMail
@@ -1966,20 +1631,99 @@ export const UserModal: React.FC<UserModalProps> = ({
                           className="absolute left-3 text-(--text-muted) pointer-events-none"
                         />
                         <input
-                          type="email"
-                          value={regEmail}
-                          onChange={(e) => setRegEmail(e.target.value)}
-                          placeholder="Enter email"
+                          type="text"
+                          value={resetIdentifier}
+                          onChange={(e) => setResetIdentifier(e.target.value)}
+                          placeholder="Enter username or email"
                           required
-                          autoComplete="email"
-                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none"
+                          autoComplete="username email"
+                          autoFocus
+                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none transition-colors"
                         />
                       </div>
+                      <p className="text-[11px] text-(--text-muted) mt-0.5">
+                        We'll send a 6-digit password reset code to your
+                        registered email.
+                      </p>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 bg-primary-theme hover:opacity-90 disabled:opacity-50 text-(--color-on-primary) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
+                      disabled={isSubmitting || !resetIdentifier.trim()}
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <LuLoader size={15} className="icon-spin" /> Sending
+                          Code...
+                        </>
+                      ) : (
+                        <>
+                          <LuKeyRound size={15} /> Send Reset Code
+                        </>
+                      )}
+                    </button>
+                  </form>
+                ) : (
+                  /* RESET STEP 2: VERIFY CODE & SET NEW PASSWORD */
+                  <form
+                    onSubmit={handleResetPasswordSubmit}
+                    className="flex flex-col gap-3"
+                  >
+                    <div className="bg-(--border-subtle)/60 border border-(--border-subtle) rounded-xl p-3 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-primary-theme/15 text-primary-theme flex items-center justify-center shrink-0">
+                          <LuMailCheck size={16} />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-(--text-muted)">
+                            Reset code sent to
+                          </div>
+                          <div className="text-xs font-semibold text-(--text-main) truncate">
+                            {resetMaskedEmail}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setResetStep("request");
+                          setErrorMessage(null);
+                        }}
+                        className="text-[11px] font-medium text-primary-theme hover:underline shrink-0 cursor-pointer flex items-center gap-1"
+                      >
+                        <LuArrowLeft size={12} /> Change
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs text-(--text-main) font-medium text-center">
+                        Enter 6-Digit Reset Code *
+                      </label>
+                      <input
+                        ref={resetOtpInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        pattern="[0-9]*"
+                        maxLength={6}
+                        value={resetOtp}
+                        onChange={(e) => {
+                          const val = e.target.value
+                            .replace(/\D/g, "")
+                            .slice(0, 6);
+                          setResetOtp(val);
+                        }}
+                        placeholder="000000"
+                        required
+                        autoComplete="one-time-code"
+                        autoFocus
+                        className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 px-4 text-center font-mono text-lg tracking-[0.4em] outline-none font-bold text-(--text-main) transition-all"
+                      />
                     </div>
 
                     <div className="flex flex-col gap-1">
                       <label className="text-xs text-(--text-main) font-medium">
-                        Password * (min 8 characters)
+                        New Password * (min 8 characters)
                       </label>
                       <div className="relative flex items-center">
                         <LuLock
@@ -1987,85 +1731,319 @@ export const UserModal: React.FC<UserModalProps> = ({
                           className="absolute left-3 text-(--text-muted) pointer-events-none"
                         />
                         <input
-                          type={showRegPassword ? "text" : "password"}
-                          value={regPassword}
-                          onChange={(e) => setRegPassword(e.target.value)}
-                          placeholder="Create strong, unique password"
+                          type={showResetNewPassword ? "text" : "password"}
+                          value={resetNewPassword}
+                          onChange={(e) => setResetNewPassword(e.target.value)}
+                          placeholder="Enter new secure password"
                           required
                           minLength={8}
                           autoComplete="new-password"
-                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none"
+                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none transition-colors"
                         />
                         <button
                           type="button"
                           className="absolute right-3 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
-                          onClick={() => setShowRegPassword((prev) => !prev)}
+                          onClick={() =>
+                            setShowResetNewPassword((prev) => !prev)
+                          }
                           title={
-                            showRegPassword ? "Hide password" : "Show password"
+                            showResetNewPassword
+                              ? "Hide password"
+                              : "Show password"
                           }
                         >
-                          {showRegPassword ? (
+                          {showResetNewPassword ? (
                             <LuEyeOff size={14} />
                           ) : (
                             <LuEye size={14} />
                           )}
                         </button>
                       </div>
-                      {regPassword.length > 0 && (
-                        <PasswordStrengthMeter result={regStrength} />
+                      {resetNewPassword.length > 0 && (
+                        <PasswordStrengthMeter result={resetStrength} />
                       )}
+                    </div>
+
+                    <div className="flex flex-col gap-1">
+                      <label className="text-xs text-(--text-main) font-medium">
+                        Confirm New Password *
+                      </label>
+                      <div className="relative flex items-center">
+                        <LuLock
+                          size={15}
+                          className="absolute left-3 text-(--text-muted) pointer-events-none"
+                        />
+                        <input
+                          type={showResetConfirmPassword ? "text" : "password"}
+                          value={resetConfirmPassword}
+                          onChange={(e) =>
+                            setResetConfirmPassword(e.target.value)
+                          }
+                          placeholder="Confirm new password"
+                          required
+                          minLength={6}
+                          autoComplete="new-password"
+                          className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none transition-colors"
+                        />
+                        <button
+                          type="button"
+                          className="absolute right-3 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                          onClick={() =>
+                            setShowResetConfirmPassword((prev) => !prev)
+                          }
+                          title={
+                            showResetConfirmPassword
+                              ? "Hide password"
+                              : "Show password"
+                          }
+                        >
+                          {showResetConfirmPassword ? (
+                            <LuEyeOff size={14} />
+                          ) : (
+                            <LuEye size={14} />
+                          )}
+                        </button>
+                      </div>
                     </div>
 
                     <button
                       type="submit"
-                      className={`mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold transition-all ${
+                      className={`mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold transition-all shadow-sm ${
                         !isSubmitting &&
-                        regDisplayName.trim().length >= 2 &&
-                        regUsername.trim().length >= 3 &&
-                        regEmail.trim().length > 0 &&
-                        regPassword.length >= 8 &&
-                        regStrength.isValid
-                          ? "bg-primary-theme hover:opacity-90 text-white cursor-pointer shadow-sm"
+                        resetOtp.length === 6 &&
+                        resetNewPassword.length >= 8 &&
+                        resetStrength.isValid &&
+                        resetNewPassword === resetConfirmPassword
+                          ? "bg-primary-theme hover:opacity-90 text-(--color-on-primary) cursor-pointer"
                           : "bg-(--border-subtle) text-(--text-muted) cursor-not-allowed opacity-60"
                       }`}
                       disabled={
                         isSubmitting ||
-                        !regDisplayName.trim() ||
-                        regUsername.trim().length < 3 ||
-                        !regEmail.trim() ||
-                        regPassword.length < 8 ||
-                        !regStrength.isValid
+                        resetOtp.length !== 6 ||
+                        resetNewPassword.length < 8 ||
+                        !resetStrength.isValid ||
+                        resetNewPassword !== resetConfirmPassword
                       }
                     >
                       {isSubmitting ? (
                         <>
-                          <LuLoader size={15} className="icon-spin" /> Creating
-                          Account...
+                          <LuLoader size={15} className="icon-spin" /> Resetting
+                          Password...
                         </>
                       ) : (
                         <>
-                          <LuUserPlus size={15} /> Create Account
+                          <LuKeyRound size={15} /> Reset Password
                         </>
                       )}
                     </button>
-                  </form>
-                </div>
-              )}
 
-              {/* Guest Mode Action */}
-              <div className="pt-1 border-t border-(--border-subtle) text-center">
+                    <div className="flex items-center justify-between text-[11px] text-(--text-muted) pt-1 border-t border-(--border-subtle)/50">
+                      {resendCountdown > 0 ? (
+                        <span>Resend in {resendCountdown}s</span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleSendResetOtpSubmit()}
+                          disabled={isSubmitting}
+                          className="text-primary-theme hover:underline flex items-center gap-1 cursor-pointer font-medium"
+                        >
+                          <LuRefreshCw size={11} /> Resend code
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        className="text-(--text-muted) hover:text-(--text-main) underline cursor-pointer"
+                        onClick={() => {
+                          setLoginMethod("password");
+                          setErrorMessage(null);
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {/* TAB 2: REGISTER */}
+            {activeTab === "register" && (
+              <div className="flex flex-col gap-3">
+                {/* Google One-Click Sign Up */}
                 <button
                   type="button"
-                  className="w-full flex items-center justify-center gap-1.5 py-2 text-xs text-(--text-muted) hover:text-(--text-main) cursor-pointer"
-                  onClick={onContinueAsGuest}
+                  onClick={handleGoogleSignInClick}
+                  disabled={isSubmitting}
+                  className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 bg-(--border-subtle) hover:bg-(--border-hover) border border-(--border-subtle) text-(--text-main) rounded-xl text-xs font-semibold cursor-pointer transition-all shadow-sm"
                 >
-                  <LuUserCheck size={14} /> Continue as Guest (Ephemeral Mode)
+                  <GoogleIcon />
+                  <span>Sign up with Google</span>
                 </button>
+
+                <div className="flex items-center gap-2 my-0.5">
+                  <div className="h-px bg-(--border-subtle) flex-1" />
+                  <span className="text-[10px] uppercase font-semibold text-(--text-muted) tracking-wider">
+                    or register with email
+                  </span>
+                  <div className="h-px bg-(--border-subtle) flex-1" />
+                </div>
+
+                <form
+                  onSubmit={handleRegisterSubmit}
+                  className="flex flex-col gap-2.5"
+                >
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs text-(--text-main) font-medium">
+                      Full Name *
+                    </label>
+                    <div className="relative flex items-center">
+                      <LuIdCard
+                        size={15}
+                        className="absolute left-3 text-(--text-muted) pointer-events-none"
+                      />
+                      <input
+                        type="text"
+                        value={regDisplayName}
+                        onChange={(e) => setRegDisplayName(e.target.value)}
+                        placeholder="Enter full name"
+                        required
+                        autoComplete="name"
+                        className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs text-(--text-main) font-medium">
+                      Username *
+                    </label>
+                    <div className="relative flex items-center">
+                      <LuAtSign
+                        size={15}
+                        className="absolute left-3 text-(--text-muted) pointer-events-none"
+                      />
+                      <input
+                        type="text"
+                        value={regUsername}
+                        onChange={(e) => setRegUsername(e.target.value)}
+                        placeholder="Choose unique username (e.g. alex_smith)"
+                        required
+                        autoComplete="username"
+                        className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs text-(--text-main) font-medium">
+                      Email Address *
+                    </label>
+                    <div className="relative flex items-center">
+                      <LuMail
+                        size={15}
+                        className="absolute left-3 text-(--text-muted) pointer-events-none"
+                      />
+                      <input
+                        type="email"
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        placeholder="Enter email"
+                        required
+                        autoComplete="email"
+                        className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-3 text-xs outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="text-xs text-(--text-main) font-medium">
+                      Password * (min 8 characters)
+                    </label>
+                    <div className="relative flex items-center">
+                      <LuLock
+                        size={15}
+                        className="absolute left-3 text-(--text-muted) pointer-events-none"
+                      />
+                      <input
+                        type={showRegPassword ? "text" : "password"}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        placeholder="Create strong, unique password"
+                        required
+                        minLength={8}
+                        autoComplete="new-password"
+                        className="w-full bg-(--border-subtle) border border-(--border-subtle) focus:border-primary-theme rounded-xl py-2 pl-9 pr-9 text-xs outline-none"
+                      />
+                      <button
+                        type="button"
+                        className="absolute right-3 text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                        onClick={() => setShowRegPassword((prev) => !prev)}
+                        title={
+                          showRegPassword ? "Hide password" : "Show password"
+                        }
+                      >
+                        {showRegPassword ? (
+                          <LuEyeOff size={14} />
+                        ) : (
+                          <LuEye size={14} />
+                        )}
+                      </button>
+                    </div>
+                    {regPassword.length > 0 && (
+                      <PasswordStrengthMeter result={regStrength} />
+                    )}
+                  </div>
+
+                  <button
+                    type="submit"
+                    className={`mt-1 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-semibold transition-all ${
+                      !isSubmitting &&
+                      regDisplayName.trim().length >= 2 &&
+                      regUsername.trim().length >= 3 &&
+                      regEmail.trim().length > 0 &&
+                      regPassword.length >= 8 &&
+                      regStrength.isValid
+                        ? "bg-primary-theme hover:opacity-90 text-(--color-on-primary) cursor-pointer shadow-sm"
+                        : "bg-(--border-subtle) text-(--text-muted) cursor-not-allowed opacity-60"
+                    }`}
+                    disabled={
+                      isSubmitting ||
+                      !regDisplayName.trim() ||
+                      regUsername.trim().length < 3 ||
+                      !regEmail.trim() ||
+                      regPassword.length < 8 ||
+                      !regStrength.isValid
+                    }
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <LuLoader size={15} className="icon-spin" /> Creating
+                        Account...
+                      </>
+                    ) : (
+                      <>
+                        <LuUserPlus size={15} /> Create Account
+                      </>
+                    )}
+                  </button>
+                </form>
               </div>
-            </>
-          )}
-        </div>
+            )}
+
+            {/* Guest Mode Action */}
+            <div className="pt-1 border-t border-(--border-subtle) text-center">
+              <button
+                type="button"
+                className="w-full flex items-center justify-center gap-1.5 py-2 text-xs text-(--text-muted) hover:text-(--text-main) cursor-pointer"
+                onClick={onContinueAsGuest}
+              >
+                <LuUserCheck size={14} /> Continue as Guest (Ephemeral Mode)
+              </button>
+            </div>
+          </>
+        )}
       </div>
-    </div>
+    </ModalSurface>
   );
 };

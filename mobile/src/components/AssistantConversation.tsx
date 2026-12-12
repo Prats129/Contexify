@@ -3,7 +3,6 @@ import {
   AppState,
   ScrollView,
   Text,
-  TouchableOpacity,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -29,11 +28,10 @@ import type { DeviceControls } from "../services/assistant_device_controls";
 import type { AppTheme } from "../theme/colors";
 import { PrivateVoiceCommand } from "./PrivateVoiceCommand";
 import { AssistantControlPanel } from "./AssistantControlPanel";
+import { assistantButton, AssistantVoiceSignal } from "./AssistantPresentation";
 
-const dockPadding = 12;
-const controlSize = 48;
-const controlGap = 6;
-const sideWidth = controlSize * 2 + controlGap;
+const dockPadding = 16;
+const controlGap = 8;
 
 export function AssistantConversation({
   userId,
@@ -68,7 +66,7 @@ export function AssistantConversation({
 }) {
   const ref = useRef<ReturnType<typeof createConversationSession> | null>(null);
   const { bottom, left, right } = useSafeAreaInsets();
-  const { width, fontScale } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
   const callbacks = useRef({
     onHistoryChanged,
     onStateChange,
@@ -567,91 +565,30 @@ export function AssistantConversation({
       label?: boolean;
       expanded?: boolean;
       badge?: boolean;
+      menuRow?: boolean;
     } = {},
-  ) => (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={
-        appearance.badge ? `${label}, confirmation required` : label
-      }
-      accessibilityState={{
-        disabled,
-        ...(appearance.expanded === undefined
-          ? {}
-          : { expanded: appearance.expanded }),
-      }}
-      disabled={disabled}
-      onPress={action}
-      style={{
-        minHeight: controlSize,
-        minWidth: controlSize,
-        paddingHorizontal: appearance.label ? 16 : icon ? 12 : 18,
-        flexDirection: "row",
-        gap: 10,
-        alignItems: "center",
-        justifyContent: appearance.label ? "flex-start" : "center",
-        borderRadius: 28,
-        backgroundColor: appearance.danger
-          ? "#9f2538"
-          : appearance.primary
-            ? theme.primaryLight
-            : theme.bgCard,
-        opacity: disabled ? 0.4 : 1,
-      }}
-    >
-      {icon && (
-        <Feather
-          name={icon}
-          size={22}
-          color={appearance.danger ? "#fff" : theme.textMain}
-        />
-      )}
-      {(!icon || appearance.label) && (
-        <Text
-          style={{
-            color: appearance.danger ? "#fff" : theme.textMain,
-            fontSize: 14,
-            fontWeight: "600",
-          }}
-        >
-          {label}
-        </Text>
-      )}
-      {appearance.badge && (
-        <View
-          pointerEvents="none"
-          accessible={false}
-          style={{
-            position: "absolute",
-            top: 0,
-            right: 0,
-            minWidth: 20,
-            height: 20,
-            borderRadius: 10,
-            backgroundColor: "#9f2538",
-            borderWidth: 2,
-            borderColor: theme.bgApp,
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700" }}>
-            !
-          </Text>
-        </View>
-      )}
-    </TouchableOpacity>
-  );
+  ) =>
+    assistantButton({
+      theme,
+      label,
+      onPress: action,
+      disabled,
+      icon,
+      kind: appearance.danger
+        ? "danger"
+        : appearance.primary
+          ? "primary"
+          : appearance.menuRow ? "menu" : "secondary",
+      showLabel: !icon || appearance.label,
+      expanded: appearance.expanded,
+      badge: appearance.badge,
+    });
   const status =
     busy && finishingWake.current && active
       ? "Saving conversation…"
       : conversationStatus(state);
-  // Equal space on either side keeps the status centered as controls move.
   const dockWidth = width - left - right - 2 * dockPadding;
-  const statusSpace = dockWidth - 2 * (sideWidth + controlGap);
-  const minStatusWidth = 100 * fontScale + 16;
-  const statusInRow = active && statusSpace >= minStatusWidth;
-  const optionsInRow = !active || dockWidth >= 2 * sideWidth + controlGap;
+  const statusInRow = dockWidth > 419 && fontScale <= 1.25;
   const voiceOptions =
     !minimized && (consent || background || privateCommandsAvailable)
       ? button("Voice options", () => setMenu(!menu), busy, "more-horizontal", {
@@ -661,34 +598,38 @@ export function AssistantConversation({
   const statusDisplay = (
     <View
       style={{
-        flex: statusInRow ? 1 : undefined,
-        minHeight: active ? controlSize : undefined,
-        justifyContent: "center",
-        paddingHorizontal: 8,
-        borderRadius: 24,
-        backgroundColor: active ? theme.primaryLight : undefined,
+        flexDirection: "row",
+        gap: 10,
+        alignItems: "center",
+        maxWidth: "100%",
       }}
     >
-      <Text
-        accessibilityLiveRegion="polite"
-        style={{
-          color: theme.textMain,
-          fontSize: 13,
-          fontWeight: "600",
-          textAlign: "center",
-        }}
-      >
-        {status}
-      </Text>
+      <AssistantVoiceSignal
+        phase={state.phase}
+        minimized={minimized}
+        color={active ? theme.primary : theme.textMuted}
+      />
+      <View style={{ flexShrink: 1 }}>
+        <Text
+          accessibilityLiveRegion="polite"
+          style={{
+            color: theme.textMain,
+            fontSize: 13,
+            fontWeight: "600",
+          }}
+        >
+          {status}
+        </Text>
+        <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+          Gemini Live
+        </Text>
+      </View>
     </View>
   );
   const dockStyle = {
     paddingHorizontal: dockPadding,
-    paddingTop: 10,
     paddingBottom: Math.max(10, bottom + 8),
-    gap: 8,
-    borderTopWidth: 1,
-    borderColor: theme.borderSubtle,
+    paddingTop: 4,
     backgroundColor: theme.bgApp,
   };
   if (privateMode) {
@@ -733,209 +674,242 @@ export function AssistantConversation({
   }
   return (
     <View style={dockStyle}>
-      {!active && !minimized && (
-        <ScrollView style={{ maxHeight: 300 }}>
-          <Text
-            accessibilityRole="header"
-            style={{ color: theme.textMain, fontSize: 19, fontWeight: "700" }}
-          >
-            Talk with Contexify
-          </Text>
-          {!consent && (
-            <>
-              <Text
-                style={{
-                  color: theme.textMuted,
-                  fontSize: 13,
-                  lineHeight: 19,
-                  marginVertical: 6,
-                }}
-              >
-                Google processes live audio and selected chat history; free-tier
-                data may improve its products. Text is saved, recordings are
-                not. Includes public web search. Non-sensitive use only.
-              </Text>
-              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                Start conversation accepts this choice for your voice chats on
-                this phone. You can reset it in Voice options.
-              </Text>
-            </>
-          )}
-          {button(
-            `Background voice: ${background ? "On" : "Off"}`,
-            () => setBackground(!background),
-            busy,
-            undefined,
-            { label: true },
-          )}
-          {background && (
-            <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-              Up to 10 minutes - Uses microphone, data and battery.
-            </Text>
-          )}
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Privacy details"
-            accessibilityState={{ expanded: details }}
-            onPress={() => setDetails(!details)}
-            style={{ minHeight: 48, justifyContent: "center" }}
-          >
-            <Text style={{ color: theme.textMuted, fontSize: 13 }}>
-              {details ? "Hide details" : "Privacy details"}
-            </Text>
-          </TouchableOpacity>
-          {details && (
-            <Text
-              style={{ color: theme.textMuted, fontSize: 13, lineHeight: 19 }}
-            >
-              Public queries may go to Google News, Bing and DuckDuckGo.
-              Transcripts and sources are saved in this chat. Everyday device
-              actions can run while Contexify is open and unlocked. Other
-              actions require a review. Starting securely registers this phone
-              if needed without enabling actions. Background voice uses an
-              ongoing notification with Mute and End. Closing this chat's
-              controls does not end a background-enabled session.
-            </Text>
-          )}
-        </ScrollView>
-      )}
-      {menu &&
-        !minimized &&
-        (consent || background || privateCommandsAvailable) && (
-          <View style={{ gap: 4 }}>
-            {privateCommandsAvailable &&
-              !wakeActivation &&
-              button(
-                "Private command",
-                () => startPrivate.current(),
-                busy,
-                "phone",
-                { label: true },
-              )}
-            {privateCommandsAvailable &&
-              button(
-                "Assistant settings",
-                () => startPrivate.current("settings"),
-                busy,
-                "settings",
-                { label: true },
-              )}
-            {background &&
-              button(
-                floating
-                  ? "Floating button settings"
-                  : "Enable floating control",
-                configureFloating,
-                busy || state.phase === "connecting",
-                "external-link",
-                { label: true },
-              )}
-            {background && !active && (
-              <Text style={{ color: theme.textMuted, fontSize: 12 }}>
-                Optional: allow display over other apps for a floating return
-                button.
-              </Text>
-            )}
-            {consent &&
-              button(
-                "Reset consent",
-                () => {
-                  void finish(true);
-                },
-                busy,
-                "shield",
-                { label: true },
-              )}
-          </View>
-        )}
-      {!optionsInRow && voiceOptions && (
-        <View style={{ alignSelf: "flex-end" }}>{voiceOptions}</View>
-      )}
-      {!statusInRow && statusDisplay}
       <View
         style={{
-          flexDirection: "row",
-          flexWrap: statusInRow ? "nowrap" : "wrap",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: controlGap,
+          alignSelf: "center",
+          width: "100%",
+          maxWidth: 640,
+          paddingHorizontal: 10,
+          paddingVertical: 8,
+          gap: 6,
+          borderWidth: 1,
+          borderColor: theme.borderSubtle,
+          borderRadius: 12,
+          backgroundColor: theme.bgCard,
+          overflow: "hidden",
         }}
       >
-        {active ? (
-          <>
-            <View
-              style={{
-                flexDirection: "row",
-                gap: controlGap,
-                width: statusInRow ? sideWidth : undefined,
-              }}
-            >
-              {optionsInRow && voiceOptions}
-              {button(
-                minimized ? "Expand" : "Minimize",
-                () => {
-                  setMinimized(!minimized);
-                  setMenu(false);
-                },
-                false,
-                minimized ? "maximize-2" : "minimize-2",
-                { badge: minimized && state.phase === "approval" },
-              )}
-            </View>
-            {statusInRow && statusDisplay}
-            <View
-              style={{
-                flexDirection: "row",
-                gap: controlGap,
-                width: statusInRow ? sideWidth : undefined,
-              }}
-            >
-              {button(
-                state.muted ? "Unmute microphone" : "Mute microphone",
-                () => {
-                  void ref.current?.setMuted(!state.muted);
-                },
-                busy || state.phase === "connecting" || actionPending,
-                state.muted ? "mic-off" : "mic",
-              )}
-              {button(
-                "End",
-                () => {
-                  void finish();
-                },
-                busy,
-                "x",
-                { danger: true },
-              )}
-            </View>
-          </>
-        ) : (
-          <>
-            {voiceOptions}
-            {button(
-              "Start conversation",
-              () => {
-                void start(ref.current, true);
-              },
-              busy,
-              undefined,
-              { primary: true },
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: 0,
+            bottom: 0,
+            left: 0,
+            width: 3,
+            backgroundColor: theme.primary,
+          }}
+        />
+        {!minimized && (!active || (menu && voiceOptions)) && (
+          <ScrollView
+            style={{
+              flexGrow: 0,
+              flexShrink: 1,
+              maxHeight: Math.min(360, height * 0.44),
+            }}
+            keyboardShouldPersistTaps="handled"
+          >
+            {!active && (
+              <View style={{ paddingHorizontal: 4 }}>
+                <Text
+                  accessibilityRole="header"
+                  style={{ color: theme.textMain, fontSize: 19, fontWeight: "700" }}
+                >
+                  Talk with Contexify
+                </Text>
+                {!consent && (
+                  <>
+                    <Text
+                      style={{
+                        color: theme.textMuted,
+                        fontSize: 13,
+                        lineHeight: 19,
+                        marginVertical: 6,
+                      }}
+                    >
+                      Google processes live audio and selected chat history;
+                      free-tier data may improve its products. Text is saved,
+                      recordings are not. Includes public web search. Non-sensitive
+                      use only.
+                    </Text>
+                    <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                      Start conversation accepts this choice for your voice chats on
+                      this phone. You can reset it in Voice options.
+                    </Text>
+                  </>
+                )}
+                {button(
+                  `Background voice: ${background ? "On" : "Off"}`,
+                  () => setBackground(!background),
+                  busy,
+                  "headphones",
+                  { label: true, menuRow: true },
+                )}
+                {background && (
+                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                    Up to 10 minutes - Uses microphone, data and battery.
+                  </Text>
+                )}
+                {button(
+                  "Privacy details",
+                  () => setDetails(!details),
+                  false,
+                  "shield",
+                  {
+                    label: true,
+                    expanded: details,
+                    menuRow: true,
+                  },
+                )}
+                {details && (
+                  <Text
+                    style={{ color: theme.textMuted, fontSize: 13, lineHeight: 19 }}
+                  >
+                    Public queries may go to Google News, Bing and DuckDuckGo.
+                    Transcripts and sources are saved in this chat. Everyday device
+                    actions can run while Contexify is open and unlocked. Other
+                    actions require a review. Starting securely registers this phone
+                    if needed without enabling actions. Background voice uses an
+                    ongoing notification with Mute and End. Closing this chat's
+                    controls does not end a background-enabled session.
+                  </Text>
+                )}
+              </View>
             )}
-            {button(
-              "Close voice controls",
-              () => {
-                void finish();
-              },
-              false,
-              "x",
+            {menu && voiceOptions && (
+              <View
+                style={{
+                  borderTopWidth: 1,
+                  borderTopColor: theme.borderSubtle,
+                  marginTop: active ? 0 : 4,
+                }}
+              >
+                {privateCommandsAvailable &&
+                  !wakeActivation &&
+                  button(
+                    "Private command",
+                    () => startPrivate.current(),
+                    busy,
+                    "phone",
+                    { label: true, menuRow: true },
+                  )}
+                {privateCommandsAvailable &&
+                  button(
+                    "Assistant settings",
+                    () => startPrivate.current("settings"),
+                    busy,
+                    "settings",
+                    { label: true, menuRow: true },
+                  )}
+                {background &&
+                  button(
+                    floating
+                      ? "Floating button settings"
+                      : "Enable floating control",
+                    configureFloating,
+                    busy || state.phase === "connecting",
+                    "external-link",
+                    { label: true, menuRow: true },
+                  )}
+                {background && !active && (
+                  <Text style={{ color: theme.textMuted, fontSize: 12 }}>
+                    Optional: allow display over other apps for a floating return
+                    button.
+                  </Text>
+                )}
+                {consent &&
+                  button(
+                    "Reset consent",
+                    () => {
+                      void finish(true);
+                    },
+                    busy,
+                    "shield",
+                    { label: true, menuRow: true },
+                  )}
+              </View>
             )}
-          </>
+          </ScrollView>
         )}
+        <View
+          style={{
+            flexDirection: statusInRow ? "row" : "column",
+            flexWrap: statusInRow ? "wrap" : "nowrap",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+          }}
+        >
+          {statusDisplay}
+          <View
+            style={{
+              flexDirection: "row",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: controlGap,
+              maxWidth: "100%",
+            }}
+          >
+            {voiceOptions}
+            {active ? (
+              <>
+                {button(
+                  minimized ? "Expand" : "Minimize",
+                  () => {
+                    setMinimized(!minimized);
+                    setMenu(false);
+                  },
+                  false,
+                  minimized ? "maximize-2" : "minimize-2",
+                  { badge: minimized && state.phase === "approval" },
+                )}
+                {button(
+                  state.muted ? "Unmute microphone" : "Mute microphone",
+                  () => {
+                    void ref.current?.setMuted(!state.muted);
+                  },
+                  busy || state.phase === "connecting" || actionPending,
+                  state.muted ? "mic-off" : "mic",
+                )}
+                {button(
+                  "End",
+                  () => {
+                    void finish();
+                  },
+                  busy,
+                  "x",
+                  { danger: true },
+                )}
+              </>
+            ) : (
+              <>
+                {button(
+                  "Start conversation",
+                  () => {
+                    void start(ref.current, true);
+                  },
+                  busy,
+                  undefined,
+                  { primary: true },
+                )}
+                {button(
+                  "Close voice controls",
+                  () => {
+                    void finish();
+                  },
+                  false,
+                  "x",
+                )}
+              </>
+            )}
+          </View>
+        </View>
+        {onReturnToChat &&
+          button("Return to voice chat", onReturnToChat, false, "arrow-left", {
+            label: true,
+          })}
       </View>
-      {onReturnToChat &&
-        button("Return to voice chat", onReturnToChat, false, "arrow-left", {
-          label: true,
-        })}
     </View>
   );
 }

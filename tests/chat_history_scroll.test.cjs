@@ -26,8 +26,23 @@ function messageList(initial) {
     onSelectPrompt() {},
     ...initial,
   };
+  let scrollTop = 0;
+  let bottomCalls = 0;
+  let resize;
   const container = {
-    scrollTop: 0,
+    get scrollTop() {
+      return scrollTop;
+    },
+    set scrollTop(top) {
+      if (top === this.scrollHeight) bottomCalls++;
+      scrollTop = Math.max(
+        0,
+        Math.min(top, this.scrollHeight - this.clientHeight),
+      );
+    },
+    scrollTo({ top }) {
+      this.scrollTop = top;
+    },
     clientHeight: 400,
     get scrollHeight() {
       return props.messages.length * 100;
@@ -35,17 +50,6 @@ function messageList(initial) {
     getBoundingClientRect: () => ({ top: 0 }),
     contains: (node) => [...nodes.values()].includes(node),
     querySelectorAll: () => [...nodes.values()],
-  };
-  let bottomCalls = 0,
-    resize;
-  const end = {
-    scrollIntoView() {
-      bottomCalls++;
-      container.scrollTop = Math.max(
-        0,
-        container.scrollHeight - container.clientHeight,
-      );
-    },
   };
   const content = {};
   const same = (a, b) =>
@@ -67,11 +71,7 @@ function messageList(initial) {
   const react = {
     createElement(type, attributes, ...children) {
       if (type === "div" && attributes?.ref) {
-        attributes.ref.current = attributes.onScroll
-          ? container
-          : attributes.className
-            ? content
-            : end;
+        attributes.ref.current = attributes.onScroll ? container : content;
         if (attributes.onScroll) container.handlers = attributes;
       }
       return { type, props: attributes || {}, children };
@@ -556,8 +556,15 @@ function webReply(initial) {
   assert.ok(declaration);
   const calls = [];
   let visible = initial.visible !== false;
+  const viewport = {
+    scrollTop: 100,
+    clientHeight: 400,
+    getBoundingClientRect: () => ({ top: 60 }),
+    scrollTo: (options) => calls.push(["scroll", options]),
+  };
   const element = {
-    scrollIntoView: (options) => calls.push(["scroll", options]),
+    closest: (selector) => (selector === ".chat-scroll" ? viewport : null),
+    getBoundingClientRect: () => ({ top: 300, height: 80 }),
   };
   const context = {
     exports: {},
@@ -599,7 +606,7 @@ for (const target of [10, 150, 199]) {
     await fixture.jump(`msg-saved-${target}`);
     assert.deepEqual(fixture.calls[0], ["load", "target", `saved-${target}`]);
     assert.equal(fixture.calls[1][0], "scroll");
-    assert.equal(fixture.calls[1][1].block, "center");
+    assert.equal(fixture.calls[1][1].top, 180);
     assert.deepEqual(fixture.calls[2], ["highlight", `saved-${target}`]);
   });
 }
@@ -615,7 +622,7 @@ test("web: interior targets and true chat boundaries avoid history requests", as
       fixture.calls.some((call) => call[0] === "load"),
       false,
     );
-    assert.equal(fixture.calls[0][1].block, "center");
+    assert.equal(fixture.calls[0][1].top, 180);
   }
 });
 

@@ -88,10 +88,11 @@ describe the new, explicitly consented saved-chat path.
 The existing isolated PC launcher exposes `/api/v1/chat/stream` only with its
 explicit free-tier Live evaluation mode. This route reuses canonical auth, SSE,
 chat persistence and the existing text model client. It permits signed-in,
-short public text in Auto mode, disables model fallback, uses the already reviewed
-Flash-Lite text model and caps text admission to a shared 30-token/day-refill budget.
-It does not expose uploads, document/image processing or general text web search;
-Live web search retains its existing reviewed tools. Production routing is unchanged.
+short public text in Auto mode. The Web test profile also accepts explicit Web
+Search and lets Auto route to Web Search using the standard chat policy.
+The launcher disables model fallback, uses the reviewed Flash-Lite text model,
+and caps text admission to a shared 30-token/day-refill budget. It does not expose
+uploads or document/image processing. Live web search and production routing are unchanged.
 
 An updated Android JS bundle/APK is needed for the Talk button and save protocol;
 no native dependency or native module was added. Web uses the normal updated build.

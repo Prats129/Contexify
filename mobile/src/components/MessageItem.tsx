@@ -76,7 +76,8 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
     theme: customTheme,
   }) => {
     const isUser = role === "user";
-    const usesSolidBubble = isUser && origin !== "voice";
+    const showAssistantActions = !isUser && content.length > 0 && !isStreaming;
+    const canOpenCitations = !isUser && Boolean(onOpenCitations && citations?.length);
     const activityOnly =
       origin === "voice" &&
       !isUser &&
@@ -230,10 +231,8 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               style={[
                 styles.inlineCode,
                 {
-                  backgroundColor: isUser
-                    ? "rgba(255, 255, 255, 0.2)"
-                    : theme.borderSubtle,
-                  color: usesSolidBubble ? "#ffffff" : theme.primary,
+                  backgroundColor: theme.quoteSurface,
+                  color: baseColor,
                 },
               ]}
             >
@@ -252,7 +251,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
 
       return lines.map((line, idx) => {
         const trimmed = line.trim();
-        const textColor = usesSolidBubble ? "#ffffff" : theme.textMain;
+        const textColor = theme.textMain;
 
         // Heading 3 / 2 / 1
         if (line.startsWith("### ")) {
@@ -286,9 +285,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                 style={[
                   styles.bulletDot,
                   {
-                    backgroundColor: usesSolidBubble
-                      ? "#ffffff"
-                      : theme.primary,
+                    backgroundColor: theme.textMuted,
                   },
                 ]}
               />
@@ -309,10 +306,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <View key={idx} style={styles.bulletRow}>
               <Text
                 selectable
-                style={[
-                  styles.numberPrefix,
-                  { color: usesSolidBubble ? "#ffffff" : theme.primary },
-                ]}
+                style={[styles.numberPrefix, { color: theme.textMuted }]}
               >
                 {numMatch[1]}.
               </Text>
@@ -469,8 +463,19 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                         ]}
                         onPress={() => onUseAsReference(att)}
                       >
-                        <Ionicons name="sparkles" size={11} color="#FFF" />
-                        <Text style={styles.refBtnText}>Remix</Text>
+                        <Ionicons
+                          name="sparkles"
+                          size={11}
+                          color={theme.onPrimary}
+                        />
+                        <Text
+                          style={[
+                            styles.refBtnText,
+                            { color: theme.onPrimary },
+                          ]}
+                        >
+                          Remix
+                        </Text>
                       </TouchableOpacity>
                     )}
                   </TouchableOpacity>
@@ -487,9 +492,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                   ? [
                       styles.userBubble,
                       {
-                        backgroundColor: usesSolidBubble
-                          ? theme.userBubble
-                          : theme.primaryLight,
+                        backgroundColor: theme.userBubble,
                       },
                       isHighlighted && styles.userBubbleHighlighted,
                     ]
@@ -521,36 +524,29 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                   }}
                   style={[
                     styles.quoteContainer,
-                    usesSolidBubble
-                      ? styles.userQuoteContainer
-                      : [
-                          styles.assistantQuoteContainer,
-                          {
-                            backgroundColor: isDark
-                              ? "rgba(255, 255, 255, 0.05)"
-                              : "rgba(0, 0, 0, 0.045)",
-                            borderLeftColor: theme.primary,
-                          },
-                        ],
+                    {
+                      backgroundColor: theme.quoteSurface,
+                      borderLeftColor: theme.textMuted,
+                    },
                   ]}
+                  accessibilityRole={
+                    reply_to.id && onJumpToMessage ? "button" : undefined
+                  }
+                  disabled={!reply_to.id || !onJumpToMessage}
                 >
                   <View style={styles.quoteHeaderRow}>
                     <View style={styles.quoteHeaderLeft}>
                       <Feather
                         name="corner-up-left"
                         size={11.5}
-                        color={
-                          usesSolidBubble
-                            ? "rgba(255, 255, 255, 0.9)"
-                            : theme.primary
-                        }
+                        color={theme.textMuted}
                         style={{ marginRight: 4 }}
                       />
                       <Text
                         style={[
                           styles.quoteSender,
                           {
-                            color: usesSolidBubble ? "#ffffff" : theme.primary,
+                            color: theme.textMain,
                           },
                         ]}
                       >
@@ -560,20 +556,14 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                     <Feather
                       name="chevron-right"
                       size={12}
-                      color={
-                        usesSolidBubble
-                          ? "rgba(255, 255, 255, 0.6)"
-                          : theme.textMuted
-                      }
+                      color={theme.textMuted}
                     />
                   </View>
                   <Text
                     style={[
                       styles.quoteText,
                       {
-                        color: usesSolidBubble
-                          ? "rgba(255, 255, 255, 0.82)"
-                          : theme.textMuted,
+                        color: theme.textMuted,
                       },
                     ]}
                     numberOfLines={2}
@@ -694,7 +684,15 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
           {actionSummaries.map((action) => (
             <Text
               key={action.id}
-              style={{ color: theme.textMuted, fontSize: 12 }}
+              style={{
+                alignSelf: "flex-start",
+                color: theme.textMuted,
+                fontSize: 12,
+                paddingHorizontal: 6,
+                paddingVertical: 2,
+                borderRadius: 4,
+                backgroundColor: theme.borderSubtle,
+              }}
             >
               {conversationActionLabel(action)}
             </Text>
@@ -749,9 +747,9 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
           )}
 
           {/* Action Toolbar for AI message */}
-          {!isUser && content.length > 0 && !isStreaming && (
+          {(showAssistantActions || canOpenCitations) && (
             <View style={styles.toolbarRow}>
-              {onReply && (
+              {showAssistantActions && onReply && (
                 <TouchableOpacity
                   style={[
                     styles.actionBtn,
@@ -776,28 +774,30 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               )}
 
               {/* Copy Button */}
-              <TouchableOpacity
-                style={[
-                  styles.actionBtn,
-                  {
-                    backgroundColor: copied ? theme.emeraldLight : theme.bgCard,
-                    borderColor: copied
-                      ? theme.emeraldBorder
-                      : theme.borderSubtle,
-                  },
-                ]}
-                onPress={handleCopy}
-                activeOpacity={0.7}
-              >
-                <Feather
-                  name={copied ? "check" : "copy"}
-                  size={13}
-                  color={copied ? theme.emerald : theme.textMuted}
-                />
-              </TouchableOpacity>
+              {showAssistantActions && (
+                <TouchableOpacity
+                  style={[
+                    styles.actionBtn,
+                    {
+                      backgroundColor: copied ? theme.emeraldLight : theme.bgCard,
+                      borderColor: copied
+                        ? theme.emeraldBorder
+                        : theme.borderSubtle,
+                    },
+                  ]}
+                  onPress={handleCopy}
+                  activeOpacity={0.7}
+                >
+                  <Feather
+                    name={copied ? "check" : "copy"}
+                    size={13}
+                    color={copied ? theme.emerald : theme.textMuted}
+                  />
+                </TouchableOpacity>
+              )}
 
               {/* Perplexity Citations Pill Button */}
-              {citations && citations.length > 0 && (
+              {canOpenCitations && citations && (
                 <TouchableOpacity
                   style={[
                     styles.citationPill,
@@ -806,6 +806,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                       borderColor: theme.primaryBorder,
                     },
                   ]}
+                  accessibilityRole="button"
                   onPress={handleCitationsPress}
                   activeOpacity={0.7}
                 >
@@ -912,7 +913,6 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   refBtnText: {
-    color: "#FFF",
     fontSize: 11,
     fontWeight: "700",
   },
@@ -1107,13 +1107,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     marginBottom: 8,
-  },
-  userQuoteContainer: {
-    backgroundColor: "rgba(255, 255, 255, 0.16)",
-    borderLeftColor: "rgba(255, 255, 255, 0.85)",
-  },
-  assistantQuoteContainer: {
-    // Background and border set inline dynamically via theme
   },
   quoteHeaderRow: {
     flexDirection: "row",

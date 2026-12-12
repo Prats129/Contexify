@@ -74,13 +74,12 @@ export function AssistantPreview({
     sessionRef.current?.clear();
     onClose();
   }
-  const buttonClass =
-    "rounded-lg border border-(--border-subtle) px-3 py-2 text-sm cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed";
+  const buttonClass = "studio-assistant-button";
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby="assistant-preview-title"
-      className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] overflow-y-auto rounded-2xl border border-(--border-subtle) bg-(--bg-app) text-(--text-main) p-5 shadow-2xl backdrop:bg-black/60"
+      className="m-auto w-[calc(100%-2rem)] max-w-lg max-h-[85dvh] overflow-y-auto rounded-xl border border-(--border-subtle) bg-(--bg-card) text-(--text-main) p-4 shadow-md backdrop:bg-black/60"
       onCancel={(event) => {
         event.preventDefault();
         closePreview();
@@ -147,7 +146,7 @@ export function AssistantPreview({
         disabled={
           capturing || (state?.phase === "processing" && !state.planningConsent)
         }
-        className="w-full rounded-lg border border-(--border-subtle) bg-(--bg-card) p-3 text-sm resize-y"
+        className="w-full rounded-lg border border-(--outline-control) bg-(--bg-input) p-3 text-sm resize-y"
         value={state?.transcript ?? ""}
         onChange={(event) =>
           sessionRef.current?.setTranscript(event.target.value)
@@ -162,7 +161,7 @@ export function AssistantPreview({
       <div className="flex flex-wrap gap-2 my-3">
         <button
           type="button"
-          className={buttonClass}
+          className={`${buttonClass} studio-assistant-primary`}
           onClick={() => void sessionRef.current?.review()}
           disabled={busy || !state?.transcript.trim()}
         >
@@ -176,6 +175,24 @@ export function AssistantPreview({
           Clear / cancel
         </button>
       </div>
+      {state?.preview && (
+        <ol className="space-y-2 my-4 list-decimal rounded-lg border border-(--border-subtle) bg-(--bg-app) py-3 pl-8 pr-3">
+          {state.preview.map((step, index) => (
+            <li key={index} className="text-sm">
+              {step.description}
+              {!step.availableOnPlatform && (
+                <span className="block text-xs text-(--text-muted)">
+                  Device control is unavailable in this browser. This is a
+                  preview only.
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <p role="status" aria-live="polite" className="text-sm my-3">
+        {state?.message}
+      </p>
       {planningAccess && planningUserId && (
         <label className="flex items-start gap-2 text-sm my-3">
           <input
@@ -200,24 +217,6 @@ export function AssistantPreview({
         Examples: “open clock”, “brightness to 40 percent”, “set volume to 50%”.
         Preview ranges: media volume 0–70%, app brightness 10–100%. Nothing is
         saved to chat history.
-      </p>
-      {state?.preview && (
-        <ol className="space-y-2 my-4 list-decimal pl-5">
-          {state.preview.map((step, index) => (
-            <li key={index} className="text-sm">
-              {step.description}
-              {!step.availableOnPlatform && (
-                <span className="block text-xs text-(--text-muted)">
-                  Device control is unavailable in this browser. This is a
-                  preview only.
-                </span>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-      <p role="status" aria-live="polite" className="text-sm my-3">
-        {state?.message}
       </p>
       <div className="border-t border-(--border-subtle) pt-3 space-y-3">
         <p className="text-xs text-(--text-muted)">

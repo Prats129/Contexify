@@ -276,18 +276,18 @@ for (const platform of ["web", "android"]) {
     });
   }
   if (platform === "android")
-    test("Android: options stay with controls unless the buttons themselves cannot fit", async () => {
+    test("Android: compact voice controls keep their touch targets at narrow and large-text sizes", async () => {
       const contains = (node, target) =>
         node === target ||
         (Array.isArray(node)
           ? node.some((child) => contains(child, target))
           : node?.props && contains(node.props.children, target));
 
-      for (const [width, fontScale, inlineStatus, inlineOptions] of [
-        [360, 1, true, true],
-        [440, 1, true, true],
-        [360, 1.6, false, true],
-        [220, 1, false, false],
+      for (const [width, fontScale, direction] of [
+        [360, 1, "column"],
+        [480, 1, "row"],
+        [480, 1.6, "column"],
+        [220, 1, "column"],
       ]) {
         const { ui, publish } = setup({ background: true }, true, {
           width,
@@ -296,35 +296,51 @@ for (const platform of ["web", "android"]) {
         try {
           await ui.flush();
           publish("connecting");
-          const dock = ui.render();
+          const dock = ui.render().props.children;
           const status = ui.find("Text", "Connecting");
           const menu = ui.find(kind, "Voice options");
           const end = ui.find(kind, "End");
           assert.ok(status && menu && end);
-          assert.equal(status.props.style.textAlign, "center");
           assert.ok(!contains(end, "End"));
           assert.equal(end.props.accessibilityLabel, "End");
-
-          const rows = dock.props.children.flat(Infinity);
-          const controls = rows.find((row) => contains(row, end));
-          assert.equal(Boolean(contains(controls, status)), inlineStatus);
-          assert.equal(Boolean(contains(controls, menu)), inlineOptions);
-          if (inlineStatus) {
-            const [left, center, right] =
-              controls.props.children.props.children;
-            assert.ok(contains(left, menu));
-            assert.ok(contains(center, status));
-            assert.ok(contains(right, end));
-            assert.equal(left.props.style.width, right.props.style.width);
+          for (const control of [menu, end]) {
+            assert.equal(control.props.style.minWidth, 48);
+            assert.equal(control.props.style.minHeight, 48);
           }
-          if (!inlineOptions) {
-            const menuRow = rows.find((row) => contains(row, menu));
-            assert.equal(menuRow.props.style.alignSelf, "flex-end");
-            assert.ok(rows.indexOf(menuRow) < rows.indexOf(controls));
-          }
+          assert.equal(dock.props.style.alignSelf, "center");
+          assert.equal(dock.props.style.width, "100%");
+          assert.equal(ui.render().props.style.paddingHorizontal, 16);
+          const dockRow = dock.props.children
+            .flat(Infinity)
+            .find((row) => contains(row, end));
+          assert.equal(dockRow.props.style.flexDirection, direction);
+          const [statusGroup, controls] = dockRow.props.children;
+          assert.ok(contains(statusGroup, status));
+          assert.ok(contains(controls, menu) && contains(controls, end));
+          assert.equal(controls.props.style.justifyContent, "center");
         } finally {
           ui.unmount();
         }
+      }
+    });
+  if (platform === "android")
+    test("Android: voice options take their content height and keep active controls reachable", async () => {
+      const { ui } = setup({ background: true }, true, { height: 340 });
+      try {
+        await ui.flush();
+        press(ui, "Voice options");
+        await ui.flush();
+        const options = ui.find("ScrollView");
+        assert.ok(options);
+        assert.equal(options.props.style.flexGrow, 0);
+        assert.ok(options.props.style.maxHeight <= 170);
+        const row = ui.find(kind, "Reset consent");
+        assert.ok(row);
+        assert.equal(row.props.style.minHeight, 48);
+        assert.equal(row.props.style.justifyContent, "flex-start");
+        assert.ok(ui.find(kind, "End"));
+      } finally {
+        ui.unmount();
       }
     });
   if (platform === "android")

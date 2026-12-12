@@ -6,7 +6,6 @@ import {
   LuMinimize2,
   LuMaximize2,
   LuEllipsis,
-  LuAudioLines,
 } from "react-icons/lu";
 import {
   createConversationSession,
@@ -75,6 +74,9 @@ export function AssistantConversation({
   });
   const active = !["idle", "error"].includes(state.phase);
   useEffect(() => {
+    if (document.body && document.body === document.activeElement) {
+      panel.current?.focus({ preventScroll: true });
+    }
     const session = createConversationSession({
       audio: preparedAudio ?? createBrowserConversationAudio(),
       connect: (signal) => access.conversationContext(userId, signal),
@@ -95,11 +97,19 @@ export function AssistantConversation({
       callbacks.current.onHistoryChanged?.();
     };
     const visible = () => {
+      panel.current?.toggleAttribute(
+        "data-hidden",
+        document.visibilityState !== "visible",
+      );
       if (document.visibilityState === "visible")
         callbacks.current.onHistoryChanged?.();
     };
     // Blur/hidden alone are not evidence that the user ended this conversation.
     document.addEventListener("visibilitychange", visible);
+    panel.current?.toggleAttribute(
+      "data-hidden",
+      document.visibilityState !== "visible",
+    );
     document.addEventListener("freeze", stop);
     window.addEventListener("pagehide", stop);
     if (initialConsent) void session.start(true);
@@ -160,18 +170,21 @@ export function AssistantConversation({
       setBusy(false);
     }
   }
-  const buttonClass =
-    "inline-flex h-12 min-w-12 items-center justify-center rounded-full bg-(--bg-card) px-3 disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)";
+  const buttonClass = "studio-assistant-button";
+  const iconButton = `${buttonClass} studio-assistant-icon`;
   const status =
     busy && active ? "Saving conversation…" : conversationStatus(state);
   return (
     <section
       ref={panel}
       aria-label="Live conversation controls"
-      className={`fixed bottom-3 left-1/2 z-40 max-h-[calc(100dvh-2rem)] overflow-y-auto w-[calc(100%-1rem)] ${minimized ? "max-w-sm" : "max-w-xl"} -translate-x-1/2 rounded-3xl border border-(--border-subtle) bg-(--bg-app) p-3 text-(--text-main) shadow-xl`}
+      tabIndex={-1}
+      data-phase={state.phase}
+      data-minimized={minimized ? "" : undefined}
+      className="studio-voice-dock fixed bottom-3 z-40 max-h-[calc(100dvh-2rem)] overflow-y-auto -translate-x-1/2 rounded-xl border border-(--border-subtle) bg-(--bg-card) text-(--text-main)"
     >
       {!active && !minimized && (
-        <div className="mb-3 max-h-72 overflow-y-auto">
+        <div className="studio-voice-details mb-2 overflow-y-auto px-1">
           <h2 className="text-lg font-semibold">Talk with Contexify</h2>
           {!consent && (
             <>
@@ -201,7 +214,7 @@ export function AssistantConversation({
           <button
             type="button"
             aria-expanded={details}
-            className="min-h-9 text-sm text-(--text-muted)"
+            className={`${buttonClass} text-(--text-muted)`}
             onClick={() => setDetails(!details)}
           >
             Privacy details
@@ -218,10 +231,10 @@ export function AssistantConversation({
         </div>
       )}
       {menu && consent && !minimized && (
-        <div className="mb-2">
+        <div className="mb-1 flex border-t border-(--border-subtle) px-1">
           <button
             type="button"
-            className="min-h-11 text-sm"
+            className={buttonClass}
             disabled={busy}
             onClick={() => {
               void finish(true);
@@ -231,37 +244,41 @@ export function AssistantConversation({
           </button>
         </div>
       )}
-      <div className="flex flex-wrap items-center gap-2">
-        <div
-          className={`flex min-h-12 min-w-0 flex-[1_1_8rem] items-center gap-2 rounded-3xl px-3 ${active ? "bg-primary-light-theme" : "bg-(--bg-card)"}`}
-        >
-          <LuAudioLines size={19} className="shrink-0" aria-hidden="true" />
-          <p
-            role="status"
-            className="min-w-0 text-sm font-medium wrap-break-word"
-          >
-            {status}
-          </p>
+      <div className="studio-voice-row">
+        <div className="studio-voice-state">
+          <span className="studio-voice-signal" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <div className="min-w-0">
+            <p role="status" className="wrap-anywhere text-sm font-semibold">
+              {status}
+            </p>
+            <p className="text-xs text-(--text-muted)">Gemini Live</p>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="studio-voice-actions">
           {!minimized && consent && (
             <button
               type="button"
               aria-label="Voice options"
               title="Voice options"
               aria-expanded={menu}
-              className={buttonClass}
+              className={iconButton}
               disabled={busy}
               onClick={() => setMenu(!menu)}
             >
-              <LuEllipsis size={22} aria-hidden="true" />
+              <LuEllipsis size={18} aria-hidden="true" />
             </button>
           )}
           {active ? (
             <>
               <button
                 type="button"
-                className={buttonClass}
+                className={iconButton}
                 aria-label={minimized ? "Expand" : "Minimize"}
                 title={
                   minimized
@@ -274,14 +291,14 @@ export function AssistantConversation({
                 }}
               >
                 {minimized ? (
-                  <LuMaximize2 size={20} aria-hidden="true" />
+                  <LuMaximize2 size={18} aria-hidden="true" />
                 ) : (
-                  <LuMinimize2 size={20} aria-hidden="true" />
+                  <LuMinimize2 size={18} aria-hidden="true" />
                 )}
               </button>
               <button
                 type="button"
-                className={buttonClass}
+                className={iconButton}
                 aria-label={state.muted ? "Unmute" : "Mute"}
                 title={state.muted ? "Unmute microphone" : "Mute microphone"}
                 disabled={busy || state.phase === "connecting"}
@@ -290,14 +307,14 @@ export function AssistantConversation({
                 }}
               >
                 {state.muted ? (
-                  <LuMicOff size={20} aria-hidden="true" />
+                  <LuMicOff size={18} aria-hidden="true" />
                 ) : (
-                  <LuMic size={20} aria-hidden="true" />
+                  <LuMic size={18} aria-hidden="true" />
                 )}
               </button>
               <button
                 type="button"
-                className={`${buttonClass} gap-1.5 bg-rose-800 text-white`}
+                className={`${iconButton} studio-assistant-danger`}
                 aria-label="End"
                 title="End voice and return to typing"
                 disabled={busy}
@@ -305,17 +322,14 @@ export function AssistantConversation({
                   void finish();
                 }}
               >
-                <LuX size={20} aria-hidden="true" />
-                {!minimized && (
-                  <span className="text-sm font-semibold">End</span>
-                )}
+                <LuX size={18} aria-hidden="true" />
               </button>
             </>
           ) : (
             <>
               <button
                 type="button"
-                className={`${buttonClass} bg-primary-light-theme text-sm font-semibold`}
+                className={`${buttonClass} studio-assistant-primary`}
                 disabled={!consent || busy}
                 onClick={() => {
                   void start();
@@ -325,14 +339,14 @@ export function AssistantConversation({
               </button>
               <button
                 type="button"
-                className={buttonClass}
+                className={iconButton}
                 aria-label="Close voice controls"
                 disabled={busy}
                 onClick={() => {
                   void finish();
                 }}
               >
-                <LuX size={20} aria-hidden="true" />
+                <LuX size={18} aria-hidden="true" />
               </button>
             </>
           )}
@@ -341,7 +355,7 @@ export function AssistantConversation({
       {onReturnToChat && (
         <button
           type="button"
-          className="mt-2 min-h-11 text-sm"
+          className={`${buttonClass} mx-auto mt-1 flex`}
           onClick={onReturnToChat}
         >
           Return to voice chat

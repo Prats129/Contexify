@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import {
   LuMessageCircle,
@@ -34,6 +34,11 @@ interface SessionHistoryProps {
   isSearching?: boolean;
   searchQuery: string;
   onSearchChange: (query: string) => void;
+  searchOpen: boolean;
+  onToggleSearch: () => void;
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  isSectionCollapsed: boolean;
+  onToggleSection: () => void;
   sortOrder?: SessionSortOrder;
   onSortChange?: (order: SessionSortOrder) => void;
   onTogglePinSession?: (sessionId: string) => void;
@@ -65,6 +70,11 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
   isSearching = false,
   searchQuery,
   onSearchChange,
+  searchOpen,
+  onToggleSearch,
+  searchInputRef,
+  isSectionCollapsed,
+  onToggleSection,
   sortOrder = "last_created",
   onSortChange,
   onTogglePinSession,
@@ -74,94 +84,10 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
   onRenameSession,
   onOpenUserModal,
 }) => {
-  if (!isOpen) return null;
-
   const isGuest = !currentUser;
 
-  // --- Collapsible Section State (persisted in localStorage) ---
-  const [isSectionCollapsed, setIsSectionCollapsed] = useState<boolean>(() => {
-    try {
-      return (
-        localStorage.getItem("contexify_chat_history_collapsed") === "true"
-      );
-    } catch {
-      return false;
-    }
-  });
-
-  const toggleSection = useCallback(() => {
-    setIsSectionCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("contexify_chat_history_collapsed", String(next));
-      } catch {
-        // Ignore localStorage errors
-      }
-      return next;
-    });
-  }, []);
-
-  // --- Collapsible Search Bar State ---
-  const [isSearchOpen, setIsSearchOpen] = useState<boolean>(() =>
-    Boolean(searchQuery && searchQuery.trim()),
-  );
-
-  const searchContainerRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const searchToggleBtnRef = useRef<HTMLButtonElement | null>(null);
-
-  // Keep search bar open if there's an active query
-  useEffect(() => {
-    if (searchQuery && searchQuery.trim()) {
-      setIsSearchOpen(true);
-    }
-  }, [searchQuery]);
-
-  // Click outside to collapse search bar if empty
-  useEffect(() => {
-    if (!isSearchOpen) return;
-
-    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
-      const target = event.target as Node;
-      const clickedInsideContainer =
-        searchContainerRef.current?.contains(target);
-      const clickedToggleBtn = searchToggleBtnRef.current?.contains(target);
-
-      if (!clickedInsideContainer && !clickedToggleBtn) {
-        // If there is no search query, collapse the search bar
-        if (!searchQuery || !searchQuery.trim()) {
-          setIsSearchOpen(false);
-        }
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("touchstart", handleClickOutside);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("touchstart", handleClickOutside);
-    };
-  }, [isSearchOpen, searchQuery]);
-
-  const handleToggleSearch = () => {
-    if (isSearchOpen) {
-      if (searchQuery) {
-        onSearchChange("");
-      }
-      setIsSearchOpen(false);
-    } else {
-      if (isSectionCollapsed) {
-        setIsSectionCollapsed(false);
-        try {
-          localStorage.setItem("contexify_chat_history_collapsed", "false");
-        } catch {}
-      }
-      setIsSearchOpen(true);
-      setTimeout(() => {
-        searchInputRef.current?.focus();
-      }, 50);
-    }
-  };
+  const historyRef = useRef<HTMLDivElement>(null);
+  const searchToggleRef = useRef<HTMLButtonElement>(null);
 
   // --- Robust Inline Rename State ---
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
@@ -175,10 +101,14 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
     null,
   );
   const contextMenuRef = useRef<HTMLDivElement | null>(null);
+  const menuTrigger = useRef<HTMLElement | null>(null);
 
   // Close context menu on click outside or escape
   useEffect(() => {
     if (!contextMenu) return;
+    contextMenuRef.current
+      ?.querySelector<HTMLElement>("[role=menuitem]")
+      ?.focus({ preventScroll: true });
 
     const handleDismissContextMenu = (e: MouseEvent | TouchEvent) => {
       if (
@@ -190,8 +120,13 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (
+        e.key === "Escape" &&
+        contextMenuRef.current?.contains(document.activeElement)
+      ) {
+        e.preventDefault();
         setContextMenu(null);
+        menuTrigger.current?.focus();
       }
     };
 
@@ -322,7 +257,10 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
   const handleContextMenu = (e: React.MouseEvent, session: ChatSession) => {
     e.preventDefault();
     e.stopPropagation();
-    const x = Math.min(e.clientX, window.innerWidth - 180);
+    menuTrigger.current = e.currentTarget.querySelector<HTMLElement>(
+      "button[aria-haspopup]",
+    );
+    const x = Math.max(8, Math.min(e.clientX, window.innerWidth - 180));
     const y = Math.min(e.clientY, window.innerHeight - 100);
     setContextMenu({ x, y, session });
   };
@@ -334,7 +272,8 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
       setContextMenu(null);
       return;
     }
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menuTrigger.current = e.currentTarget as HTMLElement;
+    const rect = menuTrigger.current.getBoundingClientRect();
     const menuWidth = 152;
     const menuHeight = 84;
     const x = Math.min(
@@ -346,20 +285,23 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
   };
 
   return (
-    <div className="flex flex-col gap-1.5 w-full flex-1 min-h-0 overflow-hidden">
+    <div
+      className="flex flex-col gap-0.5 w-full flex-1 min-h-0 overflow-hidden"
+      ref={historyRef}
+    >
       {isOpen && (
         <div className="flex items-center justify-between px-1 select-none shrink-0">
           {/* Collapsible Section Header Trigger */}
           <button
             type="button"
-            onClick={toggleSection}
+            onClick={onToggleSection}
             aria-expanded={!isSectionCollapsed}
             aria-label={
               isSectionCollapsed
                 ? "Expand chat history"
                 : "Collapse chat history"
             }
-            className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-(--text-muted) hover:text-(--text-main) transition-colors cursor-pointer group text-left"
+            className="flex items-center gap-1.5 min-h-8 pointer-coarse:min-h-11 text-sm font-semibold text-(--text-main) hover:text-(--text-main) transition-colors cursor-pointer group text-left"
           >
             <LuChevronDown
               size={13}
@@ -367,13 +309,24 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                 isSectionCollapsed ? "-rotate-90" : "rotate-0"
               }`}
             />
-            <LuMessageCircle size={14} className="shrink-0" />
-            <span>Chat History</span>
+            <span>Chat history</span>
           </button>
 
           {/* Action: Sort order & Search icon toggle */}
           {!isGuest && (
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                ref={searchToggleRef}
+                onClick={onToggleSearch}
+                aria-expanded={searchOpen}
+                aria-controls={searchOpen ? "sidebar-search" : undefined}
+                aria-label={searchOpen ? "Close chat search" : "Search chats"}
+                title={searchOpen ? "Close chat search" : "Search chats"}
+                className="min-w-8 min-h-8 pointer-coarse:min-w-11 pointer-coarse:min-h-11 grid place-items-center rounded-md text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-app)"
+              >
+                {searchOpen ? <LuX size={16} /> : <LuSearch size={16} />}
+              </button>
               {onSortChange && (
                 <button
                   type="button"
@@ -394,7 +347,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                       ? "Sorted: First Created (Oldest first)"
                       : "Sorted: Last Created (Newest first)"
                   }
-                  className="p-1 rounded-md text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle) transition-colors cursor-pointer"
+                  className="min-w-8 min-h-8 pointer-coarse:min-w-11 pointer-coarse:min-h-11 grid place-items-center rounded-md text-(--text-muted) hover:text-(--text-main) hover:bg-(--bg-app)"
                 >
                   {sortOrder === "first_created" ? (
                     <LuArrowUpNarrowWide
@@ -406,60 +359,40 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                   )}
                 </button>
               )}
-              <button
-                ref={searchToggleBtnRef}
-                type="button"
-                onClick={handleToggleSearch}
-                aria-label={isSearchOpen ? "Close search" : "Search chats"}
-                aria-expanded={isSearchOpen}
-                title={isSearchOpen ? "Close search" : "Search chats"}
-                className={`p-1 rounded-md text-(--text-muted) hover:text-(--text-main) transition-colors cursor-pointer ${
-                  isSearchOpen || searchQuery
-                    ? "bg-primary-light-theme text-primary-theme"
-                    : "hover:bg-(--border-subtle)"
-                }`}
-              >
-                <LuSearch size={13} />
-              </button>
             </div>
           )}
         </div>
       )}
 
-      {/* Collapsible Server Search Bar */}
-      {isOpen && !isGuest && (
-        <div
-          ref={searchContainerRef}
-          className={`shrink-0 grid transition-[grid-template-rows,opacity,margin] duration-200 ease-in-out ${
-            isSearchOpen
-              ? "grid-rows-[1fr] opacity-100 mt-0.5 mb-1"
-              : "grid-rows-[0fr] opacity-0 m-0 pointer-events-none"
-          }`}
-        >
-          <div className="overflow-hidden min-h-0">
-            <div className="relative flex items-center w-full px-0.5 pt-0.5 pb-1">
+      {isOpen && !isGuest && !isSectionCollapsed && searchOpen && (
+        <div className="shrink-0">
+          <div>
+            <div className="relative flex items-center w-full px-0.5">
               <LuSearch
                 size={13}
                 className="absolute left-3 text-(--text-muted) pointer-events-none"
               />
               <input
+                id="sidebar-search"
                 ref={searchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => onSearchChange(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === "Escape") {
+                    e.preventDefault();
                     e.stopPropagation();
                     if (searchQuery) {
                       onSearchChange("");
                     } else {
-                      setIsSearchOpen(false);
+                      onToggleSearch();
+                      searchToggleRef.current?.focus();
                     }
                   }
                 }}
-                placeholder="Search chats directly..."
-                aria-label="Search chats directly"
-                className="w-full bg-(--bg-main) border border-(--border-subtle) focus:border-primary-theme rounded-lg pl-7 pr-8 py-1.5 text-xs text-(--text-main) focus:outline-none focus:ring-1 focus:ring-primary-theme transition-all shadow-2xs"
+                placeholder="Search chats"
+                aria-label="Search chats"
+                className="w-full bg-(--bg-input) border border-(--outline-control) focus:border-primary-theme rounded-md py-0 pl-7 pr-7 min-h-8 text-sm text-(--text-main) focus:outline-none focus:ring-1 focus:ring-primary-theme transition-all shadow-2xs"
               />
               <div className="absolute right-2.5 flex items-center">
                 {isSearching ? (
@@ -475,7 +408,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                       onSearchChange("");
                       searchInputRef.current?.focus();
                     }}
-                    className="p-0.5 text-(--text-muted) hover:text-(--text-main) rounded cursor-pointer transition-colors"
+                    className="grid size-6 place-items-center text-(--text-muted) hover:text-(--text-main) rounded cursor-pointer"
                     title="Clear search"
                     aria-label="Clear search"
                   >
@@ -499,7 +432,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
         <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
           <div
             onScroll={handleScroll}
-            className="flex flex-col gap-1.5 w-full flex-1 min-h-0 overflow-y-auto pr-0.5"
+            className="flex flex-col gap-0.5 w-full flex-1 min-h-0 overflow-y-auto pr-0.5"
           >
             {isGuest ? (
               <div className="p-3 border border-(--border-subtle) bg-(--border-subtle)/50 rounded-xl text-center flex flex-col items-center gap-1.5">
@@ -512,7 +445,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                 </span>
                 <button
                   type="button"
-                  className="mt-1 flex items-center justify-center gap-1.5 w-full py-1.5 px-2 bg-primary-theme hover:opacity-90 text-white rounded-lg text-xs font-medium cursor-pointer"
+                  className="mt-1 flex items-center justify-center gap-1.5 w-full py-1.5 px-2 bg-primary-theme hover:opacity-90 text-(--color-on-primary) rounded-lg text-xs font-medium cursor-pointer"
                   onClick={onOpenUserModal}
                 >
                   <FaGoogle size={12} /> Sign In
@@ -524,7 +457,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                 {[1, 2, 3].map((n) => (
                   <div
                     key={n}
-                    className="h-11 rounded-lg bg-(--border-subtle)/40 animate-pulse w-full"
+                    className="h-8 rounded-lg bg-(--border-subtle)/40 animate-pulse w-full"
                   />
                 ))}
               </div>
@@ -559,7 +492,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
               </div>
             ) : (
               <>
-                {sessions.map((s) => {
+                {sessions.map((s, index) => {
                   const isActive = s.id === activeSessionId;
                   const isWeb = s.mode === "WEB_SEARCH";
                   const isEditing = editingSessionId === s.id;
@@ -643,84 +576,77 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                   }
 
                   return (
-                    <div
-                      key={s.id}
-                      className={`group relative flex items-center justify-between p-2 rounded-lg border cursor-pointer w-full transition-all select-none ${
-                        isActive
-                          ? "bg-primary-light-theme border-primary-theme text-(--text-main) font-semibold shadow-2xs"
-                          : "bg-transparent hover:bg-(--border-subtle) border-(--border-subtle) text-(--text-main)"
-                      }`}
-                      onDoubleClick={(e) => handleStartRename(s, e)}
-                      onContextMenu={(e) => handleContextMenu(e, s)}
-                      onKeyDown={(e) => {
-                        if (e.key === "F2") {
-                          handleStartRename(s, e);
-                        }
-                      }}
-                      title={`${s.title} (${isWeb ? "Web Search" : "Document RAG"}) - Double-click or click pencil to rename`}
-                    >
-                      <button
-                        type="button"
-                        aria-current={isActive ? "true" : undefined}
-                        onClick={() => onSelectSession(s.id)}
-                        className="flex min-h-9 min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
-                      >
-                        <span className="flex items-center gap-1.5 min-w-0">
-                          {s.is_pinned && (
-                            <LuPin
-                              size={11}
-                              className="text-primary-theme shrink-0 fill-current rotate-45"
-                              title="Pinned chat"
-                            />
-                          )}
-                          <span
-                            className={`text-xs truncate ${
-                              s.is_pinned ? "font-semibold" : "font-medium"
-                            }`}
-                          >
-                            {s.title}
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-1.5 text-[10px] text-(--text-muted)">
-                          <span className="bg-(--border-subtle) px-1.5 py-0.5 rounded text-[9px] flex items-center gap-1 font-normal">
-                            {isWeb ? (
-                              <LuGlobe size={10} />
-                            ) : (
-                              <LuFileText size={10} />
-                            )}
-                            {isWeb ? "Web" : "RAG"}
-                          </span>
-                          <span className="font-normal">
-                            {s.message_count || 0} msgs
-                          </span>
-                        </span>
-                      </button>
-
-                      {/* Actions: Ellipsis button opening dropdown options */}
+                    <React.Fragment key={s.id}>
+                      {(index === 0 ||
+                        Boolean(s.is_pinned) !==
+                          Boolean(sessions[index - 1]?.is_pinned)) && (
+                        <h3 className="px-2 pt-1 text-xs font-semibold text-(--text-muted)">
+                          {s.is_pinned
+                            ? "Pinned"
+                            : sortOrder === "first_created"
+                              ? "Earlier chats"
+                              : "Recent chats"}
+                        </h3>
+                      )}
                       <div
-                        className={`flex items-center shrink-0 transition-opacity ${
-                          isActive || contextMenu?.session.id === s.id
-                            ? "opacity-100"
-                            : "opacity-100 pointer-fine:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                        className={`group relative flex items-center justify-between px-2 rounded-md border border-transparent border-l-[3px] cursor-pointer w-full select-none ${
+                          isActive
+                            ? "bg-primary-light-theme border-l-(--color-primary) text-(--text-main) font-semibold"
+                            : "bg-transparent hover:bg-(--bg-app) text-(--text-main)"
                         }`}
+                        onDoubleClick={(e) => handleStartRename(s, e)}
+                        onContextMenu={(e) => handleContextMenu(e, s)}
+                        onKeyDown={(e) => {
+                          if (e.key === "F2") {
+                            handleStartRename(s, e);
+                          }
+                        }}
+                        title={s.title}
                       >
                         <button
                           type="button"
-                          className={`p-1.5 rounded-md cursor-pointer transition-colors ${
-                            contextMenu?.session.id === s.id
-                              ? "bg-primary-light-theme text-primary-theme"
-                              : "text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle)"
-                          }`}
-                          onClick={(e) => handleMenuToggle(s, e)}
-                          title="Options"
-                          aria-label={`Options for ${s.title}`}
-                          aria-haspopup="true"
-                          aria-expanded={contextMenu?.session.id === s.id}
+                          aria-current={isActive ? "true" : undefined}
+                          onClick={() => onSelectSession(s.id)}
+                          className="flex min-h-8 pointer-coarse:min-h-11 min-w-0 flex-1 flex-col justify-center overflow-hidden rounded-md text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
                         >
-                          <LuEllipsis size={15} />
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            {s.is_pinned && (
+                              <LuPin
+                                size={11}
+                                className="text-primary-theme shrink-0 fill-current rotate-45"
+                                title="Pinned chat"
+                              />
+                            )}
+                            <span
+                              className={`text-[13px] truncate ${
+                                s.is_pinned ? "font-semibold" : "font-medium"
+                              }`}
+                            >
+                              {s.title}
+                            </span>
+                          </span>
                         </button>
+
+                        {/* Actions: Ellipsis button opening dropdown options */}
+                        <div className="flex items-center shrink-0">
+                          <button
+                            type="button"
+                            className={`min-h-8 min-w-8 pointer-coarse:min-h-11 pointer-coarse:min-w-11 grid place-items-center rounded-md cursor-pointer transition-colors ${
+                              contextMenu?.session.id === s.id
+                                ? "bg-primary-light-theme text-primary-theme"
+                                : "text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle)"
+                            }`}
+                            onClick={(e) => handleMenuToggle(s, e)}
+                            title="Options"
+                            aria-label={`Options for ${s.title}`}
+                            aria-haspopup="menu"
+                            aria-expanded={contextMenu?.session.id === s.id}
+                          >
+                            <LuEllipsis size={15} />
+                          </button>
+                        </div>
                       </div>
-                    </div>
+                    </React.Fragment>
                   );
                 })}
 
@@ -760,7 +686,32 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
             ref={contextMenuRef}
             role="menu"
             aria-orientation="vertical"
-            className="fixed z-9999 bg-(--bg-card) border border-(--border-subtle) shadow-xl rounded-xl p-1 w-38 flex flex-col gap-0.5 text-xs animate-[popoverIn_0.12s_ease-out] backdrop-blur-md select-none"
+            aria-label="Chat options"
+            onKeyDown={(event) => {
+              if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key))
+                return;
+              const items = Array.from(
+                event.currentTarget.querySelectorAll<HTMLElement>(
+                  "[role=menuitem]",
+                ),
+              );
+              if (!items.length) return;
+              event.preventDefault();
+              const current = items.indexOf(
+                document.activeElement as HTMLElement,
+              );
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? items.length - 1
+                    : (current +
+                        (event.key === "ArrowDown" ? 1 : -1) +
+                        items.length) %
+                      items.length;
+              items[next]?.focus();
+            }}
+            className="fixed z-9999 bg-(--bg-card) border border-(--border-subtle) shadow-xl rounded-xl p-1 w-38 flex flex-col gap-0.5 text-xs animate-[popoverIn_0.12s_ease-out] select-none"
             style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -775,6 +726,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
                     const sessId = contextMenu.session.id;
                     setContextMenu(null);
                     onTogglePinSession(sessId);
+                    menuTrigger.current?.focus();
                   }}
                 >
                   {contextMenu.session.is_pinned ? (
@@ -820,7 +772,7 @@ export const SessionHistory: React.FC<SessionHistoryProps> = ({
               <span>Delete</span>
             </button>
           </div>,
-          document.body,
+          historyRef.current?.closest("dialog") ?? document.body,
         )}
     </div>
   );

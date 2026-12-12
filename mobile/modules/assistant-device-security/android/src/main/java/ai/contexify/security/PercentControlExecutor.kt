@@ -169,6 +169,7 @@ internal class PercentControlExecutor(
           (event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED)) != 0
         }
       }
+      shown.applyStudioApprovalStyle()
       main.postDelayed(timeout, ((expiry * 1000 - System.currentTimeMillis()).toLong()).coerceIn(1, 60000))
     }
     if (!done.await(61, TimeUnit.SECONDS)) {

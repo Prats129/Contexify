@@ -16,6 +16,8 @@ import {
   Platform,
   RefreshControl,
   Dimensions,
+  useWindowDimensions,
+  AccessibilityInfo,
   type NativeSyntheticEvent,
   type NativeScrollEvent,
   type TextInputInstance,
@@ -106,6 +108,26 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   theme: customTheme,
 }) => {
   const insets = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const drawerWidth = Math.min(336, width - 24);
+  const reducedMotion = useRef(false);
+  useEffect(() => {
+    let current = true;
+    const update = (enabled: boolean) => {
+      if (current) reducedMotion.current = enabled;
+    };
+    const subscription = AccessibilityInfo.addEventListener(
+      "reduceMotionChanged",
+      update,
+    );
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then(update)
+      .catch(() => undefined);
+    return () => {
+      current = false;
+      subscription.remove();
+    };
+  }, []);
   const theme = customTheme || getAppTheme(isDark);
   const handleThemePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -118,8 +140,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   const [avatarLoadError, setAvatarLoadError] = useState(false);
 
   // --- Collapsible Search State ---
+  const [searchOpen, setSearchOpen] = useState(false);
   const setSearchQuery = (value: string) => onSearchQueryChange?.(value);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const searchTextInputRef = useRef<TextInputInstance | null>(null);
 
   // --- Rename State ---
@@ -141,7 +163,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   useEffect(() => {
     setActiveMenuSession(null);
     if (visible) {
-      translateX.setValue(-340);
+      translateX.setValue(reducedMotion.current ? 0 : -340);
+      if (reducedMotion.current) return;
       Animated.spring(translateX, {
         toValue: 0,
         tension: 65,
@@ -155,7 +178,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
     setActiveMenuSession(null);
     Animated.timing(translateX, {
       toValue: -340,
-      duration: 160,
+      duration: reducedMotion.current ? 0 : 160,
       useNativeDriver: true,
     }).start(() => {
       onClose();
@@ -182,7 +205,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
           Animated.timing(translateX, {
             toValue: -340,
-            duration: 160,
+            duration: reducedMotion.current ? 0 : 160,
             useNativeDriver: true,
           }).start(() => {
             onClose();
@@ -215,28 +238,6 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
   const filteredSessions = sessionList.filter((session) =>
     session.title.toLowerCase().includes(searchQuery.trim().toLowerCase()),
   );
-
-  const handleToggleSearch = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    if (isSearchOpen) {
-      setIsSearchOpen(false);
-      setSearchQuery("");
-    } else {
-      setIsSearchOpen(true);
-      if (!isChatsExpanded) {
-        setIsChatsExpanded(true);
-      }
-      setTimeout(() => {
-        searchTextInputRef.current?.focus();
-      }, 100);
-    }
-  };
-
-  const handleSearchBlur = () => {
-    if (searchQuery.trim() === "") {
-      setIsSearchOpen(false);
-    }
-  };
 
   // --- Session Rename Handlers ---
   const handleStartRename = (session: ChatSession) => {
@@ -372,6 +373,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             styles.drawer,
             {
               backgroundColor: theme.bgSidebar,
+              width: drawerWidth,
               borderColor: theme.borderSubtle,
               paddingTop:
                 Math.max(insets.top, Platform.OS === "ios" ? 20 : 16) + 4,
@@ -379,6 +381,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               transform: [{ translateX }],
             },
           ]}
+          accessibilityViewIsModal
           {...panResponder.panHandlers}
         >
           {/* Brand Header with Official Logo */}
@@ -393,27 +396,40 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               />
               <View>
                 <Text style={[styles.brandTitle, { color: theme.textMain }]}>
-                  Contexify AI
-                </Text>
-                <Text
-                  style={[styles.brandSubtitle, { color: theme.textMuted }]}
-                >
-                  Enterprise RAG & Search
+                  Contexify
                 </Text>
               </View>
             </View>
+            <TouchableOpacity
+              style={styles.closeBtn}
+              onPress={() => handleClose()}
+              accessibilityRole="button"
+              accessibilityLabel="Close navigation"
+            >
+              <Feather name="x" size={20} color={theme.textMain} />
+            </TouchableOpacity>
           </View>
 
           {/* New Chat Button (Consistent Contexify Brand Blue) */}
           <TouchableOpacity
-            style={[styles.newChatBtn, { backgroundColor: colors.primary }]}
+            style={styles.newChatBtn}
+            accessibilityRole="button"
             onPress={() => {
               handleClose(() => onNewChat());
             }}
             activeOpacity={0.8}
           >
-            <Feather name="plus" size={16} color="#ffffff" />
-            <Text style={styles.newChatText}>New Conversation</Text>
+            <View
+              pointerEvents="none"
+              style={[
+                styles.newChatSurface,
+                { backgroundColor: theme.primary },
+              ]}
+            />
+            <Feather name="edit" size={18} color={theme.onPrimary} />
+            <Text style={[styles.newChatText, { color: theme.onPrimary }]}>
+              New chat
+            </Text>
           </TouchableOpacity>
 
           {/* Media & Files Library Button (Logged-in users only) */}
@@ -422,8 +438,8 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
               style={[
                 styles.mediaFilesBtn,
                 {
-                  backgroundColor: theme.bgInput,
-                  borderColor: theme.borderSubtle,
+                  backgroundColor: theme.bgSidebar,
+                  borderColor: theme.bgSidebar,
                 },
               ]}
               onPress={() => {
@@ -455,6 +471,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                 style={styles.sectionHeaderLeft}
                 onPress={() => {
                   Haptics.selectionAsync();
+                  if (isChatsExpanded && searchOpen) {
+                    setSearchOpen(false);
+                    setSearchQuery("");
+                  }
                   setIsChatsExpanded(!isChatsExpanded);
                 }}
                 activeOpacity={0.7}
@@ -473,6 +493,29 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                 <View
                   style={{ flexDirection: "row", alignItems: "center", gap: 6 }}
                 >
+                  <TouchableOpacity
+                    style={styles.searchToggleBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      searchOpen ? "Close chat search" : "Search chats"
+                    }
+                    accessibilityState={{ expanded: searchOpen }}
+                    onPress={() => {
+                      if (searchOpen) {
+                        searchTextInputRef.current?.blur();
+                        setSearchQuery("");
+                      } else {
+                        setIsChatsExpanded(true);
+                      }
+                      setSearchOpen(!searchOpen);
+                    }}
+                  >
+                    <Feather
+                      name={searchOpen ? "x" : "search"}
+                      size={16}
+                      color={theme.textMuted}
+                    />
+                  </TouchableOpacity>
                   {onToggleSortOrder && (
                     <TouchableOpacity
                       style={styles.searchToggleBtn}
@@ -498,21 +541,6 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                       />
                     </TouchableOpacity>
                   )}
-                  <TouchableOpacity
-                    style={[
-                      styles.searchToggleBtn,
-                      isSearchOpen && { backgroundColor: theme.primaryLight },
-                    ]}
-                    onPress={handleToggleSearch}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    accessibilityLabel="Search conversations"
-                  >
-                    <Feather
-                      name={isSearchOpen ? "x" : "search"}
-                      size={14}
-                      color={isSearchOpen ? colors.primary : theme.textMuted}
-                    />
-                  </TouchableOpacity>
                 </View>
               ) : (
                 <Text style={[styles.sectionCount, { color: theme.textMuted }]}>
@@ -522,7 +550,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
             </View>
 
             {/* Collapsible Real-Time Search Bar */}
-            {isChatsExpanded && currentUser && isSearchOpen && (
+            {isChatsExpanded && searchOpen && currentUser && (
               <View
                 style={[
                   styles.searchContainer,
@@ -540,12 +568,13 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                 />
                 <TextInput
                   ref={searchTextInputRef}
+                  autoFocus
+                  accessibilityLabel="Search chats"
                   style={[styles.searchInput, { color: theme.textMain }]}
                   placeholder="Search chats..."
                   placeholderTextColor={theme.textMuted}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
-                  onBlur={handleSearchBlur}
                   returnKeyType="search"
                   autoCapitalize="none"
                   autoCorrect={false}
@@ -645,7 +674,7 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   </TouchableOpacity>
                 </View>
               ) : (
-                filteredSessions.map((s) => {
+                filteredSessions.map((s, index) => {
                   const isActive = s.id === activeSessionId;
                   const isWeb = s.mode === "WEB_SEARCH";
                   const isEditing = editingSessionId === s.id;
@@ -734,57 +763,93 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   }
 
                   return (
-                    <TouchableOpacity
-                      key={s.id}
-                      style={[
-                        styles.sessionItem,
-                        {
-                          backgroundColor: isActive
-                            ? theme.primaryLight
-                            : "transparent",
-                          borderColor: isActive
-                            ? theme.primaryBorder
-                            : "transparent",
-                        },
-                        activeMenuSession?.session.id === s.id && {
-                          backgroundColor: theme.primaryLight,
-                          borderColor: theme.primaryBorder,
-                        },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isActive }}
-                      accessibilityHint="Long press for chat options"
-                      onPress={() => handleSelect(s.id)}
-                      onLongPress={(e) => handleSessionLongPress(s, e)}
-                      delayLongPress={350}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons
-                        name={isWeb ? "globe-outline" : "document-text-outline"}
-                        size={14}
-                        color={isActive ? colors.primary : theme.textMuted}
-                      />
-                      {s.is_pinned && (
-                        <Ionicons
-                          name="pin"
-                          size={11}
-                          color={colors.primary}
-                          style={{ marginRight: 1 }}
-                        />
+                    <View key={s.id}>
+                      {(index === 0 ||
+                        Boolean(s.is_pinned) !==
+                          Boolean(filteredSessions[index - 1]?.is_pinned)) && (
+                        <Text
+                          style={[
+                            styles.historyGroup,
+                            { color: theme.textMuted },
+                          ]}
+                        >
+                          {s.is_pinned
+                            ? "Pinned"
+                            : sortOrder === "first_created"
+                              ? "Earlier chats"
+                              : "Recent chats"}
+                        </Text>
                       )}
-                      <Text
-                        style={[
-                          styles.sessionTitle,
-                          {
-                            color: isActive ? colors.primary : theme.textMain,
-                            fontWeight: isActive || s.is_pinned ? "700" : "500",
-                          },
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {s.title}
-                      </Text>
-                    </TouchableOpacity>
+                      <View style={styles.historyRow}>
+                        <TouchableOpacity
+                          style={[
+                            styles.sessionItem,
+                            {
+                              backgroundColor: isActive
+                                ? theme.primaryLight
+                                : "transparent",
+                              borderColor: isActive
+                                ? theme.primaryBorder
+                                : "transparent",
+                            },
+                            activeMenuSession?.session.id === s.id && {
+                              backgroundColor: theme.primaryLight,
+                              borderColor: theme.primaryBorder,
+                            },
+                          ]}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isActive }}
+                          accessibilityHint="Long press for chat options"
+                          onPress={() => handleSelect(s.id)}
+                          onLongPress={(e) => handleSessionLongPress(s, e)}
+                          delayLongPress={350}
+                          activeOpacity={0.7}
+                        >
+                          <Ionicons
+                            name={
+                              isWeb ? "globe-outline" : "document-text-outline"
+                            }
+                            size={14}
+                            color={isActive ? colors.primary : theme.textMuted}
+                          />
+                          {s.is_pinned && (
+                            <Ionicons
+                              name="pin"
+                              size={11}
+                              color={colors.primary}
+                              style={{ marginRight: 1 }}
+                            />
+                          )}
+                          <View style={styles.historyText}>
+                            <Text
+                              style={[
+                                styles.sessionTitle,
+                                {
+                                  color: theme.textMain,
+                                  fontWeight:
+                                    isActive || s.is_pinned ? "700" : "500",
+                                },
+                              ]}
+                              numberOfLines={fontScale > 1.2 ? 2 : 1}
+                            >
+                              {s.title}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.rowOptions}
+                          accessibilityRole="button"
+                          accessibilityLabel={"Options for " + s.title}
+                          onPress={(event) => handleSessionLongPress(s, event)}
+                        >
+                          <Feather
+                            name="more-horizontal"
+                            size={18}
+                            color={theme.textMuted}
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
                   );
                 })
               )}
@@ -855,13 +920,12 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   onClose();
                   onOpenBackgroundWake();
                 }}
-                style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  paddingVertical: 8,
-                }}
+                style={styles.footerLink}
               >
-                <Text style={{ color: theme.textMuted }}>Hands-free mode</Text>
+                <Feather name="mic" size={16} color={theme.textMuted} />
+                <Text style={[styles.footerLabel, { color: theme.textMain }]}>
+                  Hands-free mode
+                </Text>
               </TouchableOpacity>
             )}
             {Platform.OS === "android" && onOpenNotices && (
@@ -871,13 +935,10 @@ export const DrawerMenu: React.FC<DrawerMenuProps> = ({
                   onClose();
                   onOpenNotices();
                 }}
-                style={{
-                  minHeight: 44,
-                  justifyContent: "center",
-                  paddingVertical: 8,
-                }}
+                style={styles.footerLink}
               >
-                <Text style={{ color: theme.textMuted }}>
+                <Feather name="file-text" size={16} color={theme.textMuted} />
+                <Text style={[styles.footerLabel, { color: theme.textMain }]}>
                   Open-source notices
                 </Text>
               </TouchableOpacity>
@@ -1228,11 +1289,9 @@ const styles = StyleSheet.create({
   backdrop: {
     position: "absolute",
     inset: 0,
-    backgroundColor: "transparent",
+    backgroundColor: "rgba(17,29,42,0.45)",
   },
   drawer: {
-    width: "82%",
-    maxWidth: 320,
     height: "100%",
     borderRightWidth: 1,
   },
@@ -1241,8 +1300,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
+    paddingBottom: 3,
+    borderBottomWidth: 0,
   },
   brandLeft: {
     flexDirection: "row",
@@ -1257,12 +1316,9 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: "700",
   },
-  brandSubtitle: {
-    fontSize: 11,
-  },
   closeBtn: {
-    width: 28,
-    height: 28,
+    width: 48,
+    height: 48,
     borderRadius: 14,
     alignItems: "center",
     justifyContent: "center",
@@ -1270,12 +1326,18 @@ const styles = StyleSheet.create({
   newChatBtn: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    paddingHorizontal: 12,
     gap: 8,
-    marginHorizontal: 16,
-    marginTop: 14,
-    height: 42,
-    borderRadius: 12,
+    marginHorizontal: 12,
+    minHeight: 48,
+  },
+  newChatSurface: {
+    position: "absolute",
+    top: 4,
+    bottom: 4,
+    left: 0,
+    right: 0,
+    borderRadius: 8,
   },
   newChatText: {
     color: "#ffffff",
@@ -1286,12 +1348,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    marginHorizontal: 16,
-    marginTop: 8,
-    marginBottom: 4,
-    height: 40,
-    paddingHorizontal: 14,
-    borderRadius: 12,
+    marginHorizontal: 12,
+    minHeight: 48,
+    paddingHorizontal: 10,
+    borderRadius: 8,
     borderWidth: 1,
   },
   mediaFilesBtnText: {
@@ -1300,8 +1360,7 @@ const styles = StyleSheet.create({
   },
   sectionHeaderPinned: {
     paddingHorizontal: 12,
-    marginTop: 10,
-    marginBottom: 2,
+    marginTop: 2,
   },
   scrollArea: {
     flex: 1,
@@ -1315,8 +1374,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 4,
-    paddingVertical: 3,
     paddingHorizontal: 4,
   },
   sectionHeaderLeft: {
@@ -1324,7 +1381,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingVertical: 6,
+    minHeight: 48,
   },
   sectionTitle: {
     fontSize: 12,
@@ -1336,12 +1393,15 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   searchToggleBtn: {
+    minWidth: 48,
+    minHeight: 48,
     padding: 4,
     borderRadius: 6,
     alignItems: "center",
     justifyContent: "center",
   },
   searchContainer: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
@@ -1380,7 +1440,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 8,
   },
+  historyGroup: {
+    fontSize: 12,
+    fontWeight: "600",
+    marginHorizontal: 7,
+    marginVertical: 5,
+  },
+  historyRow: { flexDirection: "row", alignItems: "center" },
+  historyText: { flex: 1, minWidth: 0 },
+  rowOptions: {
+    minWidth: 48,
+    minHeight: 48,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   sessionItem: {
+    flex: 1,
+    minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -1388,13 +1464,11 @@ const styles = StyleSheet.create({
     paddingVertical: 6.5,
     borderRadius: 8,
     borderWidth: 1,
-    marginBottom: 2,
   },
   sessionItemEditing: {
     paddingVertical: 3,
   },
   sessionTitle: {
-    flex: 1,
     fontSize: 14.5,
   },
   editSessionInput: {
@@ -1444,16 +1518,26 @@ const styles = StyleSheet.create({
   bottomContainer: {
     marginTop: "auto",
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 2,
     paddingBottom: 4,
     borderTopWidth: 1,
+  },
+  footerLink: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 8,
     gap: 8,
+  },
+  footerLabel: {
+    flexShrink: 1,
+    fontSize: 13,
   },
   userPill: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 10,
-    borderRadius: 14,
+    paddingHorizontal: 8,
+    borderRadius: 12,
     borderWidth: 1,
     gap: 10,
   },
@@ -1463,6 +1547,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 10,
     minWidth: 0,
+    minHeight: 48,
   },
   themeButton: {
     width: 40,

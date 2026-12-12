@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AppState, Text, TouchableOpacity, View } from "react-native";
+import { AppState, Text, View } from "react-native";
 import {
   companionFeatures,
   type VoiceAvailability,
 } from "@contexify/assistant-core";
 import { createAppleCompanion } from "../services/assistant_platform";
 import type { AppTheme } from "../theme/colors";
+import { assistantButton } from "./AssistantPresentation";
 
 export function AppleAssistantTools({
   theme,
@@ -68,7 +69,14 @@ export function AppleAssistantTools({
         support.shortcuts,
         scheduling,
       ).map((feature) => (
-        <View key={feature.id}>
+        <View
+          key={feature.id}
+          style={{
+            paddingVertical: 8,
+            borderBottomWidth: 1,
+            borderColor: theme.borderSubtle,
+          }}
+        >
           <Text style={{ color: theme.textMain }}>
             {feature.label}: {feature.status.replace(/_/g, " ")}
           </Text>
@@ -77,13 +85,16 @@ export function AppleAssistantTools({
           </Text>
         </View>
       ))}
-      {signedIn && support.calendar_editor && (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityState={{ disabled: busy }}
-          disabled={busy}
-          style={{ minHeight: 44, justifyContent: "center" }}
-          onPress={() => {
+      {signedIn &&
+        support.calendar_editor &&
+        assistantButton({
+          theme,
+          disabled: busy,
+          kind: "primary",
+          label: busy
+            ? "Calendar editor open…"
+            : "Create event in Apple Calendar",
+          onPress: () => {
             if (busy || !companion.current) return;
             beforeOpen();
             const version = ++operation.current;
@@ -95,13 +106,8 @@ export function AppleAssistantTools({
                 setBusy(false);
               }
             });
-          }}
-        >
-          <Text style={{ color: theme.textMain }}>
-            {busy ? "Calendar editor open…" : "Create event in Apple Calendar"}
-          </Text>
-        </TouchableOpacity>
-      )}
+          },
+        })}
       {!signedIn && (
         <Text style={{ color: theme.textMuted }}>
           Sign in before opening the Calendar editor here, or use Calendar

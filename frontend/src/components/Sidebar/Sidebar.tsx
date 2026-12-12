@@ -1,18 +1,20 @@
-import React from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import {
-  LuPlus,
+  LuSquarePen,
   LuX,
   LuPaperclip,
-  LuMessageCircle,
-  LuMic,
+  LuSearch,
+  LuLogIn,
 } from "react-icons/lu";
 import { FiSidebar } from "react-icons/fi";
+import { ModalSurface } from "../Modals/ModalSurface";
 import { UserProfileCard } from "./UserProfileCard";
 import { SessionHistory } from "./SessionHistory";
 import type { User, ChatSession, SessionSortOrder } from "../../types";
 
 interface SidebarProps {
   isOpen: boolean;
+  drawer: boolean;
   onToggleSidebar: () => void;
   onCloseMobile?: () => void;
   currentUser: User | null;
@@ -39,11 +41,11 @@ interface SidebarProps {
   onSearchChange: (query: string) => void;
   onLoadMore: () => void;
   onOpenAttachmentsModal?: () => void;
-  onOpenAssistant?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
+  drawer,
   onToggleSidebar,
   onCloseMobile,
   currentUser,
@@ -67,165 +69,141 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSearchChange,
   onLoadMore,
   onOpenAttachmentsModal,
-  onOpenAssistant,
 }) => {
-  return (
-    <aside
-      className={`h-full max-h-dvh bg-(--bg-sidebar) border-r border-(--border-subtle) flex flex-col gap-3 shrink-0 overflow-hidden transition-[transform,width] duration-200 ease-in-out
-        max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:w-72 max-md:p-3.5 max-md:shadow-2xl
-        ${isOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full max-md:pointer-events-none"}
-        md:relative md:translate-x-0 md:pointer-events-auto md:shadow-none
-        ${isOpen ? "md:w-72 md:p-3.5" : "md:w-15 md:p-2 md:items-center"}
-      `}
-    >
-      {/* Brand & Toggle Sidebar Button */}
-      <div
-        className={`flex items-center pb-2.5 border-b border-(--border-subtle) w-full shrink-0 ${
-          isOpen ? "justify-between gap-2" : "justify-center"
-        }`}
-      >
-        {isOpen ? (
-          <>
-            <button
-              type="button"
-              onClick={onNewSession}
-              className="flex items-center gap-2.5 overflow-hidden text-left p-1 -m-1 rounded-xl hover:bg-(--border-subtle) transition-all cursor-pointer group"
-            >
-              <div className="w-12 h-9 flex items-center justify-center shrink-0">
-                <img
-                  src="/logo.png"
-                  alt="Contexify Logo"
-                  className="w-full h-full object-contain group-hover:scale-105 transition-transform"
-                />
-              </div>
-              <div className="flex flex-col min-w-0">
-                <h1 className="text-sm font-bold text-(--text-main) truncate leading-tight group-hover:text-primary-theme transition-colors">
-                  Contexify AI
-                </h1>
-                <span className="text-[11px] text-(--text-muted) truncate">
-                  Enterprise RAG & Search
-                </span>
-              </div>
-            </button>
+  const [historyCollapsed, setHistoryCollapsed] = useState(() => {
+    try {
+      return (
+        localStorage.getItem("contexify_chat_history_collapsed") === "true"
+      );
+    } catch {
+      return false;
+    }
+  });
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
-            <div className="flex items-center gap-1 shrink-0">
-              {/* Desktop toggle collapse */}
-              <button
-                type="button"
-                className="hidden md:flex w-8 h-8 rounded-lg bg-(--border-subtle) hover:bg-(--border-hover) text-(--text-muted) hover:text-(--text-main) border border-(--border-subtle) items-center justify-center cursor-pointer shrink-0"
-                onClick={onToggleSidebar}
-                title="Collapse sidebar"
-              >
-                <FiSidebar size={18} />
-              </button>
-              {/* Mobile close drawer button */}
-              <button
-                type="button"
-                className="flex md:hidden w-8 h-8 rounded-lg bg-(--border-subtle) hover:bg-(--border-hover) text-(--text-muted) hover:text-(--text-main) border border-(--border-subtle) items-center justify-center cursor-pointer shrink-0"
-                onClick={onCloseMobile || onToggleSidebar}
-                title="Close sidebar"
-                aria-label="Close sidebar"
-              >
-                <LuX size={18} />
-              </button>
-            </div>
-          </>
-        ) : (
-          /* Desktop Collapsed State: Shows Brand Icon normally, reveals Expand icon on hover */
+  function updateHistoryCollapsed(collapsed: boolean) {
+    setHistoryCollapsed(collapsed);
+    try {
+      localStorage.setItem(
+        "contexify_chat_history_collapsed",
+        String(collapsed),
+      );
+    } catch {
+      // History still works when storage is unavailable.
+    }
+  }
+
+  useLayoutEffect(() => {
+    if (isOpen && searchOpen && !historyCollapsed) {
+      searchInputRef.current?.focus();
+    }
+  }, [isOpen, historyCollapsed, searchOpen]);
+
+  function toggleSearch() {
+    if (searchOpen) {
+      setSearchOpen(false);
+      onSearchChange("");
+    } else {
+      updateHistoryCollapsed(false);
+      setSearchOpen(true);
+    }
+  }
+
+  if (drawer && !isOpen) return null;
+  const control =
+    "min-h-9 pointer-coarse:min-h-11 rounded-lg flex items-center gap-2 hover:bg-(--bg-app) px-2.5 text-sm cursor-pointer";
+  const compact = isOpen ? "w-full" : "w-11 justify-center";
+  const contents = (
+    <>
+      <div className="flex w-full items-center justify-between gap-2 shrink-0">
+        {isOpen && (
           <button
             type="button"
-            className="group relative w-9 h-9 rounded-lg hidden md:flex items-center justify-center cursor-pointer hover:bg-(--border-subtle) transition-colors"
-            onClick={onToggleSidebar}
-            title="Expand sidebar"
+            onClick={onNewSession}
+            aria-label="Contexify, new chat"
+            className="flex min-w-0 items-center gap-2 px-1.5 font-bold"
           >
-            <div className="w-6.5 h-6.5 flex items-center justify-center shrink-0 group-hover:hidden">
-              <img
-                src="/logo.png"
-                alt="Contexify Logo"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div className="hidden group-hover:flex w-7 h-7 rounded-md items-center justify-center text-(--text-main) border border-(--border-subtle) bg-(--border-hover)">
-              <FiSidebar size={15} />
-            </div>
+            <img src="/logo.png" alt="" className="w-9 h-8 object-contain" />
+            <span>Contexify</span>
           </button>
         )}
-      </div>
-
-      {/* New Conversation Button (Logged-in users only) */}
-      {currentUser && (
-        <div
-          className={`${isOpen ? "w-full" : "w-9"} flex justify-center shrink-0`}
-        >
-          <button
-            type="button"
-            className={`w-full flex items-center justify-center gap-2 rounded-lg cursor-pointer transition-all duration-200 ${
-              isOpen
-                ? "bg-primary-theme hover:opacity-90 text-white font-semibold py-2.5 px-3 text-xs shadow-xs"
-                : "h-9 w-9 p-0 text-xs bg-primary-light-theme text-primary-theme border border-primary-theme/35 hover:bg-primary-theme hover:text-white hover:border-primary-theme hover:shadow-xs active:scale-95"
-            }`}
-            onClick={onNewSession}
-            title="New Conversation"
-          >
-            <LuPlus size={isOpen ? 18 : 15} />
-            {isOpen && <span>New Conversation</span>}
-          </button>
-        </div>
-      )}
-
-      {onOpenAssistant && (
         <button
           type="button"
-          onClick={onOpenAssistant}
-          title="Command preview"
-          aria-label="Open command preview"
-          className={`flex items-center justify-center gap-2 rounded-lg border border-(--border-subtle) text-sm text-(--text-main) hover:bg-(--border-subtle) cursor-pointer shrink-0 ${isOpen ? "w-full px-3 py-2" : "w-9 h-9"}`}
+          id={drawer ? undefined : "desktop-sidebar-toggle"}
+          data-dialog-focus={drawer ? "" : undefined}
+          onClick={drawer ? onCloseMobile : onToggleSidebar}
+          aria-label={
+            drawer
+              ? "Close navigation"
+              : isOpen
+                ? "Collapse sidebar"
+                : "Expand sidebar"
+          }
+          title={
+            drawer
+              ? "Close navigation"
+              : isOpen
+                ? "Collapse sidebar"
+                : "Expand sidebar"
+          }
+          className={control + " w-11 justify-center shrink-0"}
         >
-          <LuMic size={16} />
-          {isOpen && <span>Command preview</span>}
+          {drawer ? <LuX size={18} /> : <FiSidebar size={18} />}
+        </button>
+      </div>
+      {isOpen && (
+        <div
+          aria-hidden="true"
+          className="mt-1 w-full shrink-0 border-t border-(--border-subtle)"
+        />
+      )}
+      <button
+        type="button"
+        onClick={onNewSession}
+        title="New chat"
+        aria-label="New chat"
+        className={
+          control +
+          " " +
+          compact +
+          " bg-primary-theme text-(--color-on-primary) font-semibold hover:opacity-90" +
+          (isOpen ? " mt-1" : "")
+        }
+      >
+        <LuSquarePen size={17} />
+        {isOpen && "New chat"}
+      </button>
+      {!isOpen && currentUser && (
+        <button
+          type="button"
+          className={control + " " + compact}
+          title="Search chats"
+          aria-label="Search chats"
+          onClick={() => {
+            setSearchOpen(true);
+            if (historyCollapsed) updateHistoryCollapsed(false);
+            onToggleSidebar();
+          }}
+        >
+          <LuSearch size={18} />
         </button>
       )}
-
-      {/* Attachments & Media Button (Logged-in users only) */}
       {currentUser && onOpenAttachmentsModal && (
-        <div
-          className={`${isOpen ? "w-full" : "w-9"} flex justify-center shrink-0`}
+        <button
+          type="button"
+          className={control + " " + compact + (isOpen ? " mt-1.5" : "")}
+          onClick={onOpenAttachmentsModal}
+          aria-label="Media and files"
+          title="Media and files"
         >
-          <button
-            type="button"
-            className={`w-full flex items-center justify-center gap-2 rounded-lg cursor-pointer transition-all duration-200 ${
-              isOpen
-                ? "dark:bg-white/6 hover:bg-black/[0.07] dark:hover:bg-white/10 text-(--text-main) border dark:border-white/9 font-medium py-2 px-3 text-xs"
-                : "h-9 w-9 p-0 text-xs dark:bg-white/6 hover:bg-black/8 dark:hover:bg-white/12 text-(--text-muted) hover:text-(--text-main) border border-black/6 hover:border-black/12 dark:hover:border-white/16 active:scale-95"
-            }`}
-            onClick={onOpenAttachmentsModal}
-            title="Attachments & Media Library"
-          >
-            <LuPaperclip size={isOpen ? 15 : 14} />
-            {isOpen && <span>Media & Files</span>}
-          </button>
-        </div>
+          <LuPaperclip size={17} />
+          {isOpen && "Media & files"}
+        </button>
       )}
-
-      {/* View Conversations Button (Only in collapsed mode for logged-in users) */}
-      {!isOpen && currentUser && (
-        <div className="w-9 flex justify-center shrink-0">
-          <button
-            type="button"
-            className="w-9 h-9 rounded-lg flex items-center justify-center dark:bg-white/6 hover:bg-black/8 dark:hover:bg-white/12 text-(--text-muted) hover:text-(--text-main) border border-black/6 hover:border-black/12 dark:hover:border-white/16 cursor-pointer transition-all duration-200 active:scale-95"
-            onClick={onToggleSidebar}
-            title={`View conversations (${totalSessions})`}
-          >
-            <LuMessageCircle size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* Conversation History (Only shown when sidebar is open) */}
       {isOpen && (
-        <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
+        <div className="mt-1 border-t border-(--border-subtle) studio-drawer-history flex-1 min-h-0 w-full flex flex-col">
           <SessionHistory
-            isOpen={isOpen}
             currentUser={currentUser}
             sessions={sessions}
             activeSessionId={activeSessionId}
@@ -236,6 +214,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
             isSearching={isSearching}
             searchQuery={searchQuery}
             onSearchChange={onSearchChange}
+            searchOpen={searchOpen}
+            onToggleSearch={toggleSearch}
+            searchInputRef={searchInputRef}
+            isSectionCollapsed={historyCollapsed}
+            onToggleSection={() => {
+              if (!historyCollapsed && searchOpen) toggleSearch();
+              updateHistoryCollapsed(!historyCollapsed);
+            }}
             sortOrder={sortOrder}
             onSortChange={onSortChange}
             onTogglePinSession={onTogglePinSession}
@@ -247,10 +233,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
         </div>
       )}
-
-      {/* Bottom Section: Logged in User Profile Card */}
-      {currentUser && (
-        <div className="mt-auto pt-2 w-full shrink-0">
+      {currentUser ? (
+        <div className="mt-auto pt-1 border-t border-(--border-subtle) w-full shrink-0">
           <UserProfileCard
             isOpen={isOpen}
             currentUser={currentUser}
@@ -258,7 +242,49 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onLogout={onLogout}
           />
         </div>
+      ) : (
+        !isOpen && (
+          <button
+            type="button"
+            className={control + " mt-auto w-11 justify-center"}
+            onClick={onOpenUserModal}
+            aria-label="Sign in"
+            title="Sign in"
+          >
+            <LuLogIn size={17} />
+          </button>
+        )
       )}
+    </>
+  );
+  const surface =
+    "bg-(--bg-sidebar) text-(--text-main) border-r border-(--border-subtle)";
+  if (drawer) {
+    return (
+      <ModalSurface
+        label="Chat navigation"
+        onClose={onCloseMobile || onToggleSidebar}
+        className={
+          surface +
+          " sidebar-drawer fixed left-0 top-0 m-0 h-dvh max-h-none w-[min(21rem,calc(100vw-1.5rem))] max-w-none overflow-y-auto"
+        }
+      >
+        <div className="flex min-h-full h-full flex-col gap-0.5 px-3 py-3 pt-safe pb-safe">
+          {contents}
+        </div>
+      </ModalSurface>
+    );
+  }
+  return (
+    <aside
+      aria-label="Contexify navigation"
+      className={
+        surface +
+        " flex h-dvh shrink-0 flex-col items-center gap-0.5 p-2.5 " +
+        (isOpen ? "w-68" : "w-16")
+      }
+    >
+      {contents}
     </aside>
   );
 };

@@ -519,40 +519,6 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             keyboardShouldPersistTaps="handled"
             nestedScrollEnabled={true}
           >
-            {Platform.OS === "android" &&
-              process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
-              process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  onPress={() => setRemindersOpen(true)}
-                  style={{
-                    minHeight: 44,
-                    padding: 12,
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ color: theme.textMain, fontWeight: "600" }}>
-                    Reminders and privacy settings
-                  </Text>
-                </TouchableOpacity>
-              )}
-            {Platform.OS === "android" &&
-              process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
-              process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" && (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  onPress={() => setAlarmsOpen(true)}
-                  style={{
-                    minHeight: 44,
-                    padding: 12,
-                    justifyContent: "center",
-                  }}
-                >
-                  <Text style={{ color: theme.textMain, fontWeight: "600" }}>
-                    Alarms in Clock
-                  </Text>
-                </TouchableOpacity>
-              )}
             {/* User Hero Badge with Profile Photo Upload */}
             <View
               style={[
@@ -813,6 +779,72 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
               </View>
             </View>
 
+            {Platform.OS === "android" &&
+              process.env.EXPO_PUBLIC_ASSISTANT_EXECUTION_ENABLED === "true" &&
+              process.env.EXPO_PUBLIC_ASSISTANT_NATIVE_TEST !== "true" && (
+                <View
+                  style={[
+                    styles.assistantSettings,
+                    {
+                      backgroundColor: theme.bgCard,
+                      borderColor: theme.borderSubtle,
+                    },
+                  ]}
+                >
+                  <Text
+                    accessibilityRole="header"
+                    style={[
+                      styles.assistantSettingsTitle,
+                      { color: theme.textMain },
+                    ]}
+                  >
+                    Assistant
+                  </Text>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => setRemindersOpen(true)}
+                    style={styles.assistantSettingsRow}
+                  >
+                    <Feather name="bell" size={16} color={theme.primary} />
+                    <Text
+                      style={[
+                        styles.assistantSettingsLabel,
+                        { color: theme.textMain },
+                      ]}
+                    >
+                      Reminders and privacy settings
+                    </Text>
+                    <Feather
+                      name="chevron-right"
+                      size={16}
+                      color={theme.textMuted}
+                    />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    onPress={() => setAlarmsOpen(true)}
+                    style={[
+                      styles.assistantSettingsRow,
+                      { borderTopWidth: 1, borderTopColor: theme.borderSubtle },
+                    ]}
+                  >
+                    <Feather name="clock" size={16} color={theme.primary} />
+                    <Text
+                      style={[
+                        styles.assistantSettingsLabel,
+                        { color: theme.textMain },
+                      ]}
+                    >
+                      Alarms in Clock
+                    </Text>
+                    <Feather
+                      name="chevron-right"
+                      size={16}
+                      color={theme.textMuted}
+                    />
+                  </TouchableOpacity>
+                </View>
+              )}
             {/* Edit Display Name */}
             <View
               style={[
@@ -858,9 +890,16 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
                   activeOpacity={0.8}
                 >
                   {isUpdatingName ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
+                    <ActivityIndicator size="small" color={theme.onPrimary} />
                   ) : (
-                    <Text style={styles.saveNameBtnText}>Save</Text>
+                    <Text
+                      style={[
+                        styles.saveNameBtnText,
+                        { color: theme.onPrimary },
+                      ]}
+                    >
+                      Save
+                    </Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -1206,6 +1245,26 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingBottom: 36,
     gap: 14,
+  },
+  assistantSettings: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+  },
+  assistantSettingsTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  assistantSettingsRow: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  assistantSettingsLabel: {
+    flex: 1,
+    fontSize: 14,
   },
   heroCard: {
     flexDirection: "row",

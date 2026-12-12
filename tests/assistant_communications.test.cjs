@@ -426,7 +426,8 @@ test("Talk resolves a unique contact locally and asks for a choice only with mul
     const drafts = [];
     const prompts = [];
     const exits = [];
-    const utterances = ["Text Rahul saying Test A&B", "Option two"];
+    const choice = deferred();
+    let listening = 0;
     const ui = assistantUI(
       "android",
       {
@@ -447,13 +448,23 @@ test("Talk resolves a unique contact locally and asks for a choice only with mul
         voice: {
           availability: async () => ({ recognition: true, synthesis: true }),
           speak: async (prompt) => prompts.push(prompt),
-          listen: async () => utterances.shift(),
+          listen: async () =>
+            ++listening === 1 ? "Text Rahul saying Test A&B" : choice.promise,
           dispose: async () => {},
         },
       },
     );
     try {
       await ui.flush();
+      if (entries.length > 1) {
+        assert.match(ui.text(), /Option 1, Rahul, mobile, ending 0 1 2 3/);
+        assert.match(ui.text(), /Option 2, Rahul, work, ending 0 1 2 4/);
+        assert.match(ui.text(), /Say the option number/);
+        assert.doesNotMatch(ui.text(), /1202555/);
+        assert.deepEqual(drafts, []);
+        choice.resolve("Option two");
+        await ui.flush();
+      }
       assert.equal(prompts.length, entries.length);
       assert.deepEqual(drafts, [
         {

@@ -1,6 +1,5 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
-  isPublicConversationUrl,
   summarizeConversationActions,
   conversationActionLabel,
 } from "@contexify/assistant-core";
@@ -17,6 +16,8 @@ import {
   LuX,
   LuCornerUpLeft,
 } from "react-icons/lu";
+import { getChatSources, type ChatSource } from "./chatSources";
+import { SourceIcon } from "./SourceIcon";
 import type {
   Citation,
   MediaAttachment,
@@ -42,7 +43,7 @@ interface MessageItemProps {
   queryTitle?: string;
   isSourcesActive?: boolean;
   isHighlighted?: boolean;
-  onToggleSources?: (citations: Citation[]) => void;
+  onToggleSources?: (sources: ChatSource[]) => void;
   onUseAsReference?: (media: MediaAttachment) => void;
   onReply?: (message: {
     id?: string;
@@ -73,7 +74,13 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
     onJumpToMessage,
   }) => {
     const isUser = role === "user";
-    const usesSolidBubble = isUser && origin !== "voice";
+    const sources = useMemo(
+      () => getChatSources(citations, metadata),
+      [citations, metadata],
+    );
+    const hasSources = !isUser && Boolean(onToggleSources && sources.length);
+    const showMessageActions = Boolean(content && !isStreaming);
+
     const activityOnly =
       origin === "voice" &&
       !isUser &&
@@ -180,7 +187,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               }}
               className={`${
                 isUser
-                  ? "text-white underline decoration-white/70 hover:decoration-white font-medium"
+                  ? "text-(--text-main) underline decoration-current hover:decoration-current font-medium"
                   : "text-primary-theme hover:underline font-medium"
               } inline-flex items-center gap-0.5 underline-offset-2 break-all select-text cursor-pointer`}
             >
@@ -188,7 +195,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               <LuExternalLink
                 size={10}
                 className={`inline ml-0.5 ${
-                  isUser ? "text-white/80" : "opacity-70"
+                  isUser ? "text-(--text-main)" : "opacity-70"
                 } shrink-0 select-none pointer-events-none`}
               />
             </a>
@@ -212,7 +219,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               }}
               className={`${
                 isUser
-                  ? "text-white underline decoration-white/70 hover:decoration-white font-medium"
+                  ? "text-(--text-main) underline decoration-current hover:decoration-current font-medium"
                   : "text-primary-theme hover:underline font-medium"
               } inline-flex items-center gap-0.5 underline-offset-2 break-all select-text cursor-pointer`}
             >
@@ -220,7 +227,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               <LuExternalLink
                 size={10}
                 className={`inline ml-0.5 ${
-                  isUser ? "text-white/80" : "opacity-70"
+                  isUser ? "text-(--text-main)" : "opacity-70"
                 } shrink-0 select-none pointer-events-none`}
               />
             </a>
@@ -230,10 +237,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
         // 3. Bold: **text**
         if (seg.startsWith("**") && seg.endsWith("**") && seg.length >= 4) {
           return (
-            <strong
-              key={key}
-              className={`font-semibold ${isUser ? "text-white" : "text-(--text-main)"}`}
-            >
+            <strong key={key} className="font-semibold">
               {seg.slice(2, -2)}
             </strong>
           );
@@ -246,7 +250,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               key={key}
               className={`px-1.5 py-0.5 rounded font-mono text-xs font-medium ${
                 isUser
-                  ? "bg-white/20 text-white"
+                  ? "bg-white/20 text-(--text-main)"
                   : "bg-black/5 text-primary-theme border border-(--border-subtle)"
               }`}
             >
@@ -272,7 +276,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h4
               key={lineIdx}
               className={`text-sm font-bold ${
-                usesSolidBubble ? "text-white" : "text-(--text-main)"
+                isUser ? "text-(--text-main)" : "text-(--text-main)"
               } mt-2.5 mb-1 flex items-center gap-1.5`}
             >
               {renderInline(line.slice(4), lineIdx)}
@@ -286,7 +290,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h3
               key={lineIdx}
               className={`text-base font-bold ${
-                usesSolidBubble ? "text-white" : "text-(--text-main)"
+                isUser ? "text-(--text-main)" : "text-(--text-main)"
               } mt-3 mb-1.5`}
             >
               {renderInline(line.slice(3), lineIdx)}
@@ -300,7 +304,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <h2
               key={lineIdx}
               className={`text-lg font-bold ${
-                usesSolidBubble ? "text-white" : "text-(--text-main)"
+                isUser ? "text-(--text-main)" : "text-(--text-main)"
               } mt-3.5 mb-2`}
             >
               {renderInline(line.slice(2), lineIdx)}
@@ -315,7 +319,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <div key={lineIdx} className="flex items-start gap-2 my-1 pl-1">
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
-                  usesSolidBubble ? "bg-white" : "bg-primary-theme"
+                  isUser ? "bg-(--text-main)" : "bg-primary-theme"
                 } shrink-0 mt-2`}
               ></span>
               <div className="flex-1 min-w-0">
@@ -333,7 +337,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             <div key={lineIdx} className="flex items-start gap-2 my-1 pl-1">
               <span
                 className={`text-xs font-bold ${
-                  usesSolidBubble ? "text-white" : "text-primary-theme"
+                  isUser ? "text-(--text-main)" : "text-primary-theme"
                 } shrink-0 mt-0.5 min-w-[1.2rem]`}
               >
                 {num}.
@@ -367,7 +371,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
         } ${isHighlighted ? "scale-[1.01] -translate-y-0.5" : ""}`}
       >
         <div
-          className={`flex flex-col gap-1 max-w-[92%] sm:max-w-[85%] md:max-w-[80%] ${
+          className={`flex flex-col gap-0.5 min-w-0 max-w-[92%] sm:max-w-[85%] md:max-w-[min(85%,68ch)] ${
             isUser ? "items-end" : "items-start"
           }`}
         >
@@ -456,17 +460,23 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
             </div>
           )}
 
+          {!isUser && origin !== "voice" && !activityOnly && (
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-(--text-muted)">
+              <img src="/logo.png" alt="" className="w-6 h-5 object-contain" />{" "}
+              Contexify
+            </div>
+          )}
           {!activityOnly && (
             <div
               ref={bubbleRef}
               className={`px-3.5 sm:px-4 py-2.5 rounded-2xl text-sm leading-relaxed transition-all duration-300 wrap-break-word select-text cursor-text ${
                 isUser
-                  ? `${usesSolidBubble ? "bg-primary-theme text-white" : "bg-primary-light-theme text-(--text-main)"} ${
+                  ? `bg-(--user-bubble) text-(--text-main) ${
                       isHighlighted
                         ? "ring-3 ring-primary-theme/50 shadow-lg"
                         : ""
                     }`
-                  : `${origin === "voice" ? "bg-transparent !px-0 !pb-1 text-base" : "bg-(--bg-card) border border-(--border-subtle) shadow-xs"} text-(--text-main) ${
+                  : `${origin === "voice" ? "bg-transparent px-0! py-0! text-base" : "bg-transparent px-0! py-0!"} text-(--text-main) ${
                       isHighlighted ? "ring-2 ring-primary-theme shadow-md" : ""
                     }`
               }`}
@@ -497,11 +507,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                     reply_to.id && onJumpToMessage
                       ? "cursor-pointer select-none active:scale-[0.99]"
                       : ""
-                  } ${
-                    usesSolidBubble
-                      ? "bg-white/15 hover:bg-white/25 border-l-white/80 text-white"
-                      : "bg-(--bg-input) hover:bg-(--border-subtle) border-l-primary-theme text-(--text-main)"
-                  }`}
+                  } bg-(--quoted-message) hover:bg-(--activity-label) border-l-(--text-muted) text-(--text-main)`}
                   title={
                     reply_to.id && onJumpToMessage
                       ? "Jump to original message"
@@ -509,23 +515,12 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                   }
                 >
                   <div className="flex items-center gap-1 font-semibold text-[11px] mb-0.5">
-                    <LuCornerUpLeft
-                      size={11}
-                      className={
-                        usesSolidBubble ? "text-white" : "text-primary-theme"
-                      }
-                    />
-                    <span
-                      className={
-                        usesSolidBubble ? "text-white" : "text-primary-theme"
-                      }
-                    >
+                    <LuCornerUpLeft size={11} className="text-(--text-muted)" />
+                    <span>
                       {reply_to.role === "user" ? "You" : "Contexify AI"}
                     </span>
                   </div>
-                  <p
-                    className={`line-clamp-2 text-[11.5px] ${usesSolidBubble ? "text-white/85" : "text-(--text-muted)"}`}
-                  >
+                  <p className="line-clamp-2 text-[11.5px] text-(--text-muted)">
                     {reply_to.content}
                   </p>
                 </div>
@@ -556,7 +551,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
           )}
 
           {origin === "voice" && (
-            <p className="mt-1 flex items-center gap-1.5 text-xs text-(--text-muted)">
+            <p className="flex items-center gap-1.5 text-xs text-(--text-muted)">
               {activityOnly ? (
                 <LuActivity size={13} aria-hidden="true" />
               ) : (
@@ -573,64 +568,38 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
               {state && state !== "complete" ? ` · ${state}` : ""}
             </p>
           )}
-          {metadata?.searches?.map((search) => {
-            const sources = (search.sources ?? []).filter((source) =>
-              isPublicConversationUrl(source.url),
-            );
-            return (
-              <details
-                key={search.id}
-                className="mt-2 text-xs"
-                aria-label="Saved web sources"
-              >
-                <summary className="min-h-11 cursor-pointer content-center rounded-full border border-(--border-subtle) px-3 w-fit">
-                  {search.status === "complete"
-                    ? `Sources (${sources.length})`
-                    : "Web search " + search.status}
-                </summary>
-                <p className="mt-2 text-(--text-muted)">{search.query}</p>
-                {sources.map((source) => (
-                  <a
-                    key={source.url}
-                    href={source.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    referrerPolicy="no-referrer"
-                    className="mt-1.5 flex min-h-11 flex-col justify-center rounded-xl bg-(--bg-card) px-3 py-2 text-(--text-main) wrap-break-word focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--text-main)"
-                  >
-                    <span className="font-medium underline">
-                      {source.title || new URL(source.url).hostname}
-                    </span>
-                    <span className="mt-0.5 text-(--text-muted)">
-                      {new URL(source.url).hostname}
-                    </span>
-                  </a>
-                ))}
-              </details>
-            );
-          })}
+          {metadata?.searches?.map((search) =>
+            search.status === "complete" ? null : (
+              <p key={search.id} className="text-xs text-(--text-muted)">
+                Web search {search.status}
+              </p>
+            ),
+          )}
           {actionSummaries.map((action) => (
-            <p key={action.id} className="mt-2 text-xs text-(--text-muted)">
+            <p
+              key={action.id}
+              className="mt-1 w-fit max-w-full wrap-anywhere rounded bg-(--activity-label) px-1.5 py-0.5 text-xs text-(--text-muted)"
+            >
               {conversationActionLabel(action)}
             </p>
           ))}
           {/* Action toolbar (ChatGPT & Perplexity style) */}
-          {content && !isStreaming && (
+          {(showMessageActions || hasSources) && (
             <div
               className={`flex items-center ${
                 isUser ? "justify-end" : "justify-between"
-              } w-full mt-1 px-1`}
+              } w-full px-1`}
             >
               {/* Actions: Reply & Copy buttons */}
               <div
                 className={`flex items-center gap-1 transition-opacity duration-150 ${
                   copied || hasSelection
                     ? "opacity-100"
-                    : "opacity-80 sm:opacity-0 sm:group-hover:opacity-100"
+                    : "opacity-80 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                 }`}
               >
                 {/* Reply button */}
-                {onReply && (
+                {showMessageActions && onReply && (
                   <button
                     type="button"
                     onClick={() => onReply({ id, role, content })}
@@ -641,103 +610,61 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                     <span className="hidden sm:inline">Reply</span>
                   </button>
                 )}
-                <button
-                  type="button"
-                  onMouseDown={(e) => {
-                    // Prevent button click from deselecting highlighted text
-                    e.preventDefault();
-                  }}
-                  onClick={handleCopy}
-                  className="flex items-center gap-1 text-[11px] text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle) px-1.5 py-0.5 rounded cursor-pointer transition-colors"
-                  title={
-                    copied
-                      ? "Copied to clipboard"
-                      : hasSelection
-                        ? "Copy selected text"
-                        : "Copy message"
-                  }
-                >
-                  {copied ? (
-                    <>
-                      <LuCheck size={12} className="text-emerald-500" />
-                      <span className="text-emerald-500 text-[10px] font-medium">
-                        {copiedTextType === "selection"
-                          ? "Copied selection"
-                          : "Copied"}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <LuCopy size={12} />
-                      {hasSelection && (
-                        <span className="text-primary-theme text-[10px] font-medium">
-                          Copy selection
-                        </span>
-                      )}
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Right side: Perplexity-style Sources Pill Button */}
-              {!isUser &&
-                citations &&
-                citations.length > 0 &&
-                onToggleSources && (
+                {showMessageActions && (
                   <button
                     type="button"
-                    onClick={() => onToggleSources(citations)}
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium cursor-pointer transition-all shadow-2xs hover:scale-[1.02] ${
-                      isSourcesActive
-                        ? "bg-primary-light-theme border-primary-theme text-primary-theme font-semibold"
-                        : "bg-(--border-subtle) hover:bg-(--border-hover) border-(--border-subtle) text-(--text-muted) hover:text-(--text-main)"
-                    }`}
-                    title="Toggle sources on the right"
+                    onMouseDown={(e) => {
+                      // Prevent button click from deselecting highlighted text
+                      e.preventDefault();
+                    }}
+                    onClick={handleCopy}
+                    className="flex items-center gap-1 text-[11px] text-(--text-muted) hover:text-(--text-main) hover:bg-(--border-subtle) px-1.5 py-0.5 rounded cursor-pointer transition-colors"
+                    title={
+                      copied
+                        ? "Copied to clipboard"
+                        : hasSelection
+                          ? "Copy selected text"
+                          : "Copy message"
+                    }
                   >
-                    {/* Grouped overlapping icons */}
-                    <div className="flex items-center -space-x-1.5">
-                      {citations.slice(0, 3).map((c, i) => {
-                        const lines = c.snippet.split("\n");
-                        let domain = "";
-                        if (lines[0].startsWith("http")) {
-                          try {
-                            domain = new URL(lines[0]).hostname.replace(
-                              /^www\./,
-                              "",
-                            );
-                          } catch {
-                            domain = "";
-                          }
-                        }
-                        return (
-                          <div
-                            key={i}
-                            className="w-4 h-4 rounded-full bg-(--bg-card) border border-(--border-subtle) flex items-center justify-center overflow-hidden shrink-0"
-                          >
-                            {domain ? (
-                              <img
-                                src={`https://www.google.com/s2/favicons?domain=${domain}&sz=32`}
-                                alt=""
-                                className="w-3 h-3 object-contain"
-                                onError={(e) => {
-                                  (
-                                    e.currentTarget as HTMLElement
-                                  ).style.display = "none";
-                                }}
-                              />
-                            ) : (
-                              <span className="w-1.5 h-1.5 rounded-full bg-primary-theme" />
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <span>
-                      {citations.length}{" "}
-                      {citations.length === 1 ? "source" : "sources"}
-                    </span>
+                    {copied ? (
+                      <>
+                        <LuCheck size={12} className="text-emerald-500" />
+                        <span className="text-emerald-500 text-[10px] font-medium">
+                          {copiedTextType === "selection"
+                            ? "Copied selection"
+                            : "Copied"}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <LuCopy size={12} />
+                        {hasSelection && (
+                          <span className="text-primary-theme text-[10px] font-medium">
+                            Copy selection
+                          </span>
+                        )}
+                      </>
+                    )}
                   </button>
                 )}
+              </div>
+
+              {hasSources && (
+                <button
+                  type="button"
+                  onClick={() => onToggleSources?.(sources)}
+                  aria-expanded={Boolean(isSourcesActive)}
+                  className={`ml-auto inline-flex min-h-7 items-center gap-1.5 rounded-full border border-(--color-primary-border) bg-primary-light-theme px-2.5 text-xs font-medium text-(--text-main) hover:bg-(--border-subtle) ${isSourcesActive ? "ring-1 ring-primary-theme" : ""}`}
+                >
+                  <span className="flex -space-x-1">
+                    {sources.slice(0, 3).map((source) => (
+                      <SourceIcon key={source.key} domain={source.domain} />
+                    ))}
+                  </span>
+                  {sources.length} {sources.length === 1 ? "source" : "sources"}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -772,7 +699,7 @@ export const MessageItem: React.FC<MessageItemProps> = React.memo(
                   download="contexify_image.png"
                   target="_blank"
                   rel="noreferrer"
-                  className="flex items-center gap-1.5 px-4 py-2 bg-primary-theme text-white text-xs font-medium rounded-full shadow-lg hover:opacity-90 transition-opacity"
+                  className="flex items-center gap-1.5 px-4 py-2 bg-primary-theme text-(--color-on-primary) text-xs font-medium rounded-full shadow-lg hover:opacity-90 transition-opacity"
                 >
                   <LuDownload size={14} /> Download High-Res
                 </a>

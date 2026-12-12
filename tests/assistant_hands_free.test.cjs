@@ -39,7 +39,8 @@ function settings(
   );
   t.after(() => ui.unmount());
   const press = (label) => {
-    const button = ui.find("Pressable", label);
+    const button =
+      ui.find("TouchableOpacity", label) || ui.find("Pressable", label);
     assert.ok(button, label);
     if (!button.props.disabled) button.props.onPress();
     ui.render();
@@ -81,14 +82,17 @@ test("explicit Stop clears consent and requires a new user start", async (t) => 
   f.press("Stop hands-free");
   await f.ui.flush();
   assert.equal(f.stops, 1);
-  assert.equal(f.ui.find("Pressable", "Turn on").props.disabled, true);
+  assert.equal(f.ui.find("TouchableOpacity", "Turn on").props.disabled, true);
 });
 
 test("reopening settings reflects the current native opt-in and never starts another session", (t) => {
   const f = settings(t, undefined, undefined, true);
-  assert.ok(f.ui.find("Pressable", "[x] Allow ongoing"));
+  assert.equal(
+    f.ui.find("Pressable", "Allow ongoing").props.accessibilityState.checked,
+    true,
+  );
   assert.equal(f.starts, 0);
-  assert.equal(f.ui.find("Pressable", "Turn on").props.disabled, true);
+  assert.equal(f.ui.find("TouchableOpacity", "Turn on").props.disabled, true);
 });
 
 for (const notification of [false, true])
@@ -111,7 +115,7 @@ for (const notification of [false, true])
     await f.ui.flush();
     assert.equal(requests, 1);
     assert.equal(f.starts, 0);
-    assert.equal(f.ui.find("Pressable", "Turn on").props.disabled, true);
+    assert.equal(f.ui.find("TouchableOpacity", "Turn on").props.disabled, true);
   });
 
 test("a pending native start completing after Close is stopped", async (t) => {

@@ -4,13 +4,13 @@ import { ChatHeader } from "./ChatHeader";
 import { MessageList } from "./MessageList";
 import { ChatInput } from "./ChatInput";
 import { SourcesPopover } from "./SourcesPopover";
+import type { ChatSource } from "./chatSources";
 import type {
   ChatMode,
   Message,
   StreamingMessageState,
   DocumentMetadata,
   User,
-  Citation,
   MediaAttachment,
   MessageReplyReference,
 } from "../../types";
@@ -28,6 +28,7 @@ interface ChatWorkspaceProps {
     targetId?: string,
   ) => Promise<boolean>;
   currentMode: ChatMode;
+  conversationTitle?: string;
   onModeChange: (mode: ChatMode) => void;
   messages: Message[];
   streamingMessage: StreamingMessageState | null;
@@ -55,6 +56,8 @@ interface ChatWorkspaceProps {
   isTemporaryChat?: boolean;
   onToggleTemporaryChat?: () => void;
   onOpenAttachmentsModal?: () => void;
+  onOpenCommandPreview?: () => void;
+  hasSavedConversation?: boolean;
   replyingTo?: MessageReplyReference | null;
   onCancelReply?: () => void;
   onReply?: (msg: {
@@ -74,6 +77,7 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   historyLoadingDirection,
   onHistoryPage,
   currentMode,
+  conversationTitle,
   onModeChange,
   messages,
   streamingMessage,
@@ -101,6 +105,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   isTemporaryChat = false,
   onToggleTemporaryChat,
   onOpenAttachmentsModal,
+  onOpenCommandPreview,
+  hasSavedConversation = false,
   replyingTo,
   onCancelReply,
   onReply,
@@ -108,14 +114,14 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [activeSources, setActiveSources] = useState<{
     messageId: string;
-    citations: Citation[];
+    sources: ChatSource[];
     queryTitle?: string;
   } | null>(null);
   const [isSourcesCollapsed, setIsSourcesCollapsed] = useState(false);
   const dragCounterRef = useRef(0);
 
   const handleToggleSources = useCallback(
-    (msgId: string, citations: Citation[], queryTitle?: string) => {
+    (msgId: string, sources: ChatSource[], queryTitle?: string) => {
       setActiveSources((prev) => {
         if (prev?.messageId === msgId) {
           if (isSourcesCollapsed) {
@@ -125,11 +131,23 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           return null;
         }
         setIsSourcesCollapsed(false);
-        return { messageId: msgId, citations, queryTitle };
+        return { messageId: msgId, sources, queryTitle };
       });
     },
     [isSourcesCollapsed],
   );
+
+  const sourceMessageId = activeSources?.messageId;
+  const sourceIsPresent =
+    sourceMessageId === "streaming"
+      ? Boolean(streamingMessage)
+      : Boolean(
+          sourceMessageId &&
+          messages.some((message) => message.id === sourceMessageId),
+        );
+  useEffect(() => {
+    if (sourceMessageId && !sourceIsPresent) setActiveSources(null);
+  }, [sourceMessageId, sourceIsPresent]);
 
   const handleHideSources = useCallback(() => {
     setActiveSources(null);
@@ -165,10 +183,17 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         );
         el = document.getElementById(`msg-${cleanId}`);
       }
-      if (el) {
-        el.scrollIntoView({
+      const viewport = el?.closest<HTMLElement>(".chat-scroll");
+      if (el && viewport) {
+        const messageBounds = el.getBoundingClientRect();
+        const viewportBounds = viewport.getBoundingClientRect();
+        viewport.scrollTo({
+          top:
+            viewport.scrollTop +
+            messageBounds.top -
+            viewportBounds.top -
+            (viewport.clientHeight - messageBounds.height) / 2,
           behavior: "smooth",
-          block: "center",
         });
         if (highlightTimerRef.current) {
           clearTimeout(highlightTimerRef.current);
@@ -256,6 +281,13 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
     };
   }, [onFileUpload]);
 
+  const welcome =
+    messages.length === 0 &&
+    !streamingMessage &&
+    !isBusy &&
+    !voiceControlsHeight;
+  const studioWelcome = welcome && !isTemporaryChat && !hasSavedConversation;
+
   return (
     <main
       className={`flex-1 flex flex-col bg-(--bg-app) text-(--text-main) relative overflow-hidden h-full max-h-dvh ${
@@ -280,7 +312,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
       )}
 
       <ChatHeader
-        currentMode={currentMode}
         currentUser={currentUser}
         onOpenUserModal={onOpenUserModal}
         onClearChat={onClearChat}
@@ -289,6 +320,10 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
         isTemporaryChat={isTemporaryChat}
         onToggleTemporaryChat={onToggleTemporaryChat}
         onOpenAttachmentsModal={onOpenAttachmentsModal}
+        conversationTitle={
+          conversationTitle ?? (hasSavedConversation ? "Chat" : undefined)
+        }
+        onOpenCommandPreview={onOpenCommandPreview}
       />
 
       {/* Temporary Chat Notice Banner (ChatGPT style, shown when messages exist) */}
@@ -318,13 +353,16 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
 
       {/* Main Workspace: Chat Column + Sources Card anchored to right */}
       <div
-        className={`flex-1 flex overflow-hidden w-full transition-all duration-150 ${
+        className={`flex-1 min-h-0 flex overflow-hidden w-full ${
           activeSources ? "lg:justify-between justify-center" : "justify-center"
         }`}
       >
         {/* Main Conversation Column: MessageList + ChatInput */}
         <div
-          className="flex-1 flex flex-col h-full min-w-0 w-full"
+          className={
+            "flex-1 flex flex-col h-full min-w-0 w-full " +
+            (studioWelcome ? "studio-new-chat" : "")
+          }
           style={{ paddingBottom: voiceControlsHeight }}
         >
           {conversationError && (
@@ -351,6 +389,9 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             </div>
           )}
           <MessageList
+            showWelcome={!hasSavedConversation || isTemporaryChat}
+            showEmptyConversation={hasSavedConversation && !conversationError}
+            showVoicePrompt={Boolean(onTalk)}
             historyLatestRevision={historyLatestRevision}
             hasOlderHistory={hasOlderHistory}
             hasNewerHistory={hasNewerHistory}
@@ -363,7 +404,6 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
             currentUser={currentUser}
             activeSourcesMessageId={activeSources?.messageId}
             onToggleSources={handleToggleSources}
-            activeSources={!!activeSources}
             isTemporaryChat={isTemporaryChat}
             onToggleTemporaryChat={onToggleTemporaryChat}
             onUseAsReference={onUseAsReference}
@@ -373,10 +413,8 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
           />
 
           {!voiceControlsHeight && (
-            <div className="w-full shrink-0 px-2 sm:px-6 pb-3.5 sm:pb-4 pb-safe">
-              <div
-                className={`mx-auto ${activeSources ? "max-w-4xl lg:mr-auto lg:ml-4" : "max-w-3xl"}`}
-              >
+            <div className="w-full shrink-0 pb-safe studio-dock">
+              <div className="studio-width">
                 <ChatInput
                   onTalk={onTalk}
                   inputQuery={inputQuery}
@@ -398,20 +436,68 @@ export const ChatWorkspace: React.FC<ChatWorkspaceProps> = ({
                   onCancelReply={onCancelReply}
                   onJumpToReply={replyingTo?.id ? handleJumpToReply : undefined}
                 />
+                {studioWelcome && (
+                  <div className="flex flex-wrap gap-x-3 pt-1 text-sm text-(--text-muted)">
+                    <button
+                      type="button"
+                      className="min-h-11 px-1.5"
+                      onClick={() =>
+                        onSelectPrompt(
+                          "Summarize the core topics covered in the uploaded document.",
+                        )
+                      }
+                    >
+                      Summarize a document
+                    </button>
+                    <button
+                      type="button"
+                      className="min-h-11 px-1.5"
+                      onClick={() => onSelectPrompt("Search the web for ")}
+                    >
+                      Look something up
+                    </button>
+                    <details>
+                      <summary className="min-h-11 flex items-center cursor-pointer px-1.5">
+                        More prompts
+                      </summary>
+                      <button
+                        type="button"
+                        className="min-h-11 px-1.5"
+                        onClick={() =>
+                          onSelectPrompt(
+                            "What are the key technical concepts mentioned here?",
+                          )
+                        }
+                      >
+                        Key concepts
+                      </button>
+                      <button
+                        type="button"
+                        className="min-h-11 px-1.5"
+                        onClick={() =>
+                          onSelectPrompt(
+                            "List any critical guidelines or rules stated in the text.",
+                          )
+                        }
+                      >
+                        Rules &amp; guidelines
+                      </button>
+                    </details>
+                  </div>
+                )}
               </div>
             </div>
           )}
         </div>
 
         {/* Perplexity Sources Panel (Desktop side panel + Mobile bottom sheet handled internally) */}
-        {activeSources && (
+        {activeSources && sourceIsPresent && (
           <div
             className={`shrink-0 lg:sticky lg:top-2 lg:h-fit lg:pt-4 lg:pl-4 ${isSourcesCollapsed ? "lg:mr-2" : "lg:mr-8"} animate-[fadeIn_0.15s_ease-out]`}
           >
             <SourcesPopover
-              isOpen={!!activeSources}
               onHide={handleHideSources}
-              citations={activeSources.citations}
+              sources={activeSources.sources}
               queryTitle={activeSources.queryTitle}
               isCollapsed={isSourcesCollapsed}
               onToggleCollapse={handleToggleCollapse}

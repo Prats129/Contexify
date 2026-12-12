@@ -486,18 +486,24 @@ class SavedConversationTests(unittest.TestCase):
                 / "scripts/assistant_local_backend.py"
             )
         )
-        app = FastAPI()
-        app.dependency_overrides[require_ai_budget] = lambda: self.principal
-        with patch.dict(
-            sys.modules,
-            {
-                "app.services.orchestrator": SimpleNamespace(
-                    ChatOrchestrator=type(orchestrator)
+
+        def mount_profile(allow_web_search: bool):
+            app = FastAPI()
+            app.dependency_overrides[require_ai_budget] = lambda: self.principal
+            with patch.dict(
+                sys.modules,
+                {
+                    "app.services.orchestrator": SimpleNamespace(
+                        ChatOrchestrator=type(orchestrator)
+                    )
+                },
+            ):
+                launcher["mount_saved_text_chat"](
+                    app, allow_web_search=allow_web_search
                 )
-            },
-        ):
-            launcher["mount_saved_text_chat"](app)
-        with TestClient(app) as client:
+            return app
+
+        with TestClient(mount_profile(allow_web_search=False)) as client:
             payload = {
                 "session_id": self.chat,
                 "user_id": self.principal.user_id,
@@ -525,6 +531,45 @@ class SavedConversationTests(unittest.TestCase):
             self.assertEqual(
                 client.post(
                     "/api/v1/chat/stream", json={**payload, "message": "x" * 2001}
+                ).status_code,
+                422,
+            )
+
+        with TestClient(mount_profile(allow_web_search=True)) as client:
+            for mode in ("WEB_SEARCH", "AUTO"):
+                with self.subTest(mode=mode):
+                    response = client.post(
+                        "/api/v1/chat/stream",
+                        json={
+                            **payload,
+                            "request_id": uuid.uuid4().hex,
+                            "mode": mode,
+                            "message": "Search the web for the latest NASA news.",
+                        },
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    events = [
+                        json.loads(frame[6:])
+                        for frame in response.text.split("\n\n")
+                        if frame.startswith("data: ")
+                    ]
+                    self.assertEqual(events[-1]["event"], "done")
+                    citations = next(
+                        event["citations"]
+                        for event in events
+                        if event["event"] == "citations"
+                    )
+                    self.assertTrue(citations)
+                    saved = history.get_session_messages(self.chat)[-1]
+                    assert saved.citations is not None
+                    self.assertEqual(
+                        [citation.model_dump() for citation in saved.citations],
+                        citations,
+                    )
+            self.assertEqual(
+                client.post(
+                    "/api/v1/chat/stream",
+                    json={**payload, "mode": "IMAGE_GENERATION"},
                 ).status_code,
                 422,
             )

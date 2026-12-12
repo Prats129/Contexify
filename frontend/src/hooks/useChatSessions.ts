@@ -30,8 +30,6 @@ export interface UseChatSessionsReturn {
   ) => void;
   updateSessionMode: (sessionId: string, mode: ChatMode) => void;
   removeSession: (sessionId: string) => void;
-  ensureSessionInList: (session: ChatSession) => void;
-  setSessionsDirect: React.Dispatch<React.SetStateAction<ChatSession[]>>;
 }
 
 const DEFAULT_PAGE_SIZE = 12;
@@ -348,18 +346,6 @@ export function useChatSessions({
     setTotal((prev) => Math.max(0, prev - 1));
   }, []);
 
-  const ensureSessionInList = useCallback(
-    (session: ChatSession) => {
-      setSessions((prev) => {
-        if (prev.some((s) => s.id === session.id)) {
-          return prev;
-        }
-        return sortSessionsList([session, ...prev], sortOrder);
-      });
-    },
-    [sortOrder],
-  );
-
   return {
     sessions,
     total,
@@ -378,7 +364,5 @@ export function useChatSessions({
     updateSessionTitle,
     updateSessionMode,
     removeSession,
-    ensureSessionInList,
-    setSessionsDirect: setSessions,
   };
 }

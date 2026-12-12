@@ -259,9 +259,11 @@ def inspect(
             b"background-access",
         ):
             assert marker in bundle, "Missing shared text/voice chat integration."
-        assert b"Hello world" in bundle, (
-            "Embedded JavaScript does not contain the reviewed wake phrase."
-        )
+        # Hermes may store the phrase in a UTF-16 string when it includes Studio typography.
+        wake_phrase = "Hello world"
+        assert any(
+            wake_phrase.encode(encoding) in bundle for encoding in ("utf-8", "utf-16le")
+        ), "Embedded JavaScript does not contain the reviewed wake phrase."
         assert not any(
             marker in bundle for marker in (b"HEY_ASSISTANT", b"HEY_CONTEXIFY")
         ), "Embedded JavaScript still contains a former wake identifier."

@@ -50,6 +50,7 @@ import { ReminderManager } from "./ReminderManager";
 import { AlarmManager } from "./AlarmManager";
 import { ClarificationForm } from "./ClarificationForm";
 import { AppleAssistantTools } from "./AppleAssistantTools";
+import { assistantButton } from "./AssistantPresentation";
 import { AppleAlarmManager } from "./AppleAlarmManager";
 import { CommunicationManager } from "./CommunicationManager";
 import type { HandsFreeCommand } from "../../modules/assistant-wake";
@@ -737,31 +738,37 @@ export function AssistantControlPanel({
             : controlBusy
               ? "Device request in progress…"
               : "Ready";
-  function button(label: string, action: () => void, disabled = false) {
-    return (
-      <TouchableOpacity
-        accessibilityRole="button"
-        accessibilityState={{ disabled }}
-        disabled={disabled}
-        onPress={action}
-        style={{
-          minHeight: 44,
-          justifyContent: "center",
-          paddingHorizontal: 12,
-          borderWidth: 1,
-          borderRadius: 10,
-          borderColor: theme.borderSubtle,
-          opacity: disabled ? 0.45 : 1,
-        }}
-      >
-        <Text style={{ color: theme.textMain, fontWeight: "600" }}>
-          {label}
-        </Text>
-      </TouchableOpacity>
-    );
+  function button(
+    label: string,
+    action: () => void,
+    disabled = false,
+    primary = false,
+  ) {
+    return assistantButton({
+      theme,
+      label,
+      onPress: action,
+      disabled,
+      kind: primary ? "primary" : "secondary",
+    });
   }
   const deviceSetup = volumeAllowed && (
-    <View style={{ gap: 8 }}>
+    <View
+      style={{
+        gap: 8,
+        padding: 12,
+        borderWidth: 1,
+        borderRadius: 12,
+        borderColor: theme.borderSubtle,
+        backgroundColor: theme.bgInput,
+      }}
+    >
+      <Text
+        accessibilityRole="header"
+        style={{ color: theme.textMain, fontWeight: "700" }}
+      >
+        Device setup
+      </Text>
       <Text style={{ color: theme.textMuted }}>
         Enable device controls once if you want supported device commands. Voice
         conversation handles its own secure phone setup. Single changes such as
@@ -773,6 +780,7 @@ export function AssistantControlPanel({
           void runControl(true);
         },
         controlBusy || busy,
+        true,
       )}
     </View>
   );
@@ -967,7 +975,7 @@ export function AssistantControlPanel({
             maxHeight: "95%",
             alignSelf: "center",
             backgroundColor: theme.bgCard,
-            borderRadius: 18,
+            borderRadius: 12,
             borderWidth: 1,
             borderColor: theme.borderSubtle,
             padding: 18,
@@ -1009,9 +1017,9 @@ export function AssistantControlPanel({
                 <Text style={{ color: theme.textMuted }}>
                   Manage device setup, scheduled actions, and previous requests.
                 </Text>
+                {deviceSetup}
                 {settingsActions}
                 {button("Local commands", () => setCommandsOpen(true), busy)}
-                {deviceSetup}
                 {Boolean(controlMessage) && (
                   <Text
                     accessibilityLiveRegion="polite"
