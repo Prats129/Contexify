@@ -2,6 +2,7 @@ import os
 from contextlib import aclosing
 from typing import Any, AsyncGenerator, Dict, List, Optional
 
+from app.core.chat_timing import active_chat_timing
 from app.core.concurrency import run_blocking
 from app.core.config import settings
 from app.core.errors import TextGenerationError
@@ -38,9 +39,13 @@ class LLMService:
             raise TextGenerationError(
                 "AI responses are not configured. Please contact support."
             )
+        timing = active_chat_timing.get()
         for model in self._get_models_to_try():
             emitted = False
             try:
+                if timing is not None:
+                    timing.gemini_attempts += 1
+                    timing.mark("gemini_request_started")
                 response = await self.client.aio.models.generate_content_stream(
                     model=model,
                     contents=contents,
@@ -50,6 +55,8 @@ class LLMService:
                     async for chunk in response:
                         text = chunk.text
                         if text:
+                            if not emitted and timing is not None:
+                                timing.mark("gemini_first_text")
                             emitted = True
                             yield text
                 finally:

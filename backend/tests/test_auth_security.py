@@ -46,6 +46,7 @@ settings = types.SimpleNamespace(
     TURSO_DATABASE_URL="",
     TURSO_AUTH_TOKEN="",
     GOOGLE_CLIENT_ID="fixture-client",
+    CHAT_TIMING_LOGS_ENABLED=False,
     AUTH_SESSION_TTL_SECONDS=3600,
     GUEST_SESSION_TTL_SECONDS=600,
     DOWNLOAD_TICKET_TTL_SECONDS=300,
@@ -2577,6 +2578,80 @@ class SecurityTests(unittest.TestCase):
                     session_store_repo.get_history_messages(session_id)[1]["content"],
                     history[1].content,
                 )
+
+    def test_chat_timing_tracks_first_gemini_text_and_sse_send_only_when_enabled(self):
+        from app.api.v1.endpoints import chat
+        from app.core.chat_timing import active_chat_timing
+
+        actual = self.reply_orchestrator()
+        llm = actual._execute_conversational.__func__.__globals__["llm_service"]
+        with patch.dict("os.environ", {"GEMINI_API_KEY": ""}):
+            service = runpy.run_path(
+                str(Path(__file__).resolve().parents[1] / "app/services/llm_service.py")
+            )["llm_service"]
+
+        async def generate_content_stream(**kwargs):
+            async def chunks():
+                yield types.SimpleNamespace(text=None)
+                yield types.SimpleNamespace(text="Fixture reply")
+
+            return chunks()
+
+        service.client = types.SimpleNamespace(
+            aio=types.SimpleNamespace(
+                models=types.SimpleNamespace(
+                    generate_content_stream=generate_content_stream
+                )
+            )
+        )
+        with (
+            patch.object(service, "_get_models_to_try", return_value=["fixture"]),
+            patch.object(
+                llm,
+                "stream_conversational_answer",
+                service.stream_conversational_answer,
+            ),
+            patch.object(chat, "chat_orchestrator", actual),
+            patch.object(chat.logger, "info", wraps=chat.logger.info) as log,
+        ):
+            for enabled in (False, True):
+                with self.subTest(enabled=enabled):
+                    log.reset_mock()
+                    with patch.object(settings, "CHAT_TIMING_LOGS_ENABLED", enabled):
+                        response = self.request(
+                            "POST",
+                            "/chat/stream",
+                            token=self.token,
+                            json={"session_id": "alice-session", "message": "hello"},
+                        )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertIn("Fixture reply", response.text)
+                    timing_calls = [
+                        args
+                        for args, _ in log.call_args_list
+                        if args[0].startswith("Chat timing")
+                    ]
+                    self.assertEqual(len(timing_calls), int(enabled))
+                    if enabled:
+                        _, attempts, stages = timing_calls[0]
+                        self.assertEqual(attempts, 1)
+                        self.assertEqual(
+                            list(stages),
+                            [
+                                "session_authorized",
+                                "headers_sent",
+                                "user_ack_ready",
+                                "gemini_request_started",
+                                "gemini_first_text",
+                                "first_token_ready",
+                                "first_token_sent",
+                                "stream_exit",
+                            ],
+                        )
+                        self.assertEqual(list(stages.values()), sorted(stages.values()))
+                        self.assertNotIn("Fixture reply", str(timing_calls))
+                        self.assertNotIn("alice-session", str(timing_calls))
+                    self.assertIsNone(active_chat_timing.get())
 
     def test_stream_cancellation_during_provider_wait_saves_partial_once_and_closes_provider(
         self,

@@ -4,9 +4,12 @@ from contextlib import aclosing
 from anyio import CancelScope
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
-from starlette.types import Send
+from starlette.types import Message, Send
 
+from app.core.chat_timing import ChatTiming, active_chat_timing
 from app.core.concurrency import run_blocking
+from app.core.config import settings
+from app.core.logging import logger
 from app.core.rate_limits import require_ai_budget
 from app.core.security import (
     Principal,
@@ -23,16 +26,45 @@ router = APIRouter()
 
 
 class ChatStreamingResponse(StreamingResponse):
+    def __init__(self, content, *, timing: ChatTiming | None = None, **kwargs):
+        super().__init__(content, **kwargs)
+        self.timing = timing
+
     async def stream_response(self, send: Send) -> None:
+        timing = self.timing
+        context_token = None
+        if timing is not None:
+            original_send = send
+
+            async def timed_send(message: Message) -> None:
+                await original_send(message)
+                if message["type"] == "http.response.start":
+                    timing.mark("headers_sent")
+                elif "first_token_ready" in timing.stages_ms:
+                    timing.mark("first_token_sent")
+
+            send = timed_send
+            context_token = active_chat_timing.set(timing)
         try:
             await super().stream_response(send)
         finally:
             # A socket write failure can leave the generator suspended at yield.
             # Close it before returning, including inside a cancelled task group.
-            close = getattr(self.body_iterator, "aclose", None)
-            if close is not None:
-                with CancelScope(shield=True):
-                    await close()
+            try:
+                close = getattr(self.body_iterator, "aclose", None)
+                if close is not None:
+                    with CancelScope(shield=True):
+                        await close()
+            finally:
+                if context_token is not None:
+                    active_chat_timing.reset(context_token)
+                if timing is not None:
+                    timing.mark("stream_exit")
+                    logger.info(
+                        "Chat timing gemini_attempts=%d stages_ms=%s",
+                        timing.gemini_attempts,
+                        timing.stages_ms,
+                    )
 
 
 def _authorize_request(request: ChatRequest, principal: Principal) -> None:
@@ -69,7 +101,10 @@ async def chat_stream(
     Server-Sent Events (SSE) streaming chat endpoint.
     Streams tokens, citations, and status events in real-time.
     """
+    timing = ChatTiming() if settings.CHAT_TIMING_LOGS_ENABLED else None
     await run_blocking(_authorize_request, request, principal)
+    if timing is not None:
+        timing.mark("session_authorized")
 
     async def authorized_stream():
         async with aclosing(
@@ -78,7 +113,8 @@ async def chat_stream(
             async for frame in stream:
                 if frame.startswith("data: "):
                     event = json.loads(frame[6:])
-                    if event.get("event") == "media" and event.get("media"):
+                    event_type = event.get("event")
+                    if event_type == "media" and event.get("media"):
                         attachment = await run_blocking(
                             present_attachment,
                             MediaAttachment(**event["media"]),
@@ -86,10 +122,19 @@ async def chat_stream(
                         )
                         event["media"] = attachment.model_dump()
                         frame = f"data: {json.dumps(event)}\n\n"
+                    elif timing is not None:
+                        if (
+                            event_type == "message"
+                            and (event.get("message") or {}).get("role") == "user"
+                        ):
+                            timing.mark("user_ack_ready")
+                        elif event_type == "token" and event.get("data"):
+                            timing.mark("first_token_ready")
                 yield frame
 
     return ChatStreamingResponse(
         authorized_stream(),
+        timing=timing,
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",

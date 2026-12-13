@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     ASSISTANT_FRESH_AUTH_SECONDS: int = Field(default=300, ge=30, le=300)
 
     MODEL_HISTORY_MESSAGES: int = Field(default=40, ge=10, le=200)
+    CHAT_TIMING_LOGS_ENABLED: bool = False
     SESSION_CACHE_MAX_ENTRIES: int = Field(default=128, ge=1, le=4096)
     DOCUMENT_CACHE_MAX_ENTRIES: int = Field(default=512, ge=1, le=16384)
     SESSION_CACHE_TTL_SECONDS: int = Field(default=1800, ge=1)
