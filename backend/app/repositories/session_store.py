@@ -53,6 +53,7 @@ class SessionStoreRepository:
                 SessionState(
                     session_id=session_id,
                     mode=row["mode"],
+                    title=row["title"],
                     document_ids=[doc.document_id for doc in docs],
                     created_at=row["created_at"],
                     history_version=row["history_version"],
@@ -60,6 +61,7 @@ class SessionStoreRepository:
             )
             # SQL remains authoritative across API workers.
             session.mode = ChatMode(row["mode"])
+            session.title = row["title"]
             session.document_ids = [doc.document_id for doc in docs]
             for doc in docs:
                 self._documents[doc.document_id] = doc

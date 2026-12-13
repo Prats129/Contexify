@@ -245,7 +245,9 @@ class ChatOrchestrator:
             yield f"data: {json.dumps({'event': 'done', 'data': '[DONE]'})}\n\n"
             return
         pulse = asyncio.create_task(heartbeat(run))
-        stream = self._persisted_stream(request, principal)
+        stream = self._persisted_stream(
+            request, principal, history_version=run.history_version
+        )
         state = "interrupted"
         try:
             while True:
@@ -276,12 +278,9 @@ class ChatOrchestrator:
                 current_run.reset(token)
 
     async def _persisted_stream(
-        self, request: ChatRequest, principal
+        self, request: ChatRequest, principal, *, history_version: int
     ) -> AsyncGenerator[str, None]:
         session_id = request.session_id
-        history_version = (
-            await run_blocking(session_store_repo.get_or_create_session, session_id)
-        ).history_version
         saved_messages = {"user": False, "assistant": False}
         tokens = []
         citations = None
@@ -385,8 +384,7 @@ class ChatOrchestrator:
 
         mode = request.mode or session.mode
 
-        # Enforce Mode Selection if client passed an explicit mode
-        if request.mode:
+        if request.mode is not None and request.mode != session.mode:
             await run_blocking(
                 chat_history_service.update_session_mode, session_id, request.mode
             )
@@ -415,12 +413,7 @@ class ChatOrchestrator:
         )
 
         # 2. Auto-generate title if session is brand new / "New Conversation"
-        existing_session = await run_blocking(
-            chat_history_service.get_session, session_id
-        )
-        if existing_session and (
-            existing_session.title == "New Conversation" or not existing_session.title
-        ):
+        if session.title in ("", "New Conversation"):
             summary_title = (
                 (request.message or "Conversation").strip().replace("\n", " ")
             )

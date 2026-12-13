@@ -1190,6 +1190,37 @@ class SecurityTests(unittest.TestCase):
         )
         self.assertEqual(saved["title"], "My custom title")
 
+    def test_text_turn_writes_the_mode_only_when_it_changes(self):
+        from app.api.v1.endpoints import chat
+        from app.schemas.chat import ChatMode
+        from app.services.chat_history_service import chat_history_service as history
+
+        with (
+            patch.object(chat, "chat_orchestrator", self.reply_orchestrator()),
+            patch.object(
+                history, "update_session_mode", wraps=history.update_session_mode
+            ) as update_mode,
+        ):
+            for mode in (ChatMode.AUTO, ChatMode.WEB_SEARCH, ChatMode.WEB_SEARCH):
+                response = self.request(
+                    "POST",
+                    "/chat/stream",
+                    self.token,
+                    json={
+                        "session_id": "alice-session",
+                        "message": "Hi",
+                        "mode": mode.value,
+                    },
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertIn('"event": "done"', response.text)
+
+        update_mode.assert_called_once_with("alice-session", ChatMode.WEB_SEARCH)
+        stored = history.get_session("alice-session")
+        assert stored is not None
+        self.assertEqual(stored.mode, ChatMode.WEB_SEARCH)
+        self.assertEqual(stored.message_count, 6)
+
     def test_centered_reply_history_has_neighbors_and_safe_cursors(self):
         from app.services.chat_history_service import chat_history_service as history
 

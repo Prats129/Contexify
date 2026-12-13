@@ -245,7 +245,7 @@ class SavedConversationTests(unittest.TestCase):
         )
         generated = []
 
-        async def answer(value, principal):
+        async def answer(value, principal, *, history_version):
             generated.append(value.message)
             yield chat_orchestrator._persist_message(self.chat, "user", value.message)
             yield chat_orchestrator._persist_message(
