@@ -38,6 +38,9 @@ class LLMService:
             raise TextGenerationError(
                 "AI responses are not configured. Please contact support."
             )
+        from google.genai.errors import APIError
+
+        unavailable_message = None
         for model in self._get_models_to_try():
             emitted = False
             try:
@@ -60,13 +63,23 @@ class LLMService:
                     return
             except Exception as exc:
                 logger.exception("Text generation failed for model %s", model)
+                provider_message = None
+                if isinstance(exc, APIError) and exc.code == 503:
+                    provider_message = (
+                        "Gemini is experiencing high demand. Please try again in a moment."
+                        if "high demand" in (exc.message or "").casefold()
+                        else "Gemini is temporarily unavailable. Please try again in a moment."
+                    )
+                    unavailable_message = provider_message
                 # Switching models after visible text would append a second answer.
                 if emitted:
                     raise TextGenerationError(
-                        "The AI response was interrupted. Please try again."
+                        provider_message
+                        or "The AI response was interrupted. Please try again."
                     ) from exc
         raise TextGenerationError(
-            "The AI service could not complete a response. Please try again later."
+            unavailable_message
+            or "The AI service could not complete a response. Please try again later."
         )
 
     async def summarize_history(self, text: str) -> str:

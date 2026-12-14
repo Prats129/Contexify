@@ -9424,7 +9424,10 @@ class TextStreamingTests(unittest.TestCase):
     def test_fallback_is_allowed_only_before_any_text_and_empty_models_are_retried(
         self,
     ):
-        for first in (RuntimeError("fixture unavailable"), [], [None, ""]):
+        from google.genai.errors import ServerError
+
+        overloaded = ServerError(503, {"error": {"message": "High demand"}})
+        for first in (RuntimeError("fixture unavailable"), overloaded, [], [None, ""]):
             self.attempts.clear()
             self.provider({"primary": first, "fallback": ["Fallback ", "answer"]})
 
@@ -9436,6 +9439,49 @@ class TextStreamingTests(unittest.TestCase):
 
             self.assertEqual(asyncio.run(collect()), ["Fallback ", "answer"])
             self.assertEqual(self.attempts, ["primary", "fallback"])
+
+    def test_terminal_gemini_503_reports_safe_provider_message(self):
+        from google.genai.errors import ServerError
+
+        from app.core.errors import TextGenerationError
+
+        async def collect():
+            return [token async for token in self.service._stream_answer("test", "test")]
+
+        for detail, expected in (
+            ("High demand: private provider detail", "Gemini is experiencing high demand"),
+            ("Private maintenance detail", "Gemini is temporarily unavailable"),
+        ):
+            with self.subTest(expected=expected):
+                self.attempts.clear()
+                error = ServerError(503, {"error": {"message": detail}})
+                self.provider({"primary": error, "fallback": []})
+                with self.assertRaises(TextGenerationError) as caught:
+                    asyncio.run(collect())
+                self.assertEqual(
+                    str(caught.exception), expected + ". Please try again in a moment."
+                )
+                self.assertEqual(self.attempts, ["primary", "fallback"])
+
+    def test_gemini_overload_after_visible_text_keeps_the_partial_reply(self):
+        from google.genai.errors import ServerError
+
+        from app.core.errors import TextGenerationError
+
+        overload = ServerError(503, {"error": {"message": "High demand"}})
+        self.provider({"primary": ["Partial reply", overload]})
+        tokens = []
+
+        async def collect():
+            async for token in self.service._stream_answer("test", "test"):
+                tokens.append(token)
+
+        with self.assertRaisesRegex(
+            TextGenerationError, "Gemini is experiencing high demand"
+        ):
+            asyncio.run(collect())
+        self.assertEqual(tokens, ["Partial reply"])
+        self.assertEqual(self.attempts, ["primary"])
 
     def test_all_text_routes_preserve_partial_output_without_starting_a_second_answer(
         self,
